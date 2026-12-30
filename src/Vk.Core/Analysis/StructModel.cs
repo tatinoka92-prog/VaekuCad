@@ -105,6 +105,8 @@ public sealed class StructModel
     public List<int> Fixed { get; } = new();
     /// <summary>Radieri mbi tokë: ngurtësia vertikale e çdo nyjeje (kN/m).</summary>
     public Dictionary<int, double> Springs { get; } = new();
+    /// <summary>Koka mbi një pilotë të vetme: nyjet e tjera të saj mbahen vetëm në plan, përndryshe pllaka rrotullohet lirisht rreth pilotës.</summary>
+    public List<int> Held { get; } = new();
     /// <summary>Sa nga sustat janë pilota (të tjerat janë toka nën pllakë).</summary>
     public int Piles { get; set; }
     /// <summary>Nyja e kokës së çdo pilote: aty lexohet reaksioni i saj.</summary>

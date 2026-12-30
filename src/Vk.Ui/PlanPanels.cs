@@ -492,7 +492,7 @@ public sealed partial class PlanWindow
 
     void SuggestCard(PlanEl e, bool ok)
     {
-        bool plate = SectionSuggest.Plate(e.E); var c = Card(plate ? "Trashësia që kalon" : "Seksioni sipas analizës", $"hap {(plate ? SectionSuggest.PlateStep(e.E) / 10 : 5):0} cm");
+        bool plate = SectionSuggest.Plate(e.E); var c = Card(plate || e.Cat == Cat.Wall ? "Trashësia që kalon" : "Seksioni sipas analizës", $"hap {(plate ? SectionSuggest.PlateStep(e.E) / 10 : 5):0} cm");
         if (_sug is not { } s || s.Id != e.Id || s.V != _s.Version)
         {
             if (!Fresh) { c.Children.Add(Wrap("Pret kontrollin e modelit të ri…", Ui.Sub)); return; }
@@ -509,14 +509,14 @@ public sealed partial class PlanWindow
             var o = s.L[i]; var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = o.Why.Length > 0 ? o.Why : null };
             var z = Ui.T((i == 0 ? "tani " : skip > 1 && i == skip ? Sz(s.L[1]) + " … " : "") + Sz(o), 12, i == 0 || o.Ok); z.Width = 92; DockPanel.SetDock(z, Dock.Left); g.Children.Add(z);
             var v = Ui.T(o.Ok ? "kalon" : o.Status == Status.NoRebar ? "pa armim" : "nuk kalon", 12, true, Ui.Of(o.Status)); v.Width = 70; DockPanel.SetDock(v, Dock.Left); g.Children.Add(v);
-            g.Children.Add(Ui.T(o.Provided, 11, false, Ui.Sub)); c.Children.Add(g);
+            g.Children.Add(Ui.T(e.Cat == Cat.Wall && o.Use > 0 ? $"{Pct(o.Use)} · {o.UseBy}" : o.Provided, 11, false, Ui.Sub)); c.Children.Add(g);
         }
         var row = new WrapPanel { Margin = new Thickness(-4, 6, 0, 0) };
         foreach (var (o, i) in s.L.Skip(1).Where(o => o.Ok).Select((o, i) => (o, i)))
         { var b = Ui.Flat($"Zmadho në {Sz(o)}", primary: i == 0 && !ok); b.Click += (_, _) => Guard("ZMADHO", () => Enlarge(e, o)); row.Children.Add(b); }
         if (row.Children.Count > 0) c.Children.Add(row);
-        else if (!ok) c.Children.Add(Wrap("Asnjë nga seksionet e provuara nuk kalon: duhet zgjidhje tjetër (më shumë kolona, mur, klasë më e lartë betoni).", Ui.Red));
-        c.Children.Add(Wrap("Vlen për: " + (plate ? e.Cat == Cat.Stair ? "krahët dhe sheshpushimet e kësaj shkalle" : "këtë soletë në të gjitha katet ku është e njëjtë" : _ed.Scope(e, _ed.All)) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
+        else if (!ok) c.Children.Add(Wrap(e.Cat == Cat.Wall ? "Trashësia nuk mjafton: duhet mur më i gjatë, derë më e ngushtë, ose mure të tjera që marrin pjesë nga tërmeti." : e.Cat == Cat.Foundation ? "Trashësia nuk mjafton: duhet trashësim vetëm nën kolonën ose kafazin, mur më i gjatë, më shumë mure për tërmetin, ose klasë më e lartë betoni." : plate ? "Asnjë nga trashësitë e provuara nuk kalon: duhen mbështetje të tjera (tra, kolonë) ose klasë më e lartë betoni." : "Asnjë nga seksionet e provuara nuk kalon: duhet zgjidhje tjetër (më shumë kolona, mur, klasë më e lartë betoni).", Ui.Red));
+        c.Children.Add(Wrap("Vlen për: " + (plate ? e.Cat == Cat.Stair ? "krahët dhe sheshpushimet e kësaj shkalle" : e.Cat == Cat.Foundation ? "gjithë pllakën e themelit" : "këtë soletë në të gjitha katet ku është e njëjtë" : _ed.Scope(e, _ed.All)) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
     }
 
     void Enlarge(PlanEl e, SectionOption o)
@@ -540,7 +540,7 @@ public sealed partial class PlanWindow
             var l = await Task.Run(() => { lock (Session.Gate) { var el = p.Elements.FirstOrDefault(x => x.Id == e.Id); return el is null ? new List<SectionOption>() : SectionSuggest.For(p, r, man, el, ids); } });
             if (_closed || v != _s.Version) return;
             _sug = (e.Id, v, l);
-            if (_ed.Selected.FirstOrDefault()?.Id == e.Id && _tab == "Kontrolli") RefreshRight();        // shkalla është disa elemente: One do të ishte bosh
+            if (_ed.Selected.FirstOrDefault()?.Id == e.Id && _tab is "Kontrolli" or "Rezultati") RefreshRight();        // shkalla është disa elemente: One do të ishte bosh
         }
         catch (Exception ex) { VkLog.Write("PLANI-SEKSIONI", ex); Say("GABIM te propozimi: " + ex.GetBaseException().Message); }
         finally { _jobs--; if (_sugRun == key) _sugRun = ""; Busy(); }

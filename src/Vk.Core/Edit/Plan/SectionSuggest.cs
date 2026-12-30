@@ -168,7 +168,8 @@ public static class SectionSuggest
     /// <summary>Trashësia e provuar; kontrolli i njëjtë me atë të projektit, vetëm për këto elemente. 0 = e tanishmja.</summary>
     static SectionOption Eval(VkProject live, Urim r, Element e, IReadOnlyList<string> ids, double t)
     {
-        var p = Copy(live);
+        // pllaka provohet te modeli i tërë, pa e armuar përsëri: hekuri i kolonave dhe i mureve mbetet ai i projektit (edhe emrat K1, K2 te mesazhet)
+        var p = Copy(live); for (int i = 0; i < p.Elements.Count; i++) if (p.Elements[i].Rebar.Count == 0) p.Elements[i].Rebar.AddRange(live.Elements[i].Rebar);
         try
         {
             if (t > 0) PlanEdit.Apply(p, new PlanOp { Kind = PlanKinds.Section, Ids = ids.ToList(), B = t });
@@ -188,7 +189,8 @@ public static class SectionSuggest
         {
             // hekuri dhe seksioni me dorë i përkasin seksionit të vjetër: prova bëhet me armimin e programit
             Pipeline.Detail(p, r, log, b > 0 ? new ManualFile() : manual);
-            var ck = Pipeline.Check(p, r, log).Where(c => c.Cat == e.Cat && c.Ids.Any(ids.Contains)).ToList();
+            // vetëm lloji i këtij elementi: soletat dhe trarët përreth nuk e ndryshojnë verdiktin e tij
+            var ck = (e.Cat == Cat.Beam && BeamDetailer.OnSoil(e) ? Checker.Run(p, r) : Checker.Run(p, r, e.Cat, e.Cat == Cat.Beam ? null : ids.ToHashSet())).Where(c => c.Cat == e.Cat && c.Ids.Any(ids.Contains)).ToList();
             var bad = ck.FirstOrDefault(c => c.Status == Status.Fail);
             var here = ck.FirstOrDefault(c => c.Ids.Contains(e.Id)) ?? ck.FirstOrDefault();
             var st = ck.Count == 0 ? Status.NoRebar : bad is not null ? Status.Fail : ck.Any(c => c.Status == Status.NoRebar) ? Status.NoRebar : Status.Ok;
@@ -208,9 +210,11 @@ public static class SectionSuggest
         var set = p.Elements.Where(x => ids.Contains(x.Id) || x.Id == e.Id).ToHashSet();
         if (e.Cat is Cat.Column or Cat.Wall) foreach (var s in PlanLevel.Stack(p, e)) set.Add(s);
         // muri me gjithë kafazin ose muret e lidhura: ngujimi, krahët dhe forcat janë të përbashkëta
-        if (e.Cat == Cat.Wall) foreach (var a in (walls ?? Walls.Build(p, r, pools: false)).Assemblies.Where(a => a.Stacks.Any(s => s.Els.Any(set.Contains)))) foreach (var s in a.Stacks) { set.UnionWith(s.Els); set.UnionWith(s.Storeys.SelectMany(x => x.Columns).Select(x => x.El)); }
+        if (e.Cat == Cat.Wall) foreach (var a in (walls ?? Walls.Build(p, r, pools: false)).Assemblies.Where(a => a.Stacks.Any(s => s.Els.Any(set.Contains)))) foreach (var s in a.Stacks) { set.UnionWith(s.Els); set.UnionWith(s.Storeys.SelectMany(x => x.Columns).Select(x => x.El)); foreach (var j in s.Joints) set.UnionWith(j.Other.Els); }
         var own = lines.Where(l => e.Cat == Cat.Beam ? l.Elements.Any(set.Contains) : l.Supports.Any(s => s.El is { } x && set.Contains(x)) || l.Planted.Any(q => set.Contains(q.E))).ToList();
         void Take(BeamLine l) { set.UnionWith(l.Elements); foreach (var s in l.Supports) if (s.El is { } x) set.Add(x); foreach (var q in l.Planted) set.Add(q.E); }
+        // trarët lidhës e ndajnë mes tyre rrëshqitjen e themeleve dhe armohen sipas tipit: provohen të gjithë bashkë
+        if (e.Cat == Cat.Beam && own.Any(BeamDetailer.OnSoil)) own.AddRange(lines.Where(l => BeamDetailer.OnSoil(l) && !own.Contains(l)).ToList());
         foreach (var l in own) Take(l);
         // trarët ku mbështetet linja dhe ata që mbështeten te ajo: me mbështetjet e tyre, por pa vazhduar më tej
         foreach (var l in lines.Where(l => !own.Contains(l) && l.Elements.Any(set.Contains)).Concat(own.SelectMany(l => l.Carried.Select(c => c.Line))).Distinct().ToList()) Take(l);
@@ -232,13 +236,13 @@ public static class SectionSuggest
             double z = s.Outline.Max(q => q.Z); var o = Geo.BoundsOf(s.Outline.Select(q => q.XY));
             if (mine.Any(b => Math.Min(Math.Abs(b.P1.Z - z), Math.Abs(b.P2.Z - z)) < 700 && b.Box.MinX < o.MaxX + 1000 && b.Box.MaxX > o.MinX - 1000 && b.Box.MinY < o.MaxY + 1000 && b.Box.MaxY > o.MinY - 1000)) set.Add(s);
         }
-        c.Elements.AddRange(p.Elements.Where(set.Contains)); c.GravityForces = p.GravityForces; c.GravityHeld = true;
+        c.Elements.AddRange(p.Elements.Where(set.Contains)); c.GravityForces = p.GravityForces; c.GravityHeld = true; c.Building = p; c.BuildingLoads = new();
         return c;
     }
 
     static VkProject Copy(VkProject p)
     {
-        var c = PlanEdit.GeoClone(p); c.GravityForces = p.GravityForces; c.GravityHeld = p.GravityHeld;
+        var c = PlanEdit.GeoClone(p); c.GravityForces = p.GravityForces; c.GravityHeld = p.GravityHeld; c.Building = p.Building; c.BuildingLoads = p.BuildingLoads;
         for (int i = 0; i < c.Elements.Count; i++) if (p.Elements[i].Cat == Cat.Slab) c.Elements[i].Rebar.AddRange(p.Elements[i].Rebar);
         // analiza e shkruan rezultatin te kërkesat: çdo provë ka të vetat
         for (int i = 0; i < c.Elements.Count; i++) { c.Elements[i].Req = p.Elements[i].Req?.Clone(false); c.Elements[i].MidasReq = p.Elements[i].MidasReq?.Clone(false); }

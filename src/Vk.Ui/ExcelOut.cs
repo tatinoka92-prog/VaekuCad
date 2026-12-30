@@ -11,7 +11,7 @@ public static class ExcelOut
     public const string Filter = "Excel: tabelat e hekurit dhe të betonit (*.xlsx)|*.xlsx";
 
     /// <summary>Emri i propozuar i skedarit; <paramref name="component"/> = null për gjithë strukturën.</summary>
-    public static string FileName(string? component) => $"VAEKU_Tabelat_{(component is null ? "PROJEKTI" : Components.Title(component))}_{DateTime.Now:yyyyMMdd}";
+    public static string FileName(string? component) => Session.OutName("Tabelat_" + (component is null ? "PROJEKTI" : Components.Title(component).Replace(' ', '_')));
 
     /// <summary>Dialogu "Ruaj si" dhe eksporti në sfond. Kthen tekstin për shiritin poshtë.</summary>
     public static async Task<string> Ask(Window? owner, string? component, Action<string>? busy = null)

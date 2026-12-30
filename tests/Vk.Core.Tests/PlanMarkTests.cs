@@ -33,6 +33,14 @@ public class PlanMarkTests
     }
 
     [Fact]
+    public void A_wall_has_its_mark_on_every_storey()
+    {
+        var x = Built(Demo.Walls()); x.S.UseMarks(PlanSession.MarksOf(x.P, R)); var res = Vk.Core.Analysis.Walls.Build(x.P, R, pools: false); int n = 0;
+        foreach (var s in res.Stacks.Where(s => s.Storeys.Count > 1)) foreach (var e in s.Els) { Assert.Equal(s.Mark, x.S.Name(x.S.Live.Elements.First(q => q.Id == e.Id))); n++; }
+        Assert.True(n > 20, $"{n}"); Assert.Contains(res.Stacks, s => s.Mark.StartsWith("KAFAZI"));
+    }
+
+    [Fact]
     public void A_beam_in_one_piece_over_several_spans_keeps_a_mark_for_each_span()
     {
         var x = Built(Demo.Build()); x.S.UseMarks(PlanSession.MarksOf(x.P, R)); var sheet = PlanSheet.Floors(x.P, R.For(x.P.Info)).Where(f => !f.Empty).ToList(); int many = 0;

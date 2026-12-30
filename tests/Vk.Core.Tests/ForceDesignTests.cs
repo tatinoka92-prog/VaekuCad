@@ -286,4 +286,12 @@ public class ForceDesignTests
         var (p, map, fake) = Sent(); Assert.Empty(ForceDesign.Diagrams(p, 4)); p.Results = await Pull(map, fake); var my = ForceDesign.Diagrams(p, 4); Assert.Equal(8, my.Count); var t3 = my.First(d => d.E.Id == "T3"); Assert.Equal(6000, t3.At[0].X, 0); Assert.Equal(0, t3.At[^1].X, 0); Assert.All(t3.At, q => Assert.Equal(5000, q.Y, 0)); Assert.Equal(227, t3.Peak, 0);
         var n = ForceDesign.Diagrams(p, 0); Assert.All(n, d => Assert.Equal(Cat.Column, d.E.Cat)); Assert.All(n, d => Assert.True(d.Min.Min() < -600 && d.Max.Max() < 0)); var arc = new Element { Cat = Cat.Beam, P1 = new(0, 0, 0), P2 = new(2000, 0, 0), Path = new() { new(0, 0, 0), new(1000, 1000, 0), new(2000, 0, 0) } }; var mid = ForceDesign.PointAt(arc, 1000 * Math.Sqrt(2)); Assert.Equal(1000, mid.X, 0); Assert.Equal(1000, mid.Y, 0);
     }
+
+    [Theory]
+    [InlineData(0, 0, false, "")]
+    [InlineData(1, 0, false, "1 element ndryshoi")]
+    [InlineData(4, 1, false, "5 elemente ndryshuan")]
+    [InlineData(0, 0, true, "Ngarkesat ndryshuan")]
+    [InlineData(5, 0, true, "5 elemente dhe ngarkesat ndryshuan")]
+    public void What_changed_after_the_sending_in_words(int changed, int gone, bool loads, string text) => Assert.Equal(text, MidasMap.SinceText(changed, gone, loads));
 }

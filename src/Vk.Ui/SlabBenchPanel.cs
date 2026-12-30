@@ -98,8 +98,8 @@ sealed class SlabBenchPanel : BenchPanel
 
     void MeshCard(SlabBench b)
     {
-        bool part = b.Pd is not null && b.PanelsHere > 1; string one = b.CanZone ? "zonë" : "panel"; var c = Card(b.Whole ? "Rrjetat e soletës" : b.CanZone ? "Rrjetat e zonës" : "Rrjetat e panelit", b.HandMesh ? "me dorë" : "", b.Panel >= 0 ? Blue : null);
-        if (part) c.Children.Add(Ui.Row("Vlen për", Chips((b.CanZone ? "vetëm kjo zonë" : "vetëm ky panel", "solPaneli", !b.Whole, () => b.Whole = false), ("gjithë soleta", "solGjitheSoleta", b.Whole, () => b.Whole = true)), null, LabelW)); else if (b.PanelsHere > 1) c.Children.Add(Wrap($"Kliko një {one} në plan për ta ndryshuar më vete.", Ui.Sub, 11.5));
+        bool part = b.Pd is not null && b.PanelsHere > 1; string one = b.CanZone ? "zonë" : "panel"; var c = Card(b.Whole ? b.Fd.Raft ? "Rrjetat e radierit" : "Rrjetat e soletës" : b.CanZone ? "Rrjetat e zonës" : "Rrjetat e panelit", b.HandMesh ? "me dorë" : "", b.Panel >= 0 ? Blue : null);
+        if (part) c.Children.Add(Ui.Row("Vlen për", Chips((b.CanZone ? "vetëm kjo zonë" : "vetëm ky panel", "solPaneli", !b.Whole, () => b.Whole = false), (b.Fd.Raft ? "gjithë radieri" : "gjithë soleta", "solGjitheSoleta", b.Whole, () => b.Whole = true)), null, LabelW)); else if (b.PanelsHere > 1) c.Children.Add(Wrap($"Kliko një {one} në plan për ta ndryshuar më vete.", Ui.Sub, 11.5));
         foreach (var (top, x, name, id) in new[] { (false, true, "Poshtë X", "solPX"), (false, false, "Poshtë Y", "solPY"), (true, true, "Sipër X", "solSX"), (true, false, "Sipër Y", "solSY") })
         {
             var (d, s, mixed) = b.MeshOf(top, x); var (prov, need) = b.MeshAs(top, x); c.Children.Add(Ui.Row(name, Line(Dias(id, (int)d, b.MeshDias, k => b.SetMesh(top, x, dia: k)), Num0(id + "Hapi", s, v => b.SetMesh(top, x, step: v), 46, d > 0), Unit("cm")), null, LabelW));

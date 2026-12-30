@@ -210,6 +210,8 @@ public sealed class WallPlan
     public List<LintelPlan> Lintels { get; } = new();
     public LintelPlan? Lintel(WallLevel L, WallOpening o) => Lintels.FirstOrDefault(x => x.K == L.K && ReferenceEquals(x.O, o));
     WallNeed? NeedOf(WallStorey st) { if (Needs.Count == 0) return null; foreach (var x in Levels) if (ReferenceEquals(x.St, st)) return Needs.GetValueOrDefault(x.K); return null; }
+    /// <summary>Hapi më i madh i vertikaleve të skajit në katin k: ai i rregullave, ose më i dendur kur e kërkojnë forcat.</summary>
+    public double EndStep(int k, Urim r) => Needs.GetValueOrDefault(k) is { Se: > 0 and var s } ? Math.Min(s, r.WallEndBarSpacing) : r.WallEndBarSpacing;
     /// <summary>Diafragma ose kafazi me dhe në njërën anë: rrjeta e trupit në katet nën tokë (<see cref="Basement"/> jep llogaritjen); bosh te muret e tjera.</summary>
     public Dictionary<WallStorey, (int Dv, double Sv, int Dh, double Sh)> Soil { get; } = new();
     (int Dv, double Sv, int Dh, double Sh)? Under(WallStorey st) => Soil.Count > 0 && Soil.TryGetValue(st, out var m) ? m : null;
@@ -653,7 +655,7 @@ public static partial class WallDetailer
     static void Layout(WallLevel L, WallPlan pl, Urim r)
     {
         var st = L.St;
-        double c = pl.CoverIn;
+        double c = pl.CoverIn, se = pl.EndStep(L.K, r);
         foreach (var (a, b, ea, eb) in L.Piers)
         {
             // te kolona nuk ka koloncinë: trupi nis pranë faqes së saj; skaji tjetër llogaritet me gjithë gjatësinë që punon bashkë
@@ -672,7 +674,7 @@ public static partial class WallDetailer
                 if (za is not null && zb is not null && zb.Bars.Min() - za.Bars.Max() < pl.VStep(st) / 2)
                 {
                     var whole = new WallZone { End = ea, Lc = len, HoopA = za.HoopA, HoopB = zb.HoopA };
-                    Fill(whole.Bars, za.Bars.Min(), zb.Bars.Max(), mids, r.WallEndBarSpacing);
+                    Fill(whole.Bars, za.Bars.Min(), zb.Bars.Max(), mids, se);
                     L.Zones.Add(whole);
                     foreach (var u in whole.Bars) L.Us.Add((u, whole));
                     continue;
@@ -686,6 +688,7 @@ public static partial class WallDetailer
                 za = ca ? null : Zone(ea, a, lc, pl, L, c, r);
                 zb = cb ? null : Zone(eb, b, lc, pl, L, c, r);
                 bool Joined() => za is { Bars.Count: > 0 } && zb is { Bars.Count: > 0 } && zb.Bars.Min() - za.Bars.Max() < r.WallEndBarSpacing + 1;
+                // (krahasimi me hapin e rregullave: dendësimi i shufrave nuk i ndan elementet skajore)
                 var all = Mids(L, pl, a, b, c, r);
                 // bashkimet në trup (T, +): koloncina që kapet me skajin bëhet një me të, përndryshe zonë më vete
                 if (!Joined())
@@ -699,7 +702,7 @@ public static partial class WallDetailer
                 if (Joined())
                 {
                     var whole = new WallZone { End = ea, Lc = len };
-                    Fill(whole.Bars, za!.Bars.Min(), zb!.Bars.Max(), all, r.WallEndBarSpacing);
+                    Fill(whole.Bars, za!.Bars.Min(), zb!.Bars.Max(), all, se);
                     whole.HoopA = za.HoopA; whole.HoopB = zb.HoopA;     // skajet e jashtme të të dyve
                     L.Zones.Add(whole);
                     foreach (var u in whole.Bars) L.Us.Add((u, whole));
@@ -769,7 +772,7 @@ public static partial class WallDetailer
                 End = new WallEnd { Kind = EndKind.Mid, Face = uo, Far = uo, In = +1, Other = o, OtherT = ost.T, OtherDir = od },
                 Lc = x1 - x0 + pl.EndDia(st) - (own ? 0 : 2 * half), CoreA = uo - w, CoreB = uo + w, Own = own,
             };
-            Fill(z.Bars, x0, x1, new[] { z }, r.WallEndBarSpacing);
+            Fill(z.Bars, x0, x1, new[] { z }, pl.EndStep(L.K, r));
             double h = pl.EndDia(st) / 2.0 + pl.DstOf(L) / 2.0;
             z.HoopA = z.Bars[0] - h; z.HoopB = z.Bars[^1] + h;
             res.Add(z);
@@ -818,14 +821,14 @@ public static partial class WallDetailer
         double x0 = c + (pl.Crank ? pl.HoopDia(st) : Math.Max(pl.HorDia(st), pl.HoopDia(st))) + pl.EndDia(st) / 2.0;
         double span = (e.Kind == EndKind.CornerOwn ? e.OtherT : 0) + lc;
         double x1 = span - pl.EndDia(st) / 2.0;
-        int n = Math.Max(2, (int)Math.Ceiling((x1 - x0) / r.WallEndBarSpacing - 1e-9) + 1);
+        double se = pl.EndStep(L.K, r); int n = Math.Max(2, (int)Math.Ceiling((x1 - x0) / se - 1e-9) + 1);
         for (int i = 0; i < n; i++) z.Bars.Add(face + e.In * (x0 + (x1 - x0) * i / (n - 1)));
         // mbi zonën e ngujuar skaji shkurtohet: mbeten shufrat e para të katit poshtë, që mbivendosja të jetë drejt
         if (L.K > 0 && (pl.LcMin > 0 && !L.Confined || pl.Needs.Count > 0))
         {
             var low = pl.Levels[L.K - 1].Us.Where(x => x.Zone is not null && (x.U - z.Bars[0]) * e.In > -40).Select(x => x.U).OrderBy(u => (u - z.Bars[0]) * e.In).ToList();
             double want = Math.Abs(z.Bars[^1] - z.Bars[0]); int m = low.FindIndex(u => Math.Abs(u - low[0]) >= want - 20);
-            if (m > 0 && Math.Abs(low[0] - z.Bars[0]) <= 40 && Enumerable.Range(1, m).All(i => Math.Abs(low[i] - low[i - 1]) <= r.WallEndBarSpacing + 1))
+            if (m > 0 && Math.Abs(low[0] - z.Bars[0]) <= 40 && Enumerable.Range(1, m).All(i => Math.Abs(low[i] - low[i - 1]) <= se + 1))
             { z.Bars.Clear(); z.Bars.AddRange(low.Take(m + 1)); }
         }
         int dst = pl.DstOf(L); double h = pl.EndDia(st) / 2.0 + dst / 2.0;

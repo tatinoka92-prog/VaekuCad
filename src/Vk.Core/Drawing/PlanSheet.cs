@@ -68,6 +68,8 @@ public static partial class PlanSheet
     {
         /// <summary>Id e elementit (kolona e katit ose muri) për redaktorin live.</summary>
         public string Id { get; init; } = "";
+        /// <summary>Muri: elementet e të gjitha kateve të tij, që kanë të njëjtën markë.</summary>
+        public IReadOnlyList<string> Also { get; init; } = Array.Empty<string>();
         /// <summary>Shenja e redaktorit kur elementi armohet bashkë me një tjetër (muret e pishinës → "pishinë:id e fundit").</summary>
         public string RefAs { get; init; } = "";
         /// <summary>Muri me hark: rrezja e aksit (mm; 0 kur kurba nuk është rreth); null te muri i drejtë.</summary>
@@ -339,7 +341,7 @@ public static partial class PlanSheet
                         u = Math.Max(u, o.U1);
                     }
                     if (u1 > u + 1) spans.Add((u, u1));
-                    var asm = wres.Assemblies.FirstOrDefault(a => a.Id == s.Assembly);
+                    var asm = wres.Assemblies.FirstOrDefault(a => a.Id == s.Assembly); List<string>? own = null;
                     var parts = above ? spans.Select(q => (St: st, q.A, q.B, Below: false, Z: through ? z : st.Z0)).ToList()
                                       : spans.SelectMany(q => WallTops(s, st, q.A, q.B)).Select(q => (St: st, q.A, q.B, Below: true, Z: q.Top)).ToList();
                     // muri sipër është më i shkurtër: pjesa tjetër e murit poshtë mbaron këtu dhe del edhe ajo
@@ -351,7 +353,7 @@ public static partial class PlanSheet
                         var poly = Analysis.WallCorners.Outline(s, ws, a, b, a <= ws.U0 + 1, b >= ws.U1 - 1);   // skajet e lidhura (L, T): qoshja e plotë
                         fl.Cuts.Add(new CutEl(poly, false, s.Mark, Num.Cm(ws.T), s.At((ws.U0 + ws.U1) / 2, ws.Off),
                                               s.Kind == WallKind.Core, asm?.Mark ?? "", s.Kind == WallKind.Basement, below)
-                                    { Id = s.Storeys.SelectMany(x => x.Els).FirstOrDefault()?.Id ?? "", Dz = zw - z, Through = through,
+                                    { Id = s.Storeys.SelectMany(x => x.Els).FirstOrDefault()?.Id ?? "", Also = own ??= s.Storeys.SelectMany(x => x.Els).Select(x => x.Id).ToList(), Dz = zw - z, Through = through,
                                       Free = below && zw - z > ZTol && At(ws.Z0),      // parapet i ulët mbi soletën e ulur
                                       Arc = s.Axis is { } sx ? sx.R ?? 0 : null,
                                       RefAs = s.Storeys.SelectMany(x => x.Els).Select(x => poolOf.GetValueOrDefault(x.Id)).FirstOrDefault(x => x is not null) is { } ps ? "pishinë:" + ps : "" });

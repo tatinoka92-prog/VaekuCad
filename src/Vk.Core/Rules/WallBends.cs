@@ -86,7 +86,7 @@ public static partial class WallDetailer
         var node = Cross(a.At(ua, sa.Off), da, b.At(ub, sb.Off), db); double lim = 2 * Math.Max(sa.T, sb.T);
         if (new[] { k1, k2, v1, v2 }.Any(q => (q - node).Len > lim) || (node - a.At(ua, sa.Off)).Len > lim) return;
         double na = a.Local(node).X, nb = b.Local(node).X, shift = Math.Max(Math.Abs((v1 - node).Dot(da)), Math.Abs((v2 - node).Dot(da)));
-        double step = Math.Max(80, Math.Min(r.WallEndBarSpacing, Eurocode.MaxRestrainedDistance(r.Class) - shift));
+        double step = Math.Max(80, Math.Min(Math.Min(pa.EndStep(La.K, r), pb.EndStep(Lb.K, r)), Eurocode.MaxRestrainedDistance(r.Class) - shift));
         var la = za.ByHand ? Rows(za, na) : Spread(pa, La, za, ea, na, step); var lb = zb.ByHand ? Rows(zb, nb) : Spread(pb, Lb, zb, eb, nb, step); if (la is null || lb is null) return;
         za.Bars.Clear(); za.Bars.AddRange(la); zb.Bars.Clear(); zb.Bars.AddRange(lb.Where(u => Math.Abs(u - nb) > 1));
         za.Knee = (na, a.Local(Fa(+1) > 0 ? v1 : v2).X, a.Local(Fa(+1) > 0 ? v2 : v1).X);

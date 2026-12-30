@@ -26,7 +26,10 @@ public sealed partial class PlanWindow
     static readonly string[] SendSteps = new[] { MidasSend.Check }.Concat(MidasExport.Steps).Append(MidasSend.Save).Append(MidasSend.Analyse).ToArray();
 
     /// <summary>Modeli i hapur te MIDAS është ai që u dërgua i fundit nga ky projekt.</summary>
-    bool Ours => !_sending && _map is { } mp && _open is { State: MidasSource.LinkState.Ok } o && o.Nodes == mp.Nodes && o.Elements == mp.Elements;
+    bool Ours => Sent && Unsent() == 0;
+    /// <summary>Te MIDAS është hapur dërgimi i fundit, por projekti ka ndryshuar që atëherë.</summary>
+    bool Behind => Sent && Unsent() > 0;
+    bool Sent => !_sending && _map is { } mp && _open is { State: MidasSource.LinkState.Ok } o && o.Nodes == mp.Nodes && o.Elements == mp.Elements;
 
     // ================================================================= gjendja e MIDAS-it
 
@@ -109,12 +112,12 @@ public sealed partial class PlanWindow
 
     void MidasStage()
     {
-        var (dot, state) = _looking ? (Ui.Orange, "duke u lidhur…") : _noKey ? (Ui.Red, "mungon çelësi") : _open switch { null => (Ui.Grey, ""), { Ready: true } => (Ui.Green, "i lidhur · dokument bosh"), { State: MidasSource.LinkState.Ok } when Ours => (Ui.Green, "i lidhur · modeli yt është hapur"), { State: MidasSource.LinkState.Ok } => (Ui.Orange, "i lidhur · ka një model të hapur"), _ => (Ui.Red, "nuk është i lidhur") };
+        var (dot, state) = _looking ? (Ui.Orange, "duke u lidhur…") : _noKey ? (Ui.Red, "mungon çelësi") : _open switch { null => (Ui.Grey, ""), { Ready: true } => (Ui.Green, "i lidhur · dokument bosh"), { State: MidasSource.LinkState.Ok } when Ours => (Ui.Green, "i lidhur · modeli yt është hapur"), { State: MidasSource.LinkState.Ok } when Behind => (Ui.Orange, "i lidhur · modeli para ndryshimeve"), { State: MidasSource.LinkState.Ok } => (Ui.Orange, "i lidhur · ka një model të hapur"), _ => (Ui.Red, "nuk është i lidhur") };
         Head("MIDAS", state); Button Small(string text, string id, Action go) { var b = Ui.Flat(text); b.Padding = new Thickness(10, 3, 10, 4); b.Margin = new Thickness(0, 4, 6, 0); b.IsEnabled = !_looking && !_sending; b.Focusable = false; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("MIDAS", go); return b; }
 
         if (_sending || _sendOk is not null) SendCard();
         var l = Card("Lidhja"); l.Children.Add(Line(Ui.Dot(dot), Ui.T(state.Length > 0 ? Cap(state) : "Ende pa kontrolluar", 12.5, true, null, new Thickness(7, 0, 0, 0))));
-        if (_noKey) l.Children.Add(Hint("Ngjit çelësin MAPI-Key te dritarja \"Lidhjet\". Te MIDAS-i gjendet te Apps → API Settings.")); else if (Ours) l.Children.Add(Hint("Për ta dërguar përsëri pas ndryshimeve, hap te MIDAS një dokument bosh (File → New Project).")); else if (_open is { Ready: false } o) l.Children.Add(Wrap(o.Text, null, 12)); else if (_open is null && !_looking) l.Children.Add(Hint("Hape MIDAS Gen NX, lidhe (Apps → Connect) dhe hap një dokument bosh (File → New Project)."));
+        if (_noKey) l.Children.Add(Hint("Ngjit çelësin MAPI-Key te dritarja \"Lidhjet\". Te MIDAS-i gjendet te Apps → API Settings.")); else if (Ours) l.Children.Add(Hint("Për ta dërguar përsëri pas ndryshimeve, hap te MIDAS një dokument bosh (File → New Project).")); else if (Behind) l.Children.Add(Id(Wrap($"{UnsentText()} pas dërgimit: te MIDAS është ende modeli i vjetër. Hap atje një dokument bosh (File → New Project) dhe dërgoje përsëri.", null, 12), "midasPrapa")); else if (_open is { Ready: false } o) l.Children.Add(Wrap(o.Text, null, 12)); else if (_open is null && !_looking) l.Children.Add(Hint("Hape MIDAS Gen NX, lidhe (Apps → Connect) dhe hap një dokument bosh (File → New Project)."));
         var bs = new WrapPanel(); bs.Children.Add(Small("Kontrollo përsëri", "midasKontrollo", LookMidas)); if (Host.OpenLinks is { } links && _open is not { State: MidasSource.LinkState.Ok }) bs.Children.Add(Small("Lidhjet…", "midasLidhjet", links)); l.Children.Add(bs);
 
         if (_sm is not { } m) { Card("Modeli").Children.Add(Wrap(_smError.Length > 0 ? "Modeli nuk u ndërtua: " + _smError : "Programi po ndërton modelin…")); return; }
@@ -164,10 +167,11 @@ public sealed partial class PlanWindow
 
     void MidasFoot(Func<string, string, bool, bool, string, Action, Button> button)
     {
-        string why = WhyNot(); _sum.Foreground = Ui.B(_sending ? Ui.Orange : why.Length > 0 && !Ours ? Ui.Red : Ui.Green); _sum.Text = Ours ? "Modeli është te MIDAS" : _sending ? $"Po dërgohet · {Percent()} %" : why.Length > 0 ? Cap(why.Length > 74 ? why[..72] + " …" : why) : "Gati për MIDAS";
+        string why = WhyNot(); _sum.Foreground = Ui.B(_sending ? Ui.Orange : Behind ? Ui.Orange : why.Length > 0 && !Ours ? Ui.Red : Ui.Green); _sum.Text = Ours ? "Modeli është te MIDAS" : Behind ? $"{UnsentText()} pas dërgimit: hap te MIDAS një dokument bosh" : _sending ? $"Po dërgohet · {Percent()} %" : why.Length > 0 ? Cap(why.Length > 74 ? why[..72] + " …" : why) : "Gati për MIDAS";
         if (_sending) { button("Ndale", "midasNdale", false, _stop is { IsCancellationRequested: false }, "Dërgimi ndalet; modeli te MIDAS mbetet i përgjysmuar", () => { _stop?.Cancel(); Foot(); }); return; }
         button("←  Lidhjet", "midasMbrapa", false, true, "Hapi 4", () => Stage(4)); var go = button(_analyse ? "Dërgo dhe analizo  →" : "Dërgo te MIDAS  →", "midasDergo", true, why.Length == 0, why.Length > 0 ? Cap(why) : "Pyet para se të niset", SendMidas); ToolTipService.SetShowOnDisabled(go, true);
         if (Ours) { go.Visibility = Visibility.Collapsed; button("Merr forcat  →", "midasForcat", true, true, "Hapi 6: forcat e kolonave dhe trarëve nga modeli i hapur te MIDAS", () => { Stage(6); PullForces(); }); }
+        else if (Behind && (Forces is null || NewerSent)) button("Merr forcat e modelit të vjetër", "midasForcatVjeter", false, true, "Forcat e modelit që është te MIDAS; elementet e ndryshuara mbeten me shenjë deri te dërgimi tjetër", () => { Stage(6); PullForces(); });
     }
 
     // ================================================================= dërgimi

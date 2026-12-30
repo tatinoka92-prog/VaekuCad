@@ -54,6 +54,7 @@ public sealed partial class PlanWindow
         var d = m.Since(_s.Live, _s.Rules); _since = (_s, _s.Version, _s.Rules, m, d); return d;
     }
     int Unsent() { var d = Since(); return d.Changed.Count + d.Gone + (d.Loads ? 1 : 0); }
+    string UnsentText() { var d = Since(); return MidasMap.SinceText(d.Changed.Count, d.Gone, d.Loads); }
     /// <summary>Modeli u dërgua përsëri pas forcave që ka projekti.</summary>
     bool NewerSent => _map is { } m && Forces is { } f && m.When > f.Sent.AddSeconds(1);
 
@@ -251,7 +252,7 @@ public sealed partial class PlanWindow
         if (f is not null)
         {
             int nc = _s.Live.Of(Cat.Column).Count(e => f.Members.ContainsKey(e.Id)), nb = _s.Live.Of(Cat.Beam).Count(e => f.Members.ContainsKey(e.Id)); if (_pullOk != true) c.Children.Add(Wrap($"Marrë më {f.When:dd.MM.yyyy HH:mm}, nga modeli i dërguar më {f.Sent:dd.MM.yyyy HH:mm}.", null, 12));
-            c.Children.Add(Ui.Row("Kanë forca", Ui.T($"{nc} kolona · {nb} trarë{(f.Walls.Count > 0 ? $" · {_s.Live.Of(Cat.Wall).Count(e => f.Walls.ContainsKey(e.Id))} mure" : "")}{(f.Slabs.Count > 0 ? $" · {f.Slabs.Count} soleta" : "")}", 12.5, true), null, 92));
+            var has = Wrap($"{nc} kolona · {nb} trarë{(f.Walls.Count > 0 ? $" · {_s.Live.Of(Cat.Wall).Count(e => f.Walls.ContainsKey(e.Id))} mure" : "")}{(f.Slabs.Count > 0 ? $" · {f.Slabs.Count} {(f.Slabs.Count == 1 ? "soletë" : "soleta")}" : "")}", null, 12.5); has.FontWeight = FontWeights.SemiBold; c.Children.Add(Ui.Row("Kanë forca", has, null, 92));
             if (f.Balance.Count > 0) { bool ok = f.Balance.All(b => b.Ok); var w = Line(Ui.T($"{Kn0(Held(f, true))} kN nga {Kn0(Held(f, false))} kN", 12.5, true, ok ? null : Ui.Red), Ui.T(ok ? " ✓" : " ✗", 12.5, true, ok ? Ui.Green : Ui.Red)); c.Children.Add(Ui.Row("Reaksionet", new Border { Child = Id(w, "rezReaksionet"), Background = Brushes.Transparent, ToolTip = HeldTip(f) }, null, 92)); }
             foreach (var t in f.Notes) c.Children.Add(Marked("!", Ui.Orange, Wrap(t, null, 12)));
         }
@@ -277,7 +278,7 @@ public sealed partial class PlanWindow
             var b = Ui.Flat(pads.Count == 1 ? "Përshtate" : "Përshtati të gjitha", primary: true); b.Padding = new Thickness(11, 4, 11, 5); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; b.Focusable = false; b.IsEnabled = pads.All(q => q.New.Ok); b.Click += (_, _) => Guard("THEMELET", () => { if (!_ed.FitPads()) Say(_ed.Message); }); x.Children.Add(Id(b, "rezThemelet"));
             x.Children.Add(Hint("U vizatuan para analizës. Rriten vetëm aq sa duhet; ato me të njëjtat përmasa mbeten një tip."));
         }
-        if (f is not null) Card("Ende pa forca").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët; themelet e veçuara dhe kokat e pilotave marrin forcën normale të kolonës së tyre. " + (f.Walls.Count > 0 ? "Muret kontrollohen me N, M dhe V të çdo kati. " : "Muret armohen me llogaritjet e programit dhe sasitë minimale. ") + (f.Slabs.Count > 0 ? "Soletat, travetat e kryqëzuara dhe radieri marrin momentet e çdo pllake (rregulli RS-18). Travetat në një drejtim, shkallët dhe rampat" : "Soletat, radieri, shkallët dhe rampat") + " armohen me llogaritjen e programit."));
+        if (f is not null) Card("Nga vijnë forcat").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët; themelet e veçuara dhe kokat e pilotave marrin forcat e kolonës së tyre. " + (f.Walls.Count > 0 ? $"Muret{(f.Lintels.Count > 0 ? " dhe arkitrat mbi hapjet" : "")} kontrollohen me N, M dhe V të çdo kati. " : "Muret armohen me llogaritjet e programit dhe sasitë minimale. ") + (f.Slabs.Count > 0 ? "Soletat, travetat e kryqëzuara dhe radieri marrin momentet e çdo pllake (rregulli RS-18). Travetat në një drejtim, shkallët dhe rampat" : "Soletat, radieri, shkallët dhe rampat") + " armohen me llogaritjen e programit."));
         RebarCard();
     }
 
@@ -311,6 +312,8 @@ public sealed partial class PlanWindow
         if (Since().Changed.Contains(e.Id) && has) c.Children.Add(Marked("!", Ui.Orange, Wrap("Elementi ndryshoi pas analizës: forcat janë ende të atij të vjetrit.", null, 12)));
 
         if (e.Cat is Cat.Column or Cat.Beam && (e.E.Profile is null || e.E.Profile.Kind == ShapeKind.Circle)) TryCard(e, ck);
+        // muri, soleta, radieri dhe shkalla: vetëm trashësia, me të njëjtat prova si te skeda "Kontrolli"
+        else if (ck is not null && (e.Cat == Cat.Wall || SectionSuggest.Plate(e.E))) SuggestCard(e, ck.Status == Status.Ok);
         if (e.Cat == Cat.Foundation && Fresh && _ed.PadsToFit.FirstOrDefault(x => x.Old.Id == e.Id) is { New: { } to } fit)
         {
             var same = _ed.PadsToFit.Where(x => x.Old.Type == fit.Old.Type && x.New.Size == to.Size).ToList(); var k = Card("Ndryshoje këtu"); PadRows(k, same);
@@ -420,7 +423,7 @@ public sealed partial class PlanWindow
     void ResultsFoot(Func<string, string, bool, bool, string, Action, Button> button)
     {
         var f = Forces; var m = _map; int n = Unsent(); bool sel = _ed.One is not null;
-        (_sum.Text, var c) = _pulling ? ($"Po merren forcat · {PullPercent()} %", Ui.Orange) : f is null ? (m is null ? "Modeli nuk është dërguar te MIDAS" : "Forcat nuk janë marrë ende", Ui.Orange) : NewerSent ? ("Te MIDAS ka një model më të ri", Ui.Orange) : n > 0 ? ($"Analiza e fundit: {n} {(n == 1 ? "ndryshim ende i padërguar" : "ndryshime ende të padërguara")}", Ui.Orange) : ("Forcat janë të këtij modeli", Ui.Green); _sum.Foreground = Ui.B(c);
+        (_sum.Text, var c) = _pulling ? ($"Po merren forcat · {PullPercent()} %", Ui.Orange) : f is null ? (m is null ? "Modeli nuk është dërguar te MIDAS" : "Forcat nuk janë marrë ende", Ui.Orange) : NewerSent ? ("Te MIDAS ka një model më të ri", Ui.Orange) : n > 0 ? ($"{UnsentText()} pas analizës së fundit", Ui.Orange) : ("Forcat janë të këtij modeli", Ui.Green); _sum.Foreground = Ui.B(c);
         if (_pulling) { button("Ndale", "rezNdalePoshte", false, _pullStop is { IsCancellationRequested: false }, "Projekti mbetet me forcat që ka", () => { _pullStop?.Cancel(); Foot(); }); return; }
         if (sel && _ed.One is { } e && RebarKind(e) is { } kind) button($"Hap te {Label(kind)}", "rezHapArmimin", false, true, "Dritarja e armimit të elementit", () => OpenRebar(e));
         bool pull = m is { CanPull: true } && (f is null || NewerSent), send = !pull && (m is not { CanPull: true } || n > 0);

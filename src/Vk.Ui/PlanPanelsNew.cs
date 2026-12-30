@@ -111,6 +111,9 @@ public sealed partial class PlanWindow
         if (_ed.Tool == PlanTool.Line) { ArcCard(set); return; }
         c.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainBeams, v => _ed.ChainBeams = v));
         if (_ed.LinkedText is { Length: > 0 } lt) ForFloors(c, lt);
+        int free = _ed.FreeSpans().Sum(x => x.Spans); if (free < 2) return;
+        var all = Ui.Flat($"Në {free} hapësirat e lira të akseve"); AutomationProperties.SetAutomationId(all, "traAkset"); all.Focusable = false; all.Margin = new Thickness(0, 8, 0, 0); all.Padding = new Thickness(10, 5, 10, 6); all.HorizontalAlignment = HorizontalAlignment.Left;
+        all.ToolTip = "Një tra me këto përmasa mes çdo dy kolonave ose mureve të një aksi ku nuk ka ende tra; Ctrl+Z i heq të gjithë"; all.Click += (_, _) => Guard("TRARËT", () => { _ed.BeamsOnAxes(); ToolsRow(); RefreshRight(); _cv.Focus(); }); c.Children.Add(all);
     }
 
     // ================================================================= muri, bazamenti, kafazi

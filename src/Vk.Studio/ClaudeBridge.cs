@@ -455,7 +455,7 @@ static class ClaudeBridge
         Directory.CreateDirectory(dir);
         for (int i = 1; ; i++)
         {
-            var f = Path.Combine(dir, $"VAEKU_{name}_{DateTime.Now:yyyyMMdd}{(i > 1 ? "_" + i : "")}.{ext}");
+            var f = Path.Combine(dir, $"{Session.OutName(name)}{(i > 1 ? "_" + i : "")}.{ext}");
             if (!File.Exists(f)) return f;
         }
     }

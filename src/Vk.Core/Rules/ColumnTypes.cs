@@ -10,7 +10,7 @@ namespace Vk.Core.Rules;
 static class ColumnTypes
 {
     /// <summary>Armimi i përbashkët: shufrat e çdo kati, prerjet e projektimit nga të gjitha kolonat e tipit dhe kërkesa e bashkuar.</summary>
-    internal sealed record Share(string Sections, SectionBars[] Bars, List<(double V, P2 U)>[] Shear, Requirement?[] Req)
+    internal sealed record Share(string Sections, SectionBars[] Bars, List<(double V, P2 U)>[] Shear, Requirement?[] Req, HashSet<string> Of)
     {
         /// <summary>Kolona ka ende seksionet për të cilat u bë armimi i përbashkët.</summary>
         public bool Fits(ColumnStack s) => Secs(s) == Sections;
@@ -39,7 +39,7 @@ static class ColumnTypes
                             : ColumnDetailer.Under(a.Storeys[i], top, bars[i + 1], cover, r);
                 }
                 var req = Enumerable.Range(0, m).Select(i => Merge(of.Select(o => o.S.Storeys[i].Col.Req))).ToArray();
-                return new(Secs(a), bars, Enumerable.Range(0, m).Select(i => of.SelectMany(o => shear(o.S, bars, i)).ToList()).ToArray(), req);
+                return new(Secs(a), bars, Enumerable.Range(0, m).Select(i => of.SelectMany(o => shear(o.S, bars, i)).ToList()).ToArray(), req, of.Select(o => Key(o.S)).ToHashSet());
             }
             (Share Sh, double Kg)? Try(List<Own> of)
             {

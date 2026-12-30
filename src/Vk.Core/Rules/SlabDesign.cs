@@ -2395,17 +2395,23 @@ public static class SlabDesign
             wallExtra = OverWalls(pi, q, dB, c, false, false, (x, w, a, b) => Bar(x, w, a, b), Choose, x => needW.GetValueOrDefault(x), (x, j, a) => wallAs[x] = (j, a), q => needT.Where(x => (x.Tip - q).Len < 80).Select(x => x.As).DefaultIfEmpty(0).Max(), (q, j, a) => tipAs.Add((q, j, a)));
 
             // d) shpimi me hekurin e vendosur (rrjeta + shtesat nën kolonë)
+            var weak = new List<(PunchZone Z, string At)>();
             foreach (var col in geo.Keys)
             {
                 var at = rBot.GetValueOrDefault(col) ?? new[] { pd.ProvBot(0), pd.ProvBot(1) };
                 if (nodes.TryGetValue(col, out var nd)) { var (b0, b1) = NodeAs(nd, pd, pd.ProvBot(0), pd.ProvBot(1), wallAs, tipAs); at = new[] { b0, b1 }; }
                 else if (!col.Column) for (int j = 0; j < 2; j++) at[j] += groups.First(x => x.At == col).Walls.Select(w => wallAs.TryGetValue(w, out var x) && x.J == j ? x.As : 0).Max();
                 var z = Zone(col, Math.Sqrt(at[0] * at[1]) / (1000 * dB));
-                fd.Punch.Add(z);
+                fd.Punch.Add(z); if (z.Fail || z.Need) weak.Add((z, Analysis.GridRef.Label(p, col.C)));
+            }
+            // qoshet e të njëjtit kafaz në të njëjtën fushë: një mesazh, për më të keqen
+            foreach (var same in weak.GroupBy(x => (x.Z.Below, x.At, x.Z.Fail)))
+            {
+                var z = same.MaxBy(x => x.Z.Fail ? x.Z.VEd0 / Math.Max(x.Z.VRdMax, 1e-9) : x.Z.VEd1 / Math.Max(x.Z.VRdc, 1e-9)).Z; string at = same.Key.At + (same.Count() > 1 ? $" ({same.Count()} vende, më e keqja)" : "");
                 if (z.Fail)
-                    fd.Warnings.Add($"Shpimi i radierit nën {z.Below} te akset {Analysis.GridRef.Label(p, col.C)}: vEd,0 = {z.VEd0:0.00} > vRd,max = {z.VRdMax:0.00} MPa te faqja{(z.Wall ? "" : " e kolonës")}; rrit trashësinë e radierit.");
-                else if (z.Need)
-                    fd.Warnings.Add($"Shpimi i radierit nën {z.Below} te akset {Analysis.GridRef.Label(p, col.C)}: vEd = {z.VEd1:0.00} > vRd = {z.VRdc:0.00} MPa edhe me ρl = {r.PunchRhoMax * 100:0.00}%; " +
+                    fd.Warnings.Add($"Shpimi i radierit nën {z.Below} te akset {at}: vEd,0 = {z.VEd0:0.00} > vRd,max = {z.VRdMax:0.00} MPa te faqja{(z.Wall ? "" : " e kolonës")}; rrit trashësinë e radierit.");
+                else
+                    fd.Warnings.Add($"Shpimi i radierit nën {z.Below} te akset {at}: vEd = {z.VEd1:0.00} > vRd = {z.VRdc:0.00} MPa edhe me ρl = {r.PunchRhoMax * 100:0.00}%; " +
                                     $"rrit trashësinë e radierit ose shto trashësim poshtë {(z.Wall ? "tij" : "kolonës")}.");
             }
             // e) pilota e shpon radierin nga poshtë: d nga koka e saj te rrjeta e sipërme; perimetri deri në mes të rrugës për te pilota fqinje.

@@ -32,8 +32,14 @@ static class Session
     public static bool Working;
     /// <summary>Dosja ku përdoruesi pret skedarët që nxjerr programi: pranë .vaeku-t ose pranë burimit; null = projekti s'ka ende vend.</summary>
     public static string? OutFolder => DocFile is { } f ? Path.GetDirectoryName(f) : Working ? null : Folder;
+    /// <summary>Objekti nga të dhënat e projektit (jo vendmbajtësi "[EMRI I PROJEKTIT]"); bosh kur s'është shkruar.</summary>
+    public static string ObjectName => Project is not { } p ? "" : new[] { p.Info.Object, p.Info.Name }.Select(s => s.Replace('\n', ' ').Trim()).FirstOrDefault(s => s.Length > 0 && !(s[0] == '[' && s[^1] == ']')) ?? "";
+    /// <summary>Emri i propozuar për një skedar të ri: objekti (ose .vaeku), përmbajtja, data.</summary>
+    public static string OutName(string what) => Vk.Core.Drawing.SheetKinds.FileName(ObjectName is { Length: > 0 } n ? n : DocFile is { } f ? Path.GetFileNameWithoutExtension(f) : null, what, DateTime.Now);
     /// <summary>Nga erdhi modeli, për dritat MIDAS dhe Revit; te dosja e punës rruga nuk i thotë gjë përdoruesit.</summary>
-    public static string MidasTip => MidasRaw is null ? "Pa të dhëna nga MIDAS" : Working ? "Tabelat e MIDAS-it janë brenda projektit" : MidasRaw;
+    /// <summary>Projekti ka të dhëna nga MIDAS: tabelat e modelit ose forcat e analizës.</summary>
+    public static bool FromMidas => MidasRaw is not null || Source?.Results is not null;
+    public static string MidasTip => MidasRaw is null ? Source?.Results is { } f ? $"Forcat e analizës janë marrë nga MIDAS ({f.When:dd.MM.yyyy HH:mm})" : "Pa të dhëna nga MIDAS" : Working ? "Tabelat e MIDAS-it janë brenda projektit" : MidasRaw;
     /// <summary>Modeli erdhi nga Revit-i (jo i vizatuar te programi).</summary>
     public static bool FromRevit => RevitJson is not null && !NewProject.Is(Source);
     public static string RevitTip => !FromRevit ? RevitJson is null ? "Pa vk_cad.json nga Revit" : "Projekti është vizatuar te programi" : Working ? "Modeli i Revit-it është brenda projektit" : RevitJson;

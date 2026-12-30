@@ -112,7 +112,10 @@ public static class RebarEditor
         return s.Valid ? s : null;
     }
 
-    /// <summary>Kopje e plotë e projektit (JSON) me fushat që nuk ruhen: roli i themeleve dhe kërkesat e MIDAS-it.</summary>
+    /// <summary>
+    /// Kopje e plotë e projektit (JSON) me fushat që nuk ruhen: roli i themeleve, forcat e MIDAS-it për trarët dhe themelet, vlerësimi nga ngarkesat
+    /// vertikale. Pa to elementi i hapur te dritarja do të armohej me kërkesa të tjera nga ato të fletëve.
+    /// </summary>
     /// <param name="chosen">Edhe armimi i zgjedhur nga llogaritja e fundit (lista e dritares e lexon prej saj).</param>
     public static VkProject Clone(VkProject p, bool chosen = false)
     {
@@ -120,11 +123,14 @@ public static class RebarEditor
         for (int i = 0; i < p.Elements.Count && i < c.Elements.Count; i++)
         {
             c.Elements[i].Role = p.Elements[i].Role;
+            c.Elements[i].Req = p.Elements[i].Req?.Clone(false); c.Elements[i].Ground = p.Elements[i].Ground; c.Elements[i].Gravity = p.Elements[i].Gravity;
             c.Elements[i].MidasReq = p.Elements[i].MidasReq; c.Elements[i].Aside = p.Elements[i].Aside?.ToList();
             // boshti i harkut dhe emri i shufrës me dorë nuk shkruhen te skedari: pa to muri me hark do të vizatohej sipas kordës
             var from = p.Elements[i].Rebar; var to = c.Elements[i].Rebar; for (int k = 0; k < from.Count && k < to.Count; k++) { to[k].Axis = from[k].Axis; to[k].AxisStep = from[k].AxisStep; to[k].Bar = from[k].Bar; }
         }
         c.Manual = p.Manual.Clone(); c.Results = p.Results;
+        // tipat e përbashkët (kolonat dhe trarët e njëjtë): pa ta elementi i hapur do të armohej vetëm me forcat e veta, ndryshe nga fletët
+        foreach (var (k, v) in p.ColumnShare) c.ColumnShare[k] = v; foreach (var (k, v) in p.BeamKin) c.BeamKin[k] = v;
         if (chosen) foreach (var kv in p.Chosen) c.Chosen[kv.Key] = new Dictionary<string, string>(kv.Value);
         return c;
     }
@@ -288,11 +294,11 @@ public sealed class EditSession
         var rr = r.For(target.Info);
         if (type)
         {
-            ColumnDetailer.Run(target, r, log, target.Manual);
+            ColumnDetailer.Run(target, r, log, target.Manual); BeamDetailer.Again(target, r, log);
             var axes = typeAxes.Concat(carry?.Axes ?? new List<string>()).Concat(copied).ToHashSet();
             return Columns.Stacks(target, rr).Where(s => axes.Contains(s.Where)).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
         }
-        ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
+        ColumnDetailer.Run(target, r, log, target.Manual, stackAt); BeamDetailer.Again(target, r, log);
         return Columns.Stacks(target, rr).Where(s => stackAt is { } a && (s.At - a).Len < 1).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
     }
 

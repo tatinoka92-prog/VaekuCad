@@ -76,6 +76,9 @@ public class ExportTests
         Assert.Equal(SheetRows.Walls, SheetRows.Of("K-M-"));
     }
 
+    [Theory, InlineData("Vila A / Tiranë", "Vila_A_Tiranë_K-SP_20261230"), InlineData("", "VAEKU_K-SP_20261230"), InlineData(null, "VAEKU_K-SP_20261230"), InlineData("  ?*: ", "VAEKU_K-SP_20261230"), InlineData("Objekt banimi me shërbime, 8 kate dhe 2 nëntokë", "Objekt_banimi_me_shërbime_8_kate_dhe_2_n_K-SP_20261230")]
+    public void A_file_is_named_after_the_object(string? project, string name) => Assert.Equal(name, SheetKinds.FileName(project, SheetKinds.Codes(new[] { SheetKinds.Plans }), new DateTime(2026, 12, 30)));
+
     [Theory]
     [InlineData("VAEKU_K-K.dxf")]
     [InlineData("VAEKU_K-K.dwg")]

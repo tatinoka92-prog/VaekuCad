@@ -145,7 +145,7 @@ public static class Checker
             foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
             {
                 var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w, ends.Columns(w));
-                ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor));
+                ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor)); ends.Uses(w, ec);
                 res.Add(ec);
             }
         }
@@ -1812,7 +1812,7 @@ public static class Checker
     internal static List<ElementCheck> WallStorey(VkProject p, WallStorey st, Urim r, Walls.Result res)
     {
         r = r.For(p.Info); var ends = new WallEndChecks(p, r, res); var src = st.Els.FirstOrDefault(x => x.Rebar.Count > 0);
-        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor)); return ec; }).ToList();
+        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor)); ends.Uses(w, ec); return ec; }).ToList();
     }
 
     static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)

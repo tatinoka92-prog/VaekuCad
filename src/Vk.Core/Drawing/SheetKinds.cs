@@ -57,6 +57,19 @@ public static class SheetKinds
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
         p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _, 1, o));
 
+    /// <summary>
+    /// Emri i propozuar i skedarit: objekti, çka ka brenda dhe data ("Vila_A_K-SP_K-KP_20261230"), që dy objekte në të njëjtën dosje të mos
+    /// ngatërrohen. Shenjat që Windows nuk i pranon hiqen; pa emër objekti mbetet "VAEKU".
+    /// </summary>
+    public static string FileName(string? project, string what, DateTime day)
+    {
+        var name = string.Join("_", new string((project ?? "").Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim('.', '-', '_');
+        if (name.Length > 40) name = name[..40].TrimEnd('.', '-', '_'); return $"{(name.Length > 0 ? name : "VAEKU")}_{what}_{day:yyyyMMdd}";
+    }
+
+    /// <summary>Pjesa e mesit e emrit: kodet e fletëve ("K-SP_K-KP"); shumë lloje bashkë = "PROJEKTI".</summary>
+    public static string Codes(IReadOnlyList<SheetKind> kinds) => kinds.Count is > 0 and <= 4 ? string.Join("_", kinds.SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-'))) : "PROJEKTI";
+
     public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Digs, Sections, Slabs, Stairs, Ramps, Pools, Joists, Details, Cutting };
 
     /// <summary>Emri i shkurtër i çdo prefiksi, për "Optimizo fletët": trarët, muret …</summary>

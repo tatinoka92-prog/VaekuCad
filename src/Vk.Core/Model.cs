@@ -35,6 +35,15 @@ public sealed class VkProject
     [JsonIgnore] internal Dictionary<string, Sources.MemberForces>? GravityForces { get; set; }
     /// <summary>Një pjesë e ndërtesës (prova e seksioneve): ngarkesat e soletave nuk janë të gjitha këtu, prandaj forcat merren nga ndërtesa e tërë.</summary>
     [JsonIgnore] internal bool GravityHeld { get; set; }
+    /// <summary>
+    /// Ndërtesa e tërë, kur ky model është vetëm një pjesë e saj (prova e seksioneve): nga ajo lexohet ç'ka përreth murit – ku është dheu, soletat që
+    /// e mbajnë, themeli – përndryshe kafazi brenda bodrumit do të dilte si mur i jashtëm. Null = modeli është i plotë.
+    /// </summary>
+    [JsonIgnore] internal VkProject? Building { get; set; }
+    /// <summary>Forcat normale nga ngarkesat vertikale të ndërtesës së tërë, sipas pjesës së ngarkesës së lëvizshme: llogariten një herë për të gjitha provat.</summary>
+    [JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<double, Dictionary<string, double>>? BuildingLoads { get; set; }
+    /// <summary>Elementet përreth: të ndërtesës së tërë kur ky model është pjesë e saj.</summary>
+    [JsonIgnore] internal List<Element> Around => (Building ?? this).Elements;
 
     /// <summary>Panelet pa soletë u kthyen në soleta me traveta kur u lexua modeli (<see cref="Analysis.JoistPanels"/>): plani nuk i shton më vetë.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PanelsFilled { get; set; }
@@ -80,7 +89,7 @@ public sealed class VkProject
     {
         if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
         var b = Geo.BoundsOf(tw.Zone);
-        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Whole = Whole ?? this };
+        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Results = Results, Whole = Whole ?? this };
         foreach (var (k, v) in Chosen) c.Chosen[k] = v; foreach (var (k, v) in BeamKin) c.BeamKin[k] = v; foreach (var (k, v) in ColumnShare) c.ColumnShare[k] = v;
         return c;
     }
@@ -377,7 +386,7 @@ public sealed class Requirement
     public Requirement Clone(bool swap) => new()
     {
         AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin, NSls = NSls,
-        Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache, Feet = swap ? Feet?.Select(f => f.Swapped()).ToList() : Feet,
+        Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache, Feet = swap ? Feet?.Select(f => f.Swapped()).ToList() : Feet, Heads = swap ? Heads?.Select(f => f.Swapped()).ToList() : Heads,
         Forces = Forces?.Select(f => swap ? f.Swapped() : f.Copy()).ToList(),
     };
 }

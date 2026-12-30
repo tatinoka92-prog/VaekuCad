@@ -42,6 +42,28 @@ internal sealed class WallEndChecks
     /// <param name="ash">Horizontalet në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
     public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null, double ash = 0) => Rules(w, asv, face).Concat(Forces(w, ash)).Concat(Lintels(w));
 
+    /// <summary>
+    /// Sa shfrytëzohet muri i këtij kati: betoni nga prerja dhe νd (seksioni), N + M dhe horizontalet (hekuri i vendosur). Kur programi i ka provuar të gjitha
+    /// diametrat dhe përsëri nuk mjafton, është seksioni ai që mungon. Pas <see cref="Of"/>.
+    /// </summary>
+    public void Uses(Element w, ElementCheck ec)
+    {
+        if (!at.TryGetValue(w.Id, out var a) || !plans.TryGetValue(a.S, out var pl)) return;
+        if (pl.Seismic && a.S.Kind != WallKind.Basement && pl.Levels.FirstOrDefault(x => x.K == a.K) is { NEd: > 0 } L && p.Results is { Walls.Count: > 0 }) ec.Uses(L.Nu / WallConfinement.NuMax(r.Of(a.S.Els).Class), "νd");
+        if (!fits.TryGetValue((a.S, a.K), out var l) || l.Count == 0) return; bool mine = a.S.Els.Any(e => e.Rebar.Count > 0) && !a.S.Els.Any(e => e.Rebar.Any(x => x.Partition.StartsWith(WallDetailer.Tag)));
+        foreach (var x in Mine(a.S, w, l))
+        {
+            if (x.VEd > 0) { ec.Uses(x.VEd / Math.Max(x.VRdMax, 1), "V"); ec.Bars(x.VEd / Math.Max(x.VRds, 1), "V"); }
+            if (x.Combo.Length > 0) { ec.Bars(x.Util, "N + M"); if (!x.Bends && !mine) ec.Uses(x.Util, "N + M"); }
+        }
+    }
+
+    /// <summary>Copat e murit që i takojnë këtij elementi (muri me disa elemente në vijë).</summary>
+    static List<WallFit> Mine(WallStack s, Element w, List<WallFit> l)
+    {
+        double u0 = Math.Min(s.Local(w.P1.XY).X, s.Local(w.P2.XY).X), u1 = Math.Max(s.Local(w.P1.XY).X, s.Local(w.P2.XY).X); var mine = l.Where(x => x.Sec.A < u1 - 1 && x.Sec.B > u0 + 1).ToList(); return mine.Count > 0 ? mine : l;
+    }
+
     /// <summary>Arkitrat mbi hapjet e elementit: përkulja, prerja dhe ankorimi me shufrat e vërteta (EC2 6.1, 6.2.3, 8.4.4; EC8 5.4.2.2, 5.5.3.5).</summary>
     IEnumerable<CheckLine> Lintels(Element w)
     {
@@ -64,8 +86,7 @@ internal sealed class WallEndChecks
         var res = Built(); if (p.Results is not { Walls.Count: > 0 } f || !at.TryGetValue(w.Id, out var a) || !plans.TryGetValue(a.S, out var pl) || pl.Sections.Count == 0 || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L) yield break;
         var st = L.St; var r = this.r.Of(a.S.Els); bool real = st.Els.Any(e => e.Rebar.Count > 0);
         if (!fits.TryGetValue((a.S, a.K), out var l)) fits[(a.S, a.K)] = l = WallStrength.Check(pl, pl.Levels.IndexOf(L), r, f, real ? Verticals(a.S, st) : null, real && ash > 0 ? ash / 1000 : null);
-        // copat e murit që i takojnë këtij elementi (muri me disa elemente në vijë)
-        double u0 = Math.Min(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X), u1 = Math.Max(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X); var mine = l.Where(x => x.Sec.A < u1 - 1 && x.Sec.B > u0 + 1).ToList(); if (mine.Count == 0) mine = l; if (mine.Count == 0) yield break;
+        var mine = Mine(a.S, w, l); if (mine.Count == 0) yield break;
         string At(WallFit x) => (x.Sec.Top ? "koka" : "këmba") + (l.Count(y => y.Sec.Top == x.Sec.Top) > 1 ? $", copa {x.Sec.L / 10:0} cm" : ""); bool quake = pl.Seismic, h = r.Class == Ductility.DCH;
         var b = mine.MaxBy(x => x.Util)!;
         if (b.Combo.Length > 0) yield return new("N dhe M te muri", quake ? "EC2 6.1, EC8 5.4.2.4(5)" : "EC2 6.1", $"{100 * b.Util:0}% ({At(b)}, {b.Combo}: N = {b.N:0} kN, M = {b.M:0} kNm, jashtë rrafshit {b.Mo:0} kNm)", "≤ 100%", b.Bends, "rrit Ø ose gjatësinë e skajit, dendëso vertikalet e trupit, ose zmadho murin");

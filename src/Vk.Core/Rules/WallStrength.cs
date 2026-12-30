@@ -9,7 +9,8 @@ namespace Vk.Core.Rules;
 /// <param name="De">Ø i vertikaleve të skajit.</param><param name="Lc">Gjatësia më e vogël e skajit (mm); 0 = ajo e rregullave.</param>
 /// <param name="Dv">Vertikalet e trupit në çdo faqe.</param><param name="Dh">Horizontalet në çdo faqe.</param>
 /// <param name="Ds">Ø i stafave kur copat e shkurtra pranë dyerve e kërkojnë për prerjen; 0 = ajo e rregullave.</param><param name="Ss">Hapi i tyre më i madh; 0 = ai i rregullave.</param>
-public sealed record WallNeed(int De, double Lc, int Dv, double Sv, int Dh, double Sh, int Ds = 0, double Ss = 0);
+/// <param name="Se">Hapi më i madh i vertikaleve të skajit; 0 = ai i rregullave (<see cref="Urim.WallEndBarSpacing"/>).</param>
+public sealed record WallNeed(int De, double Lc, int Dv, double Sv, int Dh, double Sh, int Ds = 0, double Ss = 0, double Se = 0);
 
 /// <summary>Kontrolli i një prerjeje: përkulja me forcë normale dhe prerja, secila me kombinimin e saj më të keq.</summary>
 public sealed record WallFit(WallSection Sec, double Util, string Combo, double N, double M, double Mo, double VEd, string VCombo, double VRds, double VRdMax)
@@ -146,7 +147,7 @@ public static class WallStrength
 
     /// <summary>
     /// Hekuri që mungon, nga kati i sipërm poshtë: secili kat ka të paktën Ø dhe hapin e atij mbi të. Për përkuljen provohen Ø e skajit (16/18/20), zgjatja e
-    /// skajit deri 2 herë, hapi dhe Ø i vertikaleve të trupit, sipas peshës; për prerjen horizontalet. Kur asnjë nuk mjafton mbetet më i forti dhe kontrolli e thotë.
+    /// skajit deri 2 herë, shufrat e skajit më të dendura (12.5 dhe 10 cm), hapi dhe Ø i vertikaleve të trupit, sipas peshës; për prerjen horizontalet. Kur asnjë nuk mjafton mbetet më i forti dhe kontrolli e thotë.
     /// </summary>
     internal static Dictionary<int, WallNeed> Need(WallPlan pl, Urim r, MidasForces f, Action<WallLevel> lay, bool fixV, bool fixH, bool fixE, bool fixS)
     {
@@ -156,18 +157,26 @@ public static class WallStrength
             for (int k = pl.Levels.Count - 1; k >= 0; k--)
             {
                 var L = pl.Levels[k]; var secs = pl.Sections.Where(s => s.K == k).ToList(); var old = pl.Needs.GetValueOrDefault(k); if (secs.Count == 0) { above = old ?? above; continue; }
-                var now = new WallNeed(pl.EndDia(L.St), old?.Lc ?? 0, Math.Max(pl.BodyDia(L.St, 1), pl.BodyDia(L.St, -1)), pl.VStep(L.St), pl.HorDia(L.St), pl.HStep(L.St), old?.Ds ?? 0, old?.Ss ?? 0); var start = now;
+                var now = new WallNeed(pl.EndDia(L.St), old?.Lc ?? 0, Math.Max(pl.BodyDia(L.St, 1), pl.BodyDia(L.St, -1)), pl.VStep(L.St), pl.HorDia(L.St), pl.HStep(L.St), old?.Ds ?? 0, old?.Ss ?? 0, old?.Se ?? 0); var start = now;
                 if (above is not null) now = Over(pl, L, now, above, fixV, fixH, fixE); void Put(WallNeed n) { pl.Needs[k] = n; lay(L); } if (now != start) Put(now);
                 double Worst() => secs.Select(s => Bend(L, s, Bars(pl, L, s), r).U).DefaultIfEmpty(0).Max();
                 if (Worst() > 1.0)
                 {
-                    // së pari skajet (Ø, pastaj gjatësia) me rrjetën e murit siç është; vetëm kur nuk mjaftojnë forcohet edhe trupi
-                    bool Pick(List<WallNeed> l)
+                    // së pari skajet (Ø dhe gjatësia, pastaj shufra më të dendura) me rrjetën e murit siç është; vetëm kur nuk mjaftojnë forcohet edhe trupi. Më i rëndi
+                    // nuk është gjithmonë më i forti (skaji më i gjatë i rirreshton shufrat), ndaj kur mungon pak provohen disa nga fundi dhe, kur asnjë nuk mjafton,
+                    // mbetet ai me shfrytëzimin më të vogël
+                    var top = (U: Worst(), Need: now);
+                    bool Pick(List<WallNeed> l, bool last)
                     {
-                        int lo = -1, hi = l.Count - 1; double Try(int i) { Put(l[i]); return Worst(); } if (hi < 0) return false; if (Try(hi) > 1.0) { now = l[hi]; return false; }
+                        double Try(int i) { Put(l[i]); double u = Worst(); if (u < top.U - 1e-6) top = (u, l[i]); return u; }
+                        int lo = -1, hi = l.Count - 1, most = Math.Max(0, l.Count - 6); for (double u = 0; hi >= most && (u = Try(hi)) > 1.0; hi--) if (u > 1.4 && !last) return false;
+                        if (hi < most) return false;
                         while (hi - lo > 1) { int m = (lo + hi) / 2; if (Try(m) <= 1.0) hi = m; else lo = m; } Put(now = l[hi]); return true;
                     }
-                    var from = now; if (!Pick(Ladder(pl, L, from, null, fixE, r)) && !fixV) { var web = Meshes(from.Dv, from.Sv, pl.Sv, r); if (!Pick(Ladder(pl, L, from, web.Where(w => w.D == from.Dv).ToList(), fixE, r))) Pick(Ladder(pl, L, from, web, fixE, r)); }
+                    var from = now; var dense = Denser(from.Se, r); var all = dense.Prepend(from.Se).ToArray();
+                    if (!Pick(Ladder(pl, L, from, null, null, fixE, r), fixV && dense.Length == 0) && !(dense.Length > 0 && Pick(Ladder(pl, L, from, null, dense, fixE, r), fixV)) && !fixV)
+                    { var web = Meshes(from.Dv, from.Sv, pl.Sv, r); if (!Pick(Ladder(pl, L, from, web.Where(w => w.D == from.Dv).ToList(), all, fixE, r), false)) Pick(Ladder(pl, L, from, web, all, fixE, r), true); }
+                    if (top.U > 1.0) Put(now = top.Need);
                 }
                 if (!fixH)
                 {
@@ -179,7 +188,7 @@ public static class WallStrength
                 {
                     // copat e shkurtra pranë dyerve: prerjen e mbajnë krahët e gjatë të stafave, ndaj ato dendësohen dhe pastaj trashen
                     double gain = Gain(pl, secs[0], f, Over(pl, r), r); bool Short() => secs.Any(s => L.Stub(s.A, s.B) && Shear(s, gain).V > VRds(s.L, Ash(pl, L, s), r) * 1.0005);
-                    int least = pl.DstOf(L); foreach (int d in new[] { least, 10, 12 }.Where(d => d >= least).Distinct()) { foreach (double s in new[] { 200.0, 150, 125, 100 }) { if (!Short()) break; Put(now = now with { Ds = d > least || now.Ds > 0 ? d : 0, Ss = s }); } if (!Short()) break; }
+                    int least = pl.DstOf(L); foreach (int d in new[] { least, 10, 12 }.Where(d => d >= least).Distinct()) { foreach (double s in new[] { 200.0, 150, 125, 100, 75 }) { if (!Short()) break; Put(now = now with { Ds = d > least || now.Ds > 0 ? d : 0, Ss = s }); } if (!Short()) break; }
                 }
                 if (now != start) changed = true; if (pl.Needs.ContainsKey(k)) above = pl.Needs[k];
             }
@@ -192,7 +201,7 @@ public static class WallStrength
     static WallNeed Over(WallPlan pl, WallLevel L, WallNeed n, WallNeed up, bool fixV, bool fixH, bool fixE)
     {
         static (int, double) Mesh(int d, double s, int du, double su) => Urim.Area(d) / s >= Urim.Area(du) / su * 0.999 && d >= du ? (d, s) : (Math.Max(d, du), d > du ? s : su); var (dv, sv) = Mesh(n.Dv, n.Sv, up.Dv, up.Sv); var (dh, sh) = Mesh(n.Dh, n.Sh, up.Dh, up.Sh);
-        return n with { De = fixE ? n.De : Math.Max(n.De, up.De), Lc = Math.Max(n.Lc, Math.Min(up.Lc, Longest(pl, L))), Dv = fixV ? n.Dv : dv, Sv = fixV ? n.Sv : sv, Dh = fixH ? n.Dh : dh, Sh = fixH ? n.Sh : sh };
+        return n with { De = fixE ? n.De : Math.Max(n.De, up.De), Lc = Math.Max(n.Lc, Math.Min(up.Lc, Longest(pl, L))), Dv = fixV ? n.Dv : dv, Sv = fixV ? n.Sv : sv, Dh = fixH ? n.Dh : dh, Sh = fixH ? n.Sh : sh, Se = n.Se > 0 && up.Se > 0 ? Math.Min(n.Se, up.Se) : Math.Max(n.Se, up.Se) };
     }
 
     /// <summary>
@@ -213,15 +222,23 @@ public static class WallStrength
         return l.OrderBy(q => q.D).ThenByDescending(q => q.S).ToList();
     }
 
-    /// <summary>Çfarë provohet për përkuljen, sipas peshës: Ø dhe gjatësia e skajit, me rrjetën e tanishme të trupit ose me <paramref name="web"/>.</summary>
-    static List<WallNeed> Ladder(WallPlan pl, WallLevel L, WallNeed n, List<(int D, double S)>? web, bool fixE, Urim r)
+    /// <summary>Hapat më të dendur të vertikaleve të skajit: 12.5 dhe 10 cm. Mes shufrave Ø20 që mbivendosen mbeten të paktën 6 cm (EC2 8.2).</summary>
+    static double[] Denser(double se, Urim r) { double s0 = se > 0 ? se : r.WallEndBarSpacing, step = Math.Max(1, r.SpacingStep); return new[] { 125.0, 100 }.Where(s => s < s0 - 1 && Math.Abs(s / step - Math.Round(s / step)) < 1e-6).ToArray(); }
+
+    /// <summary>
+    /// Çfarë provohet për përkuljen, sipas peshës: Ø dhe gjatësia e skajit, me rrjetën e tanishme të trupit ose me <paramref name="web"/>, me hapin e tanishëm të
+    /// shufrave të skajit ose me <paramref name="steps"/>.
+    /// </summary>
+    static List<WallNeed> Ladder(WallPlan pl, WallLevel L, WallNeed n, List<(int D, double S)>? web, double[]? steps, bool fixE, Urim r)
     {
         double lc = Math.Max(n.Lc, L.Zones.Where(z => z.Bars.Count > 1).Select(z => z.Lc).DefaultIfEmpty(0).Max()); int nz = Math.Max(1, L.Zones.Count);
         var de = fixE || L.Zones.Count == 0 ? new[] { n.De } : r.WallEndDia.Where(d => d >= n.De).Append(n.De).Distinct().Order().ToArray(); double lw = L.Piers.Select(q => L.Run(q.A, q.B)).DefaultIfEmpty(L.Lw).Max(), lc0 = WallDesign.BoundaryLength(lw, L.St.T);
-        // skaji zgjatet deri 2.5 herë, por jo mbi 0.4 e copës më të gjatë: mes dy skajeve mbetet trupi
-        var len = L.Zones.Count == 0 ? new[] { n.Lc } : new[] { 1.5, 2, 2.5 }.Select(q => Num.Up(q * lc0, 50)).Where(q => q > lc + 1 && q <= Math.Min(0.4 * lw, Longest(pl, L))).Prepend(n.Lc).ToArray();
-        double Weight(WallNeed q) { double z = q.Lc > n.Lc ? q.Lc : lc; return nz * 2 * (z / r.WallEndBarSpacing + 1) * Urim.Area(q.De) + 2 * Math.Max(0, L.Lw - nz * z) / q.Sv * Urim.Area(q.Dv); }
-        return (from d in de from c in len from w in web ?? new() { (n.Dv, n.Sv) } select n with { De = d, Lc = c, Dv = w.D, Sv = w.S }).Where(q => q != n).OrderBy(Weight).ToList();
+        // skaji zgjatet deri 2.5 herë, por jo mbi 0.4 e copës më të gjatë: mes dy skajeve mbetet trupi. Kufiri provohet edhe vetë, përndryshe
+        // muri i trashë (lc = 1.5·bw) do të mbetej pa asnjë zgjatje dhe do të dilte më i dobët se ai më i hollë
+        double most = Num.Down(Math.Min(0.4 * lw, Longest(pl, L)), 50);
+        var len = L.Zones.Count == 0 ? new[] { n.Lc } : new[] { 1.5, 2, 2.5 }.Select(q => Math.Min(Num.Up(q * lc0, 50), most)).Where(q => q > lc + 1).Distinct().Prepend(n.Lc).ToArray();
+        double Weight(WallNeed q) { double z = q.Lc > n.Lc ? q.Lc : lc; return nz * 2 * (z / (q.Se > 0 ? q.Se : r.WallEndBarSpacing) + 1) * Urim.Area(q.De) + 2 * Math.Max(0, L.Lw - nz * z) / q.Sv * Urim.Area(q.Dv); }
+        return (from d in de from c in len from w in web ?? new() { (n.Dv, n.Sv) } from g in steps ?? new[] { n.Se } select n with { De = d, Lc = c, Dv = w.D, Sv = w.S, Se = g }).Where(q => q != n).OrderBy(Weight).ToList();
     }
 
     // ================================================================= shenja për ruajtjen e rezultatit

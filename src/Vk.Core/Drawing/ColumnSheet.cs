@@ -838,7 +838,7 @@ public static partial class ColumnSheet
             var c0 = Geo.Centroid(pts);
             double rr0 = pts.Average(q => (q - c0).Len);
             d.T(c0, 1.8, "Ø" + Num.Cm5(2 * rr0 / k + dia), Layers.Text, HA.Center, VA.Middle);
-            d.T(new P2(c0.X, bb.MaxY + 0.8), 1.8, $"spirale h = {Num.Cm(set.Spacing)}, {Num.F(r.SpiralEndTurns)} spira të sheshta në skaje", Layers.Text, HA.Center, VA.Bottom);
+            d.T(new P2(c0.X, bb.MaxY + 0.8), 1.8, $"spirale h = {Num.Cm5(set.Spacing)}, {Num.F(r.SpiralEndTurns)} spira të sheshta në skaje", Layers.Text, HA.Center, VA.Bottom);
             var e0 = d.Extents;
             double y0 = e0.MinY - 2.8;
             d.Bubble(new P2(bb.MinX + 1.8, y0), pos, 1.8);

@@ -496,7 +496,19 @@ internal sealed class CenterSolve
             double gx = 0, gy = 0, gr = 0; for (int k = 0; k < kept.Count; k++) { double a = c[3 * k * n + 3 * k], b = c[(3 * k + 2) * n + 3 * k + 2]; gx += a * v2[3 * k * n + i]; gy += a * v2[(3 * k + 1) * n + i]; gr += b * v2[(3 * k + 2) * n + i]; }
             double t = 2 * Math.PI * Math.Sqrt(l[i]); res.Modes.Add(new(t, gx * gx / mt, gy * gy / mt, gr * gr / Math.Max(1e-9, it))); var u = new double[n]; for (int k = 0; k < n; k++) { double s = 0; for (int q = 0; q < n; q++) s += fc[k * n + q] * v2[q * n + i]; u[k] = s / l[i]; } phi.Add((t, l[i], u, gx, gy));
         }
-        // CQC e zhvendosjeve mes kateve te qendra e masës
+        // përdredhja rastësore ±5 % si te modeli i analizës: momente statike nga forcat e metodës së thjeshtë, me periodën e çdo drejtimi
+        double[] Twist(bool x)
+        {
+            var p = new double[n]; if (phi.Count == 0) return p; double sd = StructLoads.Sd(phi.MaxBy(o => Math.Abs(x ? o.X : o.Y)).T, _r), zb = _k.Min(o => o.P.Z);
+            foreach (var g in Enumerable.Range(0, kept.Count).GroupBy(i => _k[kept[i].K].P.Lv.Level.Tower))
+            {
+                double Z(int i) => _k[kept[i].K].P.Z; double z0 = Math.Max(zb, 0); if (g.Max(Z) <= z0 + 500) z0 = zb; double s = g.Sum(i => kept[i].M.W * Math.Max(0, Z(i) - z0)), w = g.Sum(i => kept[i].M.W); if (s <= 0) continue;
+                foreach (int i in g) { var b = res.Floors[i].Area; p[3 * i + 2] = sd * w * kept[i].M.W * Math.Max(0, Z(i) - z0) / s * 0.05 * (x ? b.H : b.W) / 1000; }
+            }
+            var u = new double[n]; for (int i = 0; i < n; i++) for (int k = 2; k < n; k += 3) u[i] += f[i * n + k] * p[k]; return u;
+        }
+        var tw = new[] { Twist(true), Twist(false) };
+        // CQC e zhvendosjeve mes kateve te çdo kolonë dhe mur; pastaj si te kombinimet sizmike: 100 % e një drejtimi + 30 % e tjetrit, me përdredhjen
         for (int i = 0; i < kept.Count; i++)
         {
             var d = kept[i]; var low = Lower(d); int j = low.D is null ? -1 : kept.IndexOf(low.D); double h = _k[d.K].P.Z - low.Z; if (h < 500) continue;
@@ -504,9 +516,18 @@ internal sealed class CenterSolve
             double Uat(double[] u, int k, P2 q, bool x) { if (k < 0) return 0; var o = (q - kept[k].O) / 1000; return x ? u[3 * k] - u[3 * k + 2] * o.Y : u[3 * k + 1] + u[3 * k + 2] * o.X; }
             double Drift(bool x)
             {
-                double max = 0; var w = phi.Take(24).Select(p => (p.T, U: p.U, A: (x ? p.X : p.Y) * StructLoads.Sd(p.T, _r) * 9.81 * p.L)).Where(p => p.A != 0).ToList(); var v = new double[w.Count];
-                foreach (var q in at) { for (int m = 0; m < v.Length; m++) v[m] = w[m].A * (Uat(w[m].U, i, q, x) - Uat(w[m].U, j, q, x)); double s = 0; for (int g = 0; g < v.Length; g++) for (int o = 0; o < v.Length; o++) s += Cqc(w[g].T, w[o].T) * v[g] * v[o]; max = Math.Max(max, s); }
-                return Math.Sqrt(max) * 1000 * _r.SpectrumQ * 0.5 / h;
+                double max = 0; var ps = phi.Take(24).ToList(); var v = new double[ps.Count]; var a = new[] { true, false }.Select(e => ps.Select(p => (e ? p.X : p.Y) * StructLoads.Sd(p.T, _r) * 9.81 * p.L).ToArray()).ToArray();
+                foreach (var q in at)
+                {
+                    double sum = 0; var d0 = ps.Select(p => Uat(p.U, i, q, x) - Uat(p.U, j, q, x)).ToArray();
+                    for (int e = 0; e < 2; e++)
+                    {
+                        double s = 0; for (int m = 0; m < v.Length; m++) v[m] = a[e][m] * d0[m]; for (int g = 0; g < v.Length; g++) if (v[g] != 0) for (int o = 0; o < v.Length; o++) s += Cqc(ps[g].T, ps[o].T) * v[g] * v[o];
+                        sum += (e == 0 == x ? 1 : 0.3) * (Math.Sqrt(Math.Max(0, s)) + Math.Abs(Uat(tw[e], i, q, x) - Uat(tw[e], j, q, x)));
+                    }
+                    max = Math.Max(max, sum);
+                }
+                return max * 1000 * _r.SpectrumQ * (_r.ImportanceI > 1.1 ? 0.4 : 0.5) / h;
             }
             res.Drifts.Add(new(_k[d.K].P.Lv.Level, h, Drift(true), Drift(false), i));
         }

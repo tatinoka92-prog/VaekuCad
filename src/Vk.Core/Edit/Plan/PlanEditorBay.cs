@@ -30,14 +30,14 @@ public sealed partial class PlanEditor
     /// <summary>Soletat e klikimit me hapjet e tyre, një veprim i vetëm.</summary>
     List<PlanOp> BayOps()
     {
-        var ops = new List<PlanOp>(); if (BayAt.Count == 0) return ops; double sum = 0, cut = 0; int holes = 0; var all = new List<string>(); var ids = new Queue<string>(S.NewIds(BayAt.Count * Math.Max(1, Levels().Count())));
+        var ops = new List<PlanOp>(); if (BayAt.Count == 0) return ops; double sum = 0, cut = 0; int holes = 0, floors = 0; var all = new List<string>(); var ids = new Queue<string>(S.NewIds(BayAt.Count * Math.Max(1, Levels().Count())));
         foreach (var (poly, hs) in BayAt)
         {
-            var z = SlabZ(poly); if (z.Count == 0) continue; var mine = z.Select(_ => ids.Dequeue()).ToList(); all.AddRange(mine); sum += Math.Abs(Geo.Area(poly));
-            ops.Add(new PlanOp { Kind = PlanKinds.AddSlab, New = mine, Z = z, Poly = poly.Select(R).ToList(), B = SlabH, Type = SlabTypes.TypeOf(NewSlab, SlabH), Joist = NewJoist?.Copy(), Level = Level.Name, Text = NewSlabText(poly) });
+            var z = SlabZ(poly); if (z.Count == 0) continue; floors = Math.Max(floors, z.Count); var mine = z.Select(_ => ids.Dequeue()).ToList(); all.AddRange(mine); sum += Math.Abs(Geo.Area(poly));
+            ops.Add(new PlanOp { Kind = PlanKinds.AddSlab, New = mine, Z = z, Poly = poly.Select(R).ToList(), B = SlabH, Type = SlabTypes.TypeOf(NewSlab, SlabH), Joist = NewJoist?.Copy(), Level = Level.Name, Text = NewSlabText(poly) + InFloors(z.Count) });
             foreach (var h in hs) { holes++; cut += Math.Abs(Geo.Area(h)); var bb = Geo.BoundsOf(h); ops.Add(new PlanOp { Kind = PlanKinds.Hole, Ids = mine.ToList(), Poly = h.Select(R).ToList(), Level = Level.Name, Text = $"+ hapje {Cm(bb.W)}×{Cm(bb.H)}" }); }
         }
-        if (ops.Count > 0) ops[0].Text = $"+ {(SlabForm == SlabForm.Floor ? "soleta e gjithë katit" : "soletë me një klikim")} h={Cm(SlabH)}{(SlabDrop == 0 ? "" : $" në {(SlabDrop < 0 ? "−" : "+")}{Cm(Math.Abs(SlabDrop))} cm")} · {Num.F((sum - cut) / 1e6, "0.0")} m²{(holes == 0 ? "" : holes == 1 ? ", 1 hapje" : $", {holes} hapje")}";
+        if (ops.Count > 0) ops[0].Text = $"+ {(SlabForm == SlabForm.Floor ? "soleta e gjithë katit" : "soletë me një klikim")} h={Cm(SlabH)}{(SlabDrop == 0 ? "" : $" në {(SlabDrop < 0 ? "−" : "+")}{Cm(Math.Abs(SlabDrop))} cm")} · {Num.F((sum - cut) / 1e6, "0.0")} m²{(holes == 0 ? "" : holes == 1 ? ", 1 hapje" : $", {holes} hapje")}" + InFloors(floors);
         return ops;
     }
 

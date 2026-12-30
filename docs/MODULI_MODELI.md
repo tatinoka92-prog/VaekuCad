@@ -184,7 +184,8 @@ Hapi **6 Rezultatet, armimi, fletët**. **Merr forcat** lexon nga MIDAS forcat e
 programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te elementi nga i cili u krijua shufra e MIDAS-it, dhe armimi bëhet menjëherë me to.
 
 - **Shfrytëzimi** ngjyros çdo element: deri 60 %, 60–90 %, 90–100 %, nuk kalon, pa forca. Përqindja është e **seksionit** (sa afër është kufiri ku duhet
-  seksion më i madh); hekuri i vendosur ka rreshtin e vet, sepse programi e zgjedh aq sa duhet dhe është gjithmonë afër 100 %.
+  seksion më i madh); hekuri i vendosur ka rreshtin e vet, sepse programi e zgjedh aq sa duhet dhe është gjithmonë afër 100 %. Te muret seksioni matet nga
+  prerja (VEd / VRd,max) dhe νd.
 - **N, My, Vz** në 3D ose në plan, si mbështjellëse, SGJK ose sizmike; te plani vlerat shkruhen përgjatë trarëve. **Zhvendosjet** tregojnë kolonat e zhvendosura
   nga tërmeti sipas X ose Y dhe dr·ν/h të çdo kati.
 - Majtas: elementet që nuk kalojnë, ata në kufi, periodat, zhvendosja më e madhe, masa modale. Klikimi e çon pamjen tek elementi.
@@ -325,13 +326,15 @@ Kodi: `Edit/Plan/PlanFloors.cs`, `Vk.Ui/CopyFloorsWindow.cs`.
 
 Kopjet që bien mbi elemente të njëjta kapërcehen, dhe kjo shkruhet te mesazhi. E gjithë komanda është një rresht i listës së ndryshimeve dhe një Ctrl+Z.
 
+**Trarë në çdo hapësirë të akseve**: te mjeti Tra, butoni "Në n hapësirat e lira të akseve" vendos seksionin e zgjedhur mes çdo dy mbështetjeve (kolonë ose mur) të një aksi të drejtë ku nuk ka ende tra, të ndarë te mbështetjet, në të gjitha katet e lidhura; një rresht i listës, një Ctrl+Z. Brenda kafazit dhe mbi 12 m nuk vihet tra vetë.
+
 **Kolona te çdo kryqëzim**: te mjeti Kolonë, butoni "Te n kryqëzimet e lira të akseve" vendos seksionin e zgjedhur te çdo kryqëzim pa kolonë. Kur projekti ka dy rrjeta me kënd, merren vetëm kryqëzimet brenda së njëjtës rrjetë dhe kolona kthehet si akset e saj.
 
 **ORTO (F8)** ndjek X, Y dhe akset e kthyera që kalojnë pranë pikës bazë; pa akse aty, këndin e elementit të zgjedhur.
 
 Ngarkesat e vizatuara (zonat, vijat) dhe gërmimi nuk kopjohen me këto komanda.
 
-- Claude: `mirror {ids, axis | x, y, angle, keep}`, `array {ids, n, dx, dy, m, row | x, y, angle}`, `add_column {at: "axes", b, h}`.
+- Claude: `mirror {ids, axis | x, y, angle, keep}`, `array {ids, n, dx, dy, m, row | x, y, angle}`, `add_column {at: "axes", b, h}`, `add_beam {at: "axes", b, h}`.
 
 ## 5. Kafazi, hapjet e mureve, muri i bazamentit, matja, filtri
 
@@ -592,6 +595,7 @@ Butoni **Optimizo fletët** është te fleta e çdo elementi, te fleta e planit 
 - **Fletët me dorë** mbeten si janë: elementi me format ose shkallë të zgjedhur, ose me blloqe të lëvizura te Auto. Zhvendosjet mbahen veç për çdo
   format: ajo që lëviz në A3 vlen për A3, dhe kthehet kur kthehet A3.
 - Fleta që nuk nxë as me shkallën më të vogël shënohet **nuk nxë** dhe mbetet në formatin që i duhet.
+- Skedarët e eksportit marrin emrin e objektit dhe llojet e fletëve, p.sh. `Vila_A_K-SP_K-KP_20261230.dwg`; pa emër objekti, emrin e skedarit `.vaeku`.
 - Eksporti (DWG, DXF, PDF), Design → AutoCAD dhe dritaret marrin të njëjtat fletë. Zgjedhja ruhet në `.vaeku`; te planet Ctrl+Z e kthen.
 - Claude: argumenti `fit` te mjeti i fletëve (A3, A2, A1, A0 ose Auto).
 
@@ -754,13 +758,15 @@ Struktura rregullohet para se të shkojë te MIDAS: plani tregon gjatë gjithë 
 
 **Si llogaritet** (`Analysis/Centers.cs`): kolonat, muret dhe trarët, bashkë me një rrip solete, bëhen kornizë hapësinore me ngurtësi 0.5·E·I; çdo kat
 lëviz si pllakë e ngurtë (ux, uy, θ). CR është pika ku një forcë në atë kat nuk e përdredh. Masa është G + ψ2·Q nga ngarkesat e hapit 3 (ose vlerat e
-rregullave kur s'janë vënë). Format e lëkundjes dhe spektri i projektit japin driftin (CQC).
+rregullave kur s'janë vënë). Format e lëkundjes dhe spektri i projektit japin driftin (CQC), si te kombinimet e analizës: 100 % e një drejtimi, 30 % e
+tjetrit dhe përdredhja rastësore me 5 % të brinjës (EC8 4.3.3.3.3, 4.3.3.5.1).
 
 Pikat analitike të zhvendosura me dorë ose me **Vendosi vetë** (kapitulli 9) nuk i ndryshojnë CM dhe CR, sepse struktura rri ku ishte; vetëm skaji i zgjatur
 ose i shkurtuar mbi 5 cm hyn në llogari.
 
 **Është vlerësim**: baza merret e ngulur, katet të ngurta, shkallët dhe rampat nuk mbajnë. Kundrejt një modeli me elemente të fundme të demove CR del
-mesatarisht 1 – 3 % të brinjës së ndërtesës larg (ndonjë kat deri 6 %) dhe tri periodat e para brenda rreth 12 %. Te ndërtesa me krah të gjatë CR del 9 %
+mesatarisht 1 – 3 % të brinjës së ndërtesës larg (ndonjë kat deri 6 %) dhe tri periodat e para brenda rreth 12 %. Drifti më i madh i ndërtesës del
+brenda rreth 10 – 20 % të atij të analizës; te themelet e veçuara dhe kokat analiza jep më shumë, sepse atje baza lëviz pak. Te ndërtesa me krah të gjatë CR del 9 %
 larg (deri 16 %), sepse atje soleta përkulet në planin e vet. Numrat e projektit vijnë nga analiza (hapat 5 dhe 6).
 
 Kodi: `Analysis/Centers.cs`, `Vk.Ui/PlanPanelsCenters.cs`, `Vk.Ui/PlanCanvasCenters.cs`; modeli me elementin nën maus është `PlanEditor.Trial`.
@@ -901,6 +907,7 @@ nuk mbyll dokumente te MIDAS.
 - Mjeti i provës: `MidasProva seksionet <dosja>` → `seksionet.txt`: kolonat dhe trarët që nuk kalojnë, kontrolli që bie me vlerën dhe kufirin, seksioni më i vogël që kalon dhe,
   te trarët e sheshtë, sa duhet zgjeruar me të njëjtën lartësi. Seksioni provohet me armimin e plotë dhe kontrollin mbi pjesën e strukturës rreth tij, me forcat e gjithë ndërtesës.
   Soletat, radieri dhe shkallët dalin me trashësinë më të vogël që kalon (soleta dhe shkalla me hap 1 cm, travetat dhe radieri 5 cm); krahët e një shkalle me sheshpushimet
-  marrin të njëjtën trashësi. Elementet e tjera që nuk kalojnë (mure, themele, rampa) dhe ato pa armim shkruhen në fund, pa propozim. I njëjti propozim del te paneli
-  **Kontrolli** i planit ("Trashësia që kalon") dhe te "Zmadho të gjitha sipas analizës".
+  marrin të njëjtën trashësi. Elementet e tjera që nuk kalojnë (themele, rampa) dhe ato pa armim shkruhen në fund, pa propozim. I njëjti propozim del te paneli
+  **Kontrolli** i planit ("Trashësia që kalon"), te hapi **Rezultatet** dhe te "Zmadho të gjitha sipas analizës". Pjesa e provuar sheh gjithë ndërtesën rreth saj (N, efektet
+  e rendit të dytë, muret nëntokë, trarët lidhës), ndaj prova e seksionit të tanishëm jep të njëjtin verdikt me kontrollin e projektit.
   `MidasProva seksionet <dosja> zbato 1,3,4g` i vë te modeli rreshtat e zgjedhur (g = më i gjerë); `7=18` ose `1=50x90` vë përmasën që jep inxhinieri, në cm. Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.

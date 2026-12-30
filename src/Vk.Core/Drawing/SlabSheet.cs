@@ -405,8 +405,8 @@ public static class SlabSheet
                 // numri si te fleta e kolonës: çdo ≤ CapitalBarSpacing në perimetrin e sipërm, shumëfish i 4, ≥ 8
                 double perC = h.CapPoly is { } cpq ? Geo.Perimeter(cpq) : 4 * (capR - capL);
                 int nCap = Math.Max(8, (int)Math.Ceiling(perC / r.CapitalBarSpacing - 1e-9)); nCap = (nCap + 3) / 4 * 4;
-                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli {nCap}Ø{r.CapitalDia} + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)}", true, -9));
-                capNote = $"Kapiteli: {nCap}Ø{r.CapitalDia} paralel me faqen e pjerrët, çdo ≤ {Num.Cm(r.CapitalBarSpacing)} cm në perimetër; stafa të mbyllura që rriten.\n" +
+                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli {nCap}Ø{r.CapitalDia} + stafa Ø{r.StirrupDia}/{Num.Cm5(r.CapitalHoopSpacing)}", true, -9));
+                capNote = $"Kapiteli: {nCap}Ø{r.CapitalDia} paralel me faqen e pjerrët, çdo ≤ {Num.Cm5(r.CapitalBarSpacing)} cm në perimetër; stafa të mbyllura që rriten.\n" +
                           "Kthesat e shufrave te qoshet e betonit: lbd në kolonë, 15Ø horizontalisht në soletë/pllakë.";
             }
             // hekuri i kolonës (skematik): vazhdon drejt nëpër kokë dhe soletë; stafat e kolonës vazhdojnë nëpër nyje
@@ -416,7 +416,7 @@ public static class SlabSheet
             double sj = Num.Down(0.6 * Math.Min(r.CapitalHoopSpacing, 150), 10);
             for (double z = yB + 60; z <= yC - 30; z += sj) d.L(M(colL + cov, z), M(colR - cov, z), Layers.Stirrup);
             for (double z = yD + 60; z <= yT - 40; z += sj) d.L(M(colL + cov, z), M(colR - cov, z), Layers.Stirrup);
-            labels.Add((M(colR - cov, yB + 60), 0, $"stafat e kolonës Ø{r.StirrupDia}/{Num.Cm(sj)}", true, -6));
+            labels.Add((M(colR - cov, yB + 60), 0, $"stafat e kolonës Ø{r.StirrupDia}/{Num.Cm5(sj)}", true, -6));
             // integriteti (EC2 9.4.1(3)): ≥ 2 shufra poshtë në çdo drejtim kalojnë nëpër kolonë, në nivelin e poshtëm të soletës
             var integ = fd.Sets.FirstOrDefault(x => x.Role == SlabSet.Integrity && x.DirX && x.Bars.Any(b => Math.Abs(b.T - cT) < 600
                         && Math.Min(b.S.Dot(w), b.E.Dot(w)) < cU && Math.Max(b.S.Dot(w), b.E.Dot(w)) > cU));

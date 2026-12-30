@@ -129,7 +129,7 @@ public sealed class MidasMap
         var sec = m.Sections.ToDictionary(x => x.Id, x => $"{x.Round} {R(x.H, 0)}x{R(x.B, 0)}"); var thk = m.Thicknesses.ToDictionary(x => x.Id, x => R(x.T, 1)); var mat = m.Materials.ToDictionary(x => x.Id, x => $"{x.Class} {R(x.E, 0)} {R(x.Gamma, 1)}"); var on = m.PlateLoads.ToLookup(x => x.Plate, x => $"{x.Case} {R(x.P, 2)}");
         var l = new List<string>(m.Bars.Count + m.Plates.Count + m.NodeLoads.Count + 200) { $"E {R(m.Options.Cracked, 3)} T {R(m.TwistT, 3)} A {R(m.Axis, 1)}" };
         foreach (var b in m.Bars) l.Add($"B {sec[b.Sec]} {mat[b.Mat]} {R(b.Angle, 1)} {R(b.Weight, 2)} {at[b.A]} {at[b.B]}"); foreach (var p in m.Plates) l.Add($"P {thk[p.Thk]} {mat[p.Mat]} {Pts(p.N)} {string.Join(" ", on[p.Id].OrderBy(x => x, StringComparer.Ordinal))}");
-        foreach (var (k, v) in m.NodeLoads) l.Add($"N {k.Case} {at[k.Node]} {R(v.X, 1)} {R(v.Y, 1)} {R(v.Z, 1)}"); foreach (int n in m.Fixed) l.Add($"F {at[n]}"); foreach (var (n, k) in m.Springs) l.Add($"S {at[n]} {R(k, 0)}"); foreach (var (n, s) in m.Rigids) l.Add($"R {Pts(s.Prepend(n))}");
+        foreach (var (k, v) in m.NodeLoads) l.Add($"N {k.Case} {at[k.Node]} {R(v.X, 1)} {R(v.Y, 1)} {R(v.Z, 1)}"); foreach (int n in m.Fixed) l.Add($"F {at[n]}"); foreach (int n in m.Held) l.Add($"H {at[n]}"); foreach (var (n, k) in m.Springs) l.Add($"S {at[n]} {R(k, 0)}"); foreach (var (n, s) in m.Rigids) l.Add($"R {Pts(s.Prepend(n))}");
         foreach (var c in m.Cases) l.Add($"C {c.Name} {c.Type} {R(c.Psi0, 2)} {R(c.Psi2, 2)}"); foreach (var c in m.Combos) l.Add($"K {c.Name} {c.Kind} {string.Join(" ", c.Parts.Select(x => $"{x.Case}*{R(x.F, 3)}"))}"); foreach (var (t, sd) in m.Spectrum) l.Add($"Q {R(t, 3)} {sd.ToString("0.####", inv)}");
         l.Sort(StringComparer.Ordinal); return Hash(string.Join("\n", l));
     }
@@ -159,6 +159,12 @@ public sealed class MidasMap
     {
         var ch = new List<string>(); if (shapes.Count == 0) return (ch, 0, false); bool old = !basis.StartsWith(V2, StringComparison.Ordinal); r = r.For(p.Info); var have = new HashSet<string>(); foreach (var e in p.Elements) { have.Add(e.Id); if (!shapes.TryGetValue(e.Id, out var s) || s != ShapeOf(e, old)) ch.Add(e.Id); }
         return (ch, shapes.Keys.Count(k => !have.Contains(k)), basis.Length > 0 && basis != (old ? OldBasis(p, r) : BasisOf(p, r)));
+    }
+
+    /// <summary>I njëjti ndryshim me fjalë: "5 elemente ndryshuan", "Ngarkesat ndryshuan"; bosh kur asgjë. Një kolonë me pesë kate numërohet pesë elemente.</summary>
+    public static string SinceText(int changed, int gone, bool loads)
+    {
+        int n = changed + gone; string s = n == 0 ? "" : n == 1 ? "1 element" : $"{n} elemente"; if (loads) return n == 0 ? "Ngarkesat ndryshuan" : s + " dhe ngarkesat ndryshuan"; return n == 0 ? "" : n == 1 ? s + " ndryshoi" : s + " ndryshuan";
     }
 
     /// <summary>Sd/g i spektrit të dërguar te perioda T; 0 kur spektri nuk dihet.</summary>

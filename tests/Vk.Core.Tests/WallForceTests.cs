@@ -222,6 +222,16 @@ public class WallForceTests
     }
 
     [Fact]
+    public async Task The_use_of_a_wall_is_known_when_it_has_forces()
+    {
+        List<ElementCheck> Of(VkProject p, Urim r) { Pipeline.Detail(p, r, new List<string>()); return Checker.Run(p, r).Where(c => c.Cat == Cat.Wall).ToList(); }
+        var (p, r, _, _) = await Solved(Tower(), f => f.Quake = 1.5); var l = Of(p, r); Assert.NotEmpty(l); Assert.All(l, c => { Assert.InRange(c.Use, 0.01, 1.0); Assert.InRange(c.BarUse, 0.01, 1.005); Assert.Equal(Status.Ok, c.Status); });
+        // betoni i shtypur nga prerja: seksioni mbi 100 %
+        var (q, r2, _, _) = await Solved(Tower(t: 200), f => { f.Quake = 0.8; f.Shear = 14; }); var bad = Of(q, r2).Where(c => c.Lines.Any(x => x.Name == "Prerja e murit: betoni" && !x.Ok)).ToList(); Assert.NotEmpty(bad); Assert.All(bad, c => Assert.True(c.Shown.U > 1, $"{c.Mark} {c.Use:0.00} {c.UseBy}"));
+        p.Results = null; Assert.All(Of(p, r), c => Assert.Equal(0, c.Use));       // pa forca nuk ka përqindje
+    }
+
+    [Fact]
     public async Task A_wall_whose_concrete_is_crushed_by_the_shear_asks_for_a_thicker_section()
     {
         var (p, r, _, _) = await Solved(Tower(t: 200), f => { f.Quake = 0.8; f.Shear = 14; }); var checks = Lines(p, r, "M1"); Assert.Contains(checks, x => x.Name == "Prerja e murit: betoni" && !x.Ok); var a = SectionSuggest.Advice(p, r, p.Manual, Checker.Run(p, r)); Assert.Contains(a, x => x.Ids.Any(i => i.StartsWith("M1-")));

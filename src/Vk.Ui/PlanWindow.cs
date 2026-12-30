@@ -270,7 +270,7 @@ public sealed partial class PlanWindow : Window
         {
             var s = _s; var r = _s.Rules; var m = await Task.Run(() => { lock (Session.Gate) return PlanSession.MarksOf(armed, r); });
             if (_closed || s != _s || version != _s.Version || !_s.UseMarks(m)) return;
-            _ed.Refresh(true); Redraw(false); FillLeft(); RefreshRight(); if (_seg == "Fleta") Sheet(true);
+            _ed.Refresh(true); Redraw(false); FillLeft(); if (_stage == 6) ResultsNew(); else RefreshRight(); if (_seg == "Fleta") Sheet(true);
         }
         catch (Exception ex) { VkLog.Write("PLANI-MARKAT", ex); }
     }
@@ -414,8 +414,9 @@ public sealed partial class PlanWindow : Window
             ComponentWindow.RefreshAll();
             TabsRow(); StepsRow();     // projekti i nisur bosh tani ka kolona, trarë, soleta
             FillLeft(); RefreshRight();
-            Say(failed is not null ? $"U ruajtën {file.Ops.Count} ndryshime në projekt, por jo te skedari: {failed}"
-                : $"U ruajt {Session.SavedTo(PlanFile.FileName)}: {file.Ops.Count} ndryshime. Kolonat, muret dhe fletët e marrin modelin e ri.");
+            int done = file.Steps().Count; string many = done == 1 ? "1 ndryshim" : $"{done} ndryshime";
+            Say(failed is not null ? $"U {(done == 1 ? "ruajt" : "ruajtën")} {many} në projekt, por jo te skedari: {failed}"
+                : $"U ruajt {Session.SavedTo(PlanFile.FileName)}: {many}. Kolonat, muret dhe fletët e marrin modelin e ri.");
             IsEnabled = true;
             if (then is not null) { _cv.Focus(); then(); away = true; }    // dritarja që hap vazhdimi mbetet përpara
         }
@@ -568,7 +569,7 @@ public sealed partial class PlanWindow : Window
         _title.Text = OnBase && _baseFor.Length > 0 && BaseSheet is { } bs ? $"{bs.Code} · {(bs.Page is null && bs.Code.StartsWith("K-GR", StringComparison.Ordinal) ? bs.Key : BaseName(bs, 1))}" : $"{(i >= 0 ? $"{SheetCode(i)} · " : "")}{name} {Num.Level(_level.Elev)}";
         if (_title.Parent is FrameworkElement at) at.ToolTip = _title.Text + "\nKliko për të hapur një kat tjetër";
         _prompt.Text = _cropping ? "Zvarrit anët e kutisë, ose vizato një të re jashtë saj · Enter e vendos · Esc anulon" : _tbox is not null ? "Enter mbaron · Shift+Enter rresht i ri · Esc anulon" : !_cv.NotesMode && _cv.Notes.Count > 0 && _ed.Tool == PlanTool.Select ? "Zvarrite · klik i dyfishtë: teksti · doreza e rrethit ose R: rrotullo · Ctrl+C kopje · Del: fshi" : _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _ed.Tool == PlanTool.Select && !_ed.Busy && _cv.AxisSel.Count > 0 ? "Zvarrit rrethin e bardhë përgjatë aksit: zgjatet ose shkurtohet · katrori ✓ ndez dhe fik treguesin · Ctrl zgjedh edhe akse të tjera" : _stage == 6 ? "" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" && !OnSheet ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
-        _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
+        _prompt.ToolTip = _prompt.Text.Length > 0 ? _prompt.Text : null; _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
     }
 
     void Coords()
@@ -712,7 +713,8 @@ public sealed partial class PlanWindow : Window
         // emri i katit shkurtohet me "…" kur shiriti është i ngushtë; i plotë te udhëzimi dhe te lista majtas
         var at = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand }; var more = Ui.T("▾", 10, false, Ui.Sub, new Thickness(4, 1, 6, 0)); more.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(more, Dock.Right); at.Children.Add(more); _title.TextTrimming = TextTrimming.CharacterEllipsis; _title.VerticalAlignment = VerticalAlignment.Center; at.Children.Add(_title);
         at.MouseLeftButtonUp += (_, e) => { e.Handled = true; Guard("KATI", () => FloorMenu(at)); }; DockPanel.SetDock(at, Dock.Left); top.Children.Add(at);
-        top.Children.Add(_prompt);
+        // kur për udhëzimin nuk mbetet vend, fshihet i gjithi (jo një shkronjë e prerë); i plotë del kur mausi rri mbi të
+        _prompt.SizeChanged += (_, _) => _prompt.Opacity = _prompt.ActualWidth < 70 ? 0 : 1; top.Children.Add(_prompt);
         Put(Line(top, 0, 1), 0);
         var host = new DockPanel(); var strip = Strip(); DockPanel.SetDock(strip, Dock.Right); host.Children.Add(strip); var views = _views; host.Children.Add(views); views.Children.Add(_cv); CentersBox(); views.Children.Add(_sv); views.Children.Add(_v3); PoView();
         _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
@@ -779,7 +781,7 @@ public sealed partial class PlanWindow : Window
         void I(string h, string tip, Action go) { var i = new MenuItem { Header = h, ToolTip = tip }; i.Click += (_, _) => Guard("EKSPORTO", go); m.Items.Add(i); }
         if (Host.ExportSheets is { } ex) I("Planet K-SP: DWG, DXF ose PDF…", "Të gjitha katet, piketimi, gërmimi dhe prerjet; ndryshimet ruhen më parë", () => SaveFirst(async () => Say(await ex(this, Components.Plan, null))));
         if (Host.ExportSheets is { } ec && _ed.AllCuts.Count > 0) I("Prerjet e objektit K-PO: DWG, DXF ose PDF…", string.Join(", ", _ed.AllCuts.Select(c => c.Title)), () => PoOut(_ed.AllCuts.Select(c => $"PRERJA {c.Title}").ToArray()));
-        if (Host.SaveIfc is { } ifc) I("Modeli 3D: IFC4…", "Për Revit, ArchiCAD, Tekla: gjeometria me ndryshimet", () => SaveFirst(async () => Say(await ifc(this, _s.Live, _s.Rules.For(_s.Live.Info), $"VAEKU_MODELI_{DateTime.Now:yyyyMMdd}"))));
+        if (Host.SaveIfc is { } ifc) I("Modeli 3D: IFC4…", "Për Revit, ArchiCAD, Tekla: gjeometria me ndryshimet", () => SaveFirst(async () => Say(await ifc(this, _s.Live, _s.Rules.For(_s.Live.Info), Session.OutName("MODELI")))));
         I("Lista e ndryshimeve për MIDAS / Revit (CSV)…", "Çdo ndryshim me elementet e tij: programi nuk shkruan vetë te MIDAS-i ose Revit-i", ChangesOut);
         m.IsOpen = true;
     }
@@ -890,7 +892,7 @@ public sealed partial class PlanWindow : Window
                     string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
                     var parts = new List<string> { lev };
                     void N(int n, string one, string many) { if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}"); }
-                    N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Where(x => x.Kind != SlabKind.Pit).Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Slabs.Where(x => x.Kind == SlabKind.Pit).Select(x => x.Id).Distinct().Count(), "gropë ashensori", "gropa ashensori"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
+                    N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Where(x => x.Kind is not (SlabKind.Pit or SlabKind.Raft or SlabKind.Footing or SlabKind.Cap)).Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Slabs.Where(x => x.Kind == SlabKind.Raft).Select(x => x.Id).Distinct().Count(), "pllakë themeli", "pllaka themeli"); N(f.Slabs.Where(x => x.Kind == SlabKind.Footing).Select(x => x.Id).Distinct().Count(), "themel", "themele"); N(f.Slabs.Where(x => x.Kind == SlabKind.Cap).Select(x => x.Id).Distinct().Count(), "kokë pilotash", "koka pilotash"); N(f.Slabs.Where(x => x.Kind == SlabKind.Pit).Select(x => x.Id).Distinct().Count(), "gropë ashensori", "gropa ashensori"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
                     _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (on) return; Guard("KATI", () => { bool here = f.Has(_level); LeaveBase(); if (here) BaseTurn(); else OpenLevel(f.Levels[0], true); }); }, name));
                     if (!on || !f.Typical) continue;
                     // katet e njëjta një nga një: hapet vetëm njëri, p.sh. për ta bërë ndryshe

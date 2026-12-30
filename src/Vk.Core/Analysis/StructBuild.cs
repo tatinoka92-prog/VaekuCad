@@ -544,6 +544,10 @@ internal sealed class StructBuild
         _m.Piles = on.Values.Sum(x => x.Count); var capped = _planes.SelectMany(pl => pl.Faces.Where(f => !f.Out && f.Slab is { } s && Piled(s, pl))).SelectMany(f => t[f.Plate].N).ToHashSet();
         foreach (var pl in _planes) foreach (var f in pl.Faces.Where(f => !f.Out && Raft(f.Slab!, pl) && !Piled(f.Slab!, pl))) { var p = t[f.Plate]; foreach (int n in p.N) area[n] = area.GetValueOrDefault(n) + p.Area / p.N.Length; }
         foreach (var (n, a) in area) _m.Springs[n] = Math.Round(a / 1e6 * _r.SoilKs, 1);
+        // një nyje e vetme e mbajtur nuk e ndal pllakën të rrotullohet në planin e vet
+        foreach (var pl in _planes) foreach (var g in on[pl].GroupBy(x => x.Value.Slab).Where(g => g.Count() == 1))
+                _m.Held.AddRange(pl.Faces.Where(f => !f.Out && f.Slab?.Id == g.Key).SelectMany(f => t[f.Plate].N).Where(n => !_m.Springs.ContainsKey(n)));
+        var once = _m.Held.Distinct().Order().ToList(); _m.Held.Clear(); _m.Held.AddRange(once);
         // këmbët e tjera që nuk i mban asgjë poshtë: themeli i vet
         var low = new Dictionary<int, double>(); var foot = _walls.GroupBy(w => w.E.Id).ToDictionary(g => g.Key, g => g.First().Z0); foreach (var b in _m.Bars.Where(b => b.Cat == Cat.Column)) Low(b.A, b.B, true);
         foreach (var p in _m.Plates.Where(p => p.Cat == Cat.Wall)) { bool at = Math.Abs(_m.At(p.N[0]).Z - foot[p.Elem]) < 2; Low(p.N[0], p.N[3], at); Low(p.N[1], p.N[2], at); }

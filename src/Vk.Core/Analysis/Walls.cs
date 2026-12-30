@@ -477,7 +477,7 @@ public static class Walls
     {
         var mid = s.At((s.U0 + s.U1) / 2, s.Base.Off);
         var z0 = s.Base.Z0;
-        var f = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && Math.Abs(e.Outline.Max(q => q.Z) - z0) <= 200
+        var f = p.Around.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && Math.Abs(e.Outline.Max(q => q.Z) - z0) <= 200
                                       && (Columns.Inside(e.Outline, mid) || s.Outline(s.Base).Any(q => Columns.Inside(e.Outline, q))))
                           .FirstOrDefault();
         s.Foundation = f;
@@ -513,7 +513,7 @@ public static class Walls
         else
         {
             // muri mbi soletë (pa themel poshtë): ankerat futen në soletë
-            var sl = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - z0) <= 150
+            var sl = p.Around.Where(e => e.Cat == Cat.Slab && e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - z0) <= 150
                                                && (Columns.Inside(e.Outline, mid) || Near(e.Outline, mid, s.Base.T / 2 + 400)))
                        .OrderByDescending(e => e.B).FirstOrDefault();
             s.Foundation = sl;
@@ -522,11 +522,11 @@ public static class Walls
         foreach (var st in s.Storeys)
         {
             var c = s.At((st.U0 + st.U1) / 2, st.Off);
-            var slab = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150
+            var slab = p.Around.Where(e => e.Cat == Cat.Slab && e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150
                                                  && (Columns.Inside(e.Outline, c) || Near(e.Outline, c, st.T / 2 + 400)))
                         .OrderByDescending(e => e.B).FirstOrDefault();
             st.SlabDepth = slab?.B > 0 ? slab.B : r.DefaultSlab;
-            var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150).ToList();
+            var slabs = p.Around.Where(e => e.Cat == Cat.Slab && e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150).ToList();
             bool Has(int f) => slabs.Any(e => Columns.Inside(e.Outline, s.At((st.U0 + st.U1) / 2, st.Off + f * (st.T / 2 + 300))));
             bool hp = Has(+1), hm = Has(-1);
             st.SlabSide = hp && !hm ? +1 : hm && !hp ? -1 : 0;
@@ -708,7 +708,8 @@ public static class Walls
         // bazamenti: muri krejt nën tokë, në perimetër (dheu në njërën anë) ose me emër "PODRUM/MP"
         var others = new List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)>();
         foreach (var s in stacks) others.Add((s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), s.Base.Z0, s.Top, s));
-        foreach (var c in p.Of(Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
+        foreach (var c in p.Around.Where(e => e.Cat == Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
+        if (p.Building is { } all) { var here = p.Of(Cat.Wall).Select(e => e.Id).ToHashSet(); foreach (var w in all.Of(Cat.Wall).Where(e => !here.Contains(e.Id))) others.Add((w.P1.XY, w.P2.XY, Edit.PlanLevel.Base(w), Edit.PlanLevel.Top(w), null)); }
         List<(List<P2> O, double Z0, double Z1, bool Found)>? plates = null;
         foreach (var s in stacks)
         {
@@ -757,7 +758,7 @@ public static class Walls
     }
 
     /// <summary>Pllakat që tregojnë ku ka bodrum: soletat, rampat dhe shkallët nën tokë ose te ajo, dhe radierët nën tokë (jo plintat).</summary>
-    static List<(List<P2> O, double Z0, double Z1, bool Found)> Plates(VkProject p, double zg) => p.Elements
+    static List<(List<P2> O, double Z0, double Z1, bool Found)> Plates(VkProject p, double zg) => p.Around
         .Where(e => e.Outline.Count >= 3 && (e.Cat is Cat.Slab or Cat.Stair && e.Outline.Min(q => q.Z) <= zg + 300
                                              || e.Cat == Cat.Foundation && !Rules.Footings.IsPad(e) && !Rules.Footings.IsStrip(e) && e.Outline.Max(q => q.Z) <= zg - 1500))
         .Select(e => (e.Outline.Select(q => q.XY).ToList(), e.Outline.Min(q => q.Z), e.Outline.Max(q => q.Z), e.Cat == Cat.Foundation)).ToList();
@@ -808,7 +809,7 @@ public static class Walls
     /// </summary>
     static void Hold(VkProject p, WallStack s, List<WallStack> stacks, double zg)
     {
-        double z0 = s.Base.Z0, top = s.Top, len = s.U1 - s.U0; var lv = s.Storeys.Select(x => x.Z1).ToList(); var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3).ToList();
+        double z0 = s.Base.Z0, top = s.Top, len = s.U1 - s.U0; var lv = s.Storeys.Select(x => x.Z1).ToList(); var slabs = p.Around.Where(e => e.Cat == Cat.Slab && e.Outline.Count >= 3).ToList();
         int n = (int)Math.Clamp(len / 500, 4, 80); double du = len / n; var flat = lv.Select(_ => new bool[n]).ToList(); var own = Enumerable.Range(0, n).Select(_ => new List<double>()).ToList();
         var sides = s.Soil != 0 ? new[] { -s.Soil } : new[] { 1, -1 }; var near = slabs.Select(e => (E: e, O: e.Outline.Select(q => q.XY).ToList(), B: Geo.BoundsOf(e.Outline.Select(q => q.XY)))).ToList();
         for (int i = 0; i < n; i++)

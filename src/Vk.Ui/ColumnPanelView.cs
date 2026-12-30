@@ -106,6 +106,8 @@ static class Ui
         var l = T(label, 12, false, Sub);
         Grid.SetColumn(l, 0); g.Children.Add(l);
         Grid.SetColumn(ctl, 1); g.Children.Add(ctl);
+        // shkrimi me disa rreshta thyhet te gjerësia e panelit (kolona Auto e mat pa kufi dhe e pret)
+        if (after is null && ctl is TextBlock { TextWrapping: not TextWrapping.NoWrap }) Grid.SetColumnSpan(ctl, 2);
         if (after is not null) { Grid.SetColumn(after, 2); g.Children.Add(after); }
         return g;
     }

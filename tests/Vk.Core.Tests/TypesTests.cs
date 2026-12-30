@@ -87,4 +87,42 @@ public class TypesTests
         var s = Columns.Stacks(b, Rules()).First(x => b.ColumnShare.ContainsKey(x.Storeys[0].Col.Id)); var was = s.Storeys.Select(t => Bars(t.Col)).ToList();
         ColumnDetailer.Run(b, Rules(0), new List<string>(), b.Manual, s.At); Assert.Equal(was, s.Storeys.Select(t => Bars(t.Col)));
     }
+
+    /// <summary>Dritarja tregon hekurin e projektit: elementi i hapur nuk armohet vetëm me forcat e veta, ndryshe nga fletët.</summary>
+    [Fact]
+    public void An_open_element_has_the_bars_of_the_project()
+    {
+        var p = Detailed(Tower(), Rules()); Assert.NotEmpty(p.ColumnShare); Assert.NotEmpty(p.BeamKin);
+        foreach (var e in p.Elements)
+        {
+            var s = RebarEditor.Open(p, Rules(), (e.Cat == Cat.Beam ? "tra:" : "kolonë:") + e.Id, type: true); if (s is null) continue;
+            Assert.Equal(p.Elements.Select(Bars), s.Current.Elements.Select(Bars));
+        }
+    }
+
+    /// <summary>Kërkesat që nuk ruhen te skedari (momentet përgjatë traut, veprimet mbi themelin) kalojnë te kopja e projektit.</summary>
+    [Fact]
+    public void A_copy_keeps_the_demands_that_are_not_saved()
+    {
+        var p = Sources.Demo.SunkenYard(); Detailed(p, Rules()); var b = p.Of(Cat.Beam).First(e => e.Gravity is not null); var c = p.Of(Cat.Column).First(e => e.Cat == Cat.Column);
+        c.Req = new Requirement { NEd = 500, Feet = new() { new("U1", false, false, 500, 1, 2, 3, 4) }, Heads = new() { new("U1", false, false, 480, 4, 3, 2, 1) } };
+        var k = RebarEditor.Clone(p); Element At(Element e) => k.Elements.Single(x => x.Id == e.Id && x.Cat == e.Cat);
+        Assert.NotNull(At(b).Gravity); Assert.Equal(c.Req.Feet, At(c).Req!.Feet); Assert.Equal(c.Req.Heads, At(c).Req!.Heads); Assert.NotSame(c.Req, At(c).Req);
+        Assert.Equal(480, c.Req.Clone(true).Heads!.Single().N); Assert.Equal(3, c.Req.Clone(true).Heads!.Single().Mb);
+        BeamDetailer.Run(k, Rules(), new List<string>()); Assert.Equal(p.Of(Cat.Beam).Select(Bars), k.Of(Cat.Beam).Select(Bars));
+    }
+
+    /// <summary>Ndryshimi i një kati e lë pjesën tjetër të kolonës me armimin e tipit; "gjithë tipi" nxjerr te të gjitha kolonat të njëjtin armim.</summary>
+    [Theory, InlineData("stafat", "Ø10/7.5/10"), InlineData("gjatësor", "16Ø25")]
+    public void A_change_by_hand_goes_on_top_of_the_layout_of_the_type(string key, string value)
+    {
+        var p = Detailed(Tower(), Rules(0)); var g = Columns.Group(Columns.Stacks(p, Rules())).First(x => x.Count > 1); int top = g.Rep.Storeys.Count - 1, types = Columns.Group(Columns.Stacks(p, Rules())).Count;
+        EditSession Open(bool all) { var s = RebarEditor.Open(p, Rules(0), "kolonë:" + g.Rep.Storeys[0].Col.Id, type: true)!; var ty = s.View.Fields.First(f => f.Key == EditSession.TypeKey); s.Update(new Dictionary<string, string> { [key] = value, [EditSession.TypeKey] = ty.Options[all ? 1 : 0], [EditSession.Scope] = EditSession.ColOne }); return s; }
+        var one = RebarEditor.Clone(p, chosen: true); Open(false).ApplyTo(one); var ids = g.Rep.Storeys.Skip(2).Select(t => t.Col.Id).ToHashSet();
+        Assert.NotEqual(Bars(p.Elements.Single(e => e.Id == g.Rep.Storeys[0].Col.Id)), Bars(one.Elements.Single(e => e.Id == g.Rep.Storeys[0].Col.Id)));
+        Assert.Equal(p.Elements.Where(e => ids.Contains(e.Id)).Select(Bars), one.Elements.Where(e => ids.Contains(e.Id)).Select(Bars));
+        var all = RebarEditor.Clone(p, chosen: true); Open(true).ApplyTo(all); Assert.Equal(types, Columns.Group(Columns.Stacks(all, Rules())).Count);
+        // projekti i hapur sërish nxjerr të njëjtat shufra
+        foreach (var x in new[] { one, all }) { var again = RebarEditor.Clone(x); Pipeline.Detail(again, Rules(0), new List<string>(), x.Manual.Clone()); Assert.Equal(x.Of(Cat.Column).Select(Bars), again.Of(Cat.Column).Select(Bars)); }
+    }
 }

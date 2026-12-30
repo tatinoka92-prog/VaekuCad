@@ -85,6 +85,33 @@ public class CopiesTests
     }
 
     [Fact]
+    public void Trare_ne_cdo_hapesire_te_lire_te_akseve_me_nje_klikim()
+    {
+        var s = new PlanSession(NewProject.Create(), new PlanFile(), null, new Urim()); var e = new PlanEditor(s, s.Live.Levels.Single(l => l.Name == "KATI 1")); e.SetTool(PlanTool.Beam); Assert.Empty(e.FreeSpans()); Assert.Equal(0, e.BeamsOnAxes());
+        e.SetTool(PlanTool.Column); int cols = e.ColumnsAtCrossings(); int nx = s.Live.Grids.Count(g => Math.Abs(g.A.X - g.B.X) < 1), ny = s.Live.Grids.Count - nx; Assert.Equal(nx * ny, cols); int all = (nx - 1) * ny + (ny - 1) * nx;
+        // një tra i vizatuar me dorë mbetet si është
+        var g1 = s.Live.Grids.First(g => Math.Abs(g.A.Y - g.B.Y) < 1); var on = e.Lv.Els.Where(c => c.Cat == Cat.Column && Math.Abs(c.A.Y - g1.A.Y) < 1).OrderBy(c => c.A.X).Take(2).Select(c => c.A).ToList(); e.BeamB = 400; e.BeamH = 600; Assert.True(e.Add(PlanTool.Beam, on)); e.BeamB = 300; e.BeamH = 500;
+        Assert.Equal(all - 1, e.FreeSpans().Sum(x => x.Spans)); int steps = s.File.Steps().Count(), was = s.Live.Of(Cat.Beam).Count(); e.Split = false; int n = e.BeamsOnAxes(); Assert.Equal(all - 1, n); Assert.False(e.Split);
+        int floors = was; Assert.True(floors > 1); Assert.Equal(steps + 1, s.File.Steps().Count()); Assert.Equal($"+ {n} trarë 30×50 te akset · {floors} kate", s.File.Steps().Last().Text); Assert.Equal(floors * all, s.Live.Of(Cat.Beam).Count());
+        Assert.Equal(s.Live.Elements.Count, s.Live.Elements.Select(x => x.Id).Distinct().Count()); Assert.Equal(floors, s.Live.Of(Cat.Beam).Count(b => b.B == 400)); Assert.Empty(e.FreeSpans()); Assert.Equal(0, e.BeamsOnAxes());
+        // çdo tra nga kolona në kolonë, si ai me dorë
+        var at = e.Lv.Els.Where(c => c.Cat == Cat.Column).Select(c => c.A).ToList(); Assert.All(e.Lv.Els.Where(b => b.Cat == Cat.Beam && !b.Below), b => { Assert.Contains(at, a => (a - b.A).Len < 1); Assert.Contains(at, a => (a - b.B).Len < 1); });
+        e.Undo(); Assert.Equal(was, s.Live.Of(Cat.Beam).Count());
+    }
+
+    [Fact]
+    public void Trare_te_akset_nuk_futen_brenda_kafazit_dhe_mbi_murin()
+    {
+        var s = new PlanSession(NewProject.Create(), new PlanFile(), null, new Urim()); var e = new PlanEditor(s, s.Live.Levels.Single(l => l.Name == "KATI 1")); e.SetTool(PlanTool.Column); e.ColumnsAtCrossings(); e.SetTool(PlanTool.Beam); int all = e.FreeSpans().Sum(x => x.Spans);
+        var h = s.Live.Grids.Where(g => Math.Abs(g.A.Y - g.B.Y) < 1).OrderBy(g => g.A.Y).ToList(); var x = e.Lv.Els.Where(c => c.Cat == Cat.Column).Select(c => c.A.X).Distinct().OrderBy(v => v).ToList(); double y = h[1].A.Y;
+        // kafaz 2 × 2 m mbi aksin e dytë, mes kolonës së parë dhe të dytë; mur mes dy kolonave mbi aksin e tretë
+        var k = new[] { new P2(x[0] + 2000, y - 1000), new P2(x[0] + 4000, y - 1000), new P2(x[0] + 4000, y + 1000), new P2(x[0] + 2000, y + 1000) }; for (int i = 0; i < 4; i++) Assert.True(e.Add(PlanTool.Wall, new[] { k[i], k[(i + 1) % 4] }), e.Message);
+        Assert.True(e.Add(PlanTool.Wall, new[] { new P2(x[0], h[2].A.Y), new P2(x[1], h[2].A.Y) }), e.Message);
+        e.SetTool(PlanTool.Beam); Assert.Equal(all - 1 + 2 - 1, e.FreeSpans().Sum(q => q.Spans)); Assert.True(e.BeamsOnAxes() > 0); var c = (k[0] + k[2]) / 2;
+        Assert.DoesNotContain(e.Lv.Els.Where(b => b.Cat == Cat.Beam), b => Geo.Inside(b.Poly, c) || Geo.Inside(b.Poly, new P2((x[0] + x[1]) / 2, h[2].A.Y))); Assert.Contains(e.Lv.Els.Where(b => b.Cat == Cat.Beam), b => Geo.Inside(b.Poly, new P2(x[0] + 1000, y)));
+    }
+
+    [Fact]
     public void Kolonat_te_kryqezimet_e_dy_rrjetave_me_kend()
     {
         // rrjeta A–B / 1–2 drejt; C–D / 3–4 e kthyer 20° dhe mbi të parën; aksi 5 diagonal

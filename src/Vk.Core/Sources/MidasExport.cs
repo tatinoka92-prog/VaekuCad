@@ -57,7 +57,7 @@ public static class MidasExport
         Put("ELEM", Plates, m.Plates.Select(p => (p.Id, D(("TYPE", "PLATE"), ("MATL", nm + p.Mat), ("SECT", p.Thk), ("NODE", p.N), ("ANGLE", 0), ("STYPE", 3)))));
 
         // radieri: susta vertikale; në plan nuk rrëshqet
-        Put("CONS", Bounds, m.Fixed.Select(n => (n, "1111110")).Concat(m.Springs.Keys.OrderBy(n => n).Select(n => (n, "1100010"))).Select(x => (x.n, D(("ITEMS", Items(new[] { D(("ID", 1), ("CONSTRAINT", x.Item2 + (x.Item2.Length < 7 ? "0" : "")), ("GROUP_NAME", "")) }))))));
+        Put("CONS", Bounds, m.Fixed.Select(n => (n, "1111110")).Concat(m.Springs.Keys.Concat(m.Held).OrderBy(n => n).Select(n => (n, "1100010"))).Select(x => (x.n, D(("ITEMS", Items(new[] { D(("ID", 1), ("CONSTRAINT", x.Item2 + (x.Item2.Length < 7 ? "0" : "")), ("GROUP_NAME", "")) }))))));
         Put("NSPR", Bounds, m.Springs.OrderBy(x => x.Key).Select(x => (x.Key, D(("ITEMS", Items(new[] { D(("ID", 1), ("TYPE", "LINEAR"), ("GROUP_NAME", ""), ("SDR", new[] { 0, 0, x.Value, 0, 0, 0 }), ("F_S", new[] { false, false, false, false, false, false }), ("DAMPING", false)) }))))));
         Put("RIGD", Bounds, m.Rigids.Select(x => (x.Master, D(("ITEMS", Items(new[] { D(("ID", 1), ("GROUP_NAME", ""), ("DOF", 111111), ("S_NODE", x.Slaves)) }))))));
         Put("ESSF", Bounds, m.Bars.Select(b => (b.Id, D(("ITEMS", Items(new[] { D(("ID", 1), ("AREA_SF", 1), ("ASY_SF", cr), ("ASZ_SF", cr), ("IXX_SF", cr), ("IYY_SF", cr), ("IZZ_SF", cr), ("WGT_SF", b.Weight), ("GROUP_NAME", "")) }))))));

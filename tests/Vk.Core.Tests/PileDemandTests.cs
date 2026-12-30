@@ -109,6 +109,18 @@ public class PileDemandTests(ITestOutputHelper o)
     }
 
     [Fact]
+    public void A_cap_on_one_pile_cannot_turn_freely_around_it()
+    {
+        var p = Demo.Piles(2); var cap = p.Elements.Where(PileDesign.IsCap).First(c => p.Elements.Count(e => PileDesign.IsPile(e) && Geo.Inside(c.Outline.Select(q => q.XY).ToList(), e.P2.XY)) >= 2); var o = cap.Outline.Select(q => q.XY).ToList(); var mid = Geo.Centroid(o);
+        var piles = p.Elements.Where(e => PileDesign.IsPile(e) && Geo.Inside(o, e.P2.XY)).ToList(); foreach (var e in piles.Skip(1)) p.Elements.Remove(e); var one = piles[0]; one.P1 = new P3(mid.X, mid.Y, one.P1.Z); one.P2 = new P3(mid.X, mid.Y, one.P2.Z);
+        var r = ForceDesignTests.Rules(); var m = StructModel.Of(p, r); var nodes = m.Plates.Where(x => x.Elem == cap.Id).SelectMany(x => x.N).ToHashSet(); Assert.NotEmpty(nodes);
+        Assert.Single(nodes, m.Springs.ContainsKey); Assert.Empty(nodes.Where(n => !m.Springs.ContainsKey(n) && !m.Held.Contains(n)));
+        // kokat me disa pilota i mbajnë vetë pilotat; shtrëngimi shkon te MIDAS pa sustë
+        var full = StructModel.Of(Demo.Piles(2), r); foreach (var c in Demo.Piles(2).Elements.Where(PileDesign.IsCap)) { var n = full.Plates.Where(x => x.Elem == c.Id).SelectMany(x => x.N).ToHashSet(); if (n.Count(full.Springs.ContainsKey) > 1) Assert.DoesNotContain(full.Held, n.Contains); }
+        Assert.NotEqual(MidasMap.PrintOf(m), MidasMap.PrintOf(full));
+    }
+
+    [Fact]
     public async Task The_reaction_of_every_pile_comes_from_midas_for_every_case()
     {
         var (p, m, map, r) = Sent(); Assert.Equal(25, m.PileNodes.Count); Assert.Equal(25, map.Piles.Count); foreach (var (id, n) in map.Piles) { var e = p.Elements.First(x => x.Id == id); Assert.True((m.At(n).XY - e.P2.XY).Len < 60, id); Assert.True(m.Springs.ContainsKey(n)); }

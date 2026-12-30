@@ -274,7 +274,7 @@ sealed partial class MainWindow : Window
         Shell.SetLights(_lights, new Shell.Light[]
         {
             new(cl.On, cl.Text, cl.Tip, true), new(cad.On, cad.Text, cad.Tip, true),
-            new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip), new(Session.FromRevit, "Revit", Session.RevitTip),
+            new(Session.FromMidas, "MIDAS", Session.MidasTip), new(Session.FromRevit, "Revit", Session.RevitTip),
         });
     }
 
@@ -367,7 +367,7 @@ sealed partial class MainWindow : Window
 
     /// <summary>Kolonat, trarët ose muret pa asnjë forcë nga analiza: "kalojnë" do të thotë vetëm armimi minimal.</summary>
     static bool Unloaded(Vk.Core.VkProject p, ComponentKind k) => k.Cats.Length > 0 && k.Cats.All(c => c is Vk.Core.Cat.Column or Vk.Core.Cat.Beam or Vk.Core.Cat.Wall)
-        && p.Elements.Where(e => k.Cats.Contains(e.Cat)).All(e => e.Req is null);
+        && p.Elements.Where(e => k.Cats.Contains(e.Cat)).All(e => e.Req is null && !Vk.Core.Rules.WallStrength.Known(p, e));
 
     /// <summary>"● 96 kalojnë ● 3 nuk kalojnë ● 1 pa armim", nga kontrolli i projektit.</summary>
     static UIElement CheckLine((int Ok, int Fail, int None)? c0)

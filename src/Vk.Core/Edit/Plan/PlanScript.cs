@@ -361,6 +361,7 @@ public static partial class PlanScript
                 case "add_beam":
                     if (N("b") > 0) ed.BeamB = N("b"); if (N("h") > 0) ed.BeamH = N("h");
                     if (LineOf() is { } bad) return Stop(bad);
+                    if (S("at").Equals("axes", StringComparison.OrdinalIgnoreCase)) { ok = ed.BeamsOnAxes() > 0; break; }
                     ok = Lines(PlanTool.Beam); break;
                 case "add_wall":
                     ed.Basement = McpProtocol.Bool(a, "basement", false);

@@ -207,7 +207,7 @@ public sealed partial class BeamBench
         Chain(d, at.ToArray(), m, y - 2.5, true, m.W); double last = double.NegativeInfinity; bool second = false; _zoneRows = 1;
         for (int i = 0; i < st.Zones.Count; i++)
         {
-            double x0 = Math.Max(0, m.X(at[i])), x1 = Math.Min(m.W, m.X(at[i + 1])); if (x1 - x0 < 0.5) continue; var z = st.Zones[i]; int legs = Legs(z); string full = $"Ø{z.Dia}/{Num.Cm(z.S)} · {legs} këmbë", t = TextMetrics.Width(full, Ts, Zone == i) + 1 < x1 - x0 ? full : $"Ø{z.Dia}/{Num.Cm(z.S)}";
+            double x0 = Math.Max(0, m.X(at[i])), x1 = Math.Min(m.W, m.X(at[i + 1])); if (x1 - x0 < 0.5) continue; var z = st.Zones[i]; int legs = Legs(z); string full = $"Ø{z.Dia}/{Num.Cm5(z.S)} · {legs} këmbë", t = TextMetrics.Width(full, Ts, Zone == i) + 1 < x1 - x0 ? full : $"Ø{z.Dia}/{Num.Cm5(z.S)}";
             double c = (x0 + x1) / 2, tw = TextMetrics.Width(t, Ts, Zone == i); second = c - tw / 2 < last + 1 && !second; last = c + tw / 2; if (second) _zoneRows = 2;
             d.Add(new Text(new P2(c, y - 4.2 - (second ? 3.0 : 0)), Ts, t, Zone == i ? Layers.Live : Layers.Text, HA.Center, VA.Top, 0, Zone == i) { Note = $"zona|{i}" });
         }
@@ -286,7 +286,7 @@ public sealed partial class BeamBench
         foreach (var o in dots) { bool on = o.Id == Bar; d.Add(new Circle(new P2(o.V * k, o.Zr * k), Math.Max(0.055 * o.Dia, o.Dia / 2.0 * k), on ? Layers.Live : Layers.Rebar, true) { Note = $"pika|{o.Id}|{o.Index}" }); }
         // etiketat djathtas: një për çdo shufër, në lartësinë e saj, të shtyra që të mos prekin
         var tags = dots.GroupBy(o => (o.Id, o.Top)).Select(g => (Key: g.Key.Id, Y: g.Average(o => o.Zr) * k, X: g.Max(o => o.V) * k, g.First().Nr, T: $"{g.Count()}Ø{g.First().Dia}", Hoop: false)).ToList();
-        int legs = Legs(z); tags.Add(("", -h / 2, z.Loops.SelectMany(l => l.Pts).Max(p => p.X) * k, HoopNr(s), $"Ø{z.Dia}/{Num.Cm(z.S)} · {legs} këmbë", true));
+        int legs = Legs(z); tags.Add(("", -h / 2, z.Loops.SelectMany(l => l.Pts).Max(p => p.X) * k, HoopNr(s), $"Ø{z.Dia}/{Num.Cm5(z.S)} · {legs} këmbë", true));
         tags = tags.OrderByDescending(t => Math.Round(t.Y / 1.5)).ThenBy(t => t.Y > -h / 2 ? -t.X : t.X).ToList(); double pitch = Math.Min(6.2, (h + 8) / Math.Max(1, tags.Count)), y = 1e9; var ys = new double[tags.Count];
         for (int j = 0; j < tags.Count; j++) y = ys[j] = Math.Min(tags[j].Y, y - pitch); double low = ys.Length > 0 ? ys[^1] : 0; if (low < -h - 2) { double lift = -h - 2 - low; for (int j = tags.Count - 1; j >= 0; j--) { ys[j] += lift; if (j > 0 && ys[j - 1] >= ys[j] + pitch) break; if (j > 0) lift = Math.Max(0, ys[j] + pitch - ys[j - 1]); } }
         double r = Math.Min(2.4, pitch * 0.45);

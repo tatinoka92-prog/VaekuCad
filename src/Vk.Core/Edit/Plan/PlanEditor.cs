@@ -624,7 +624,7 @@ public sealed partial class PlanEditor
                 if (NewSlab == SlabKind.Raft)
                     return new PlanOp { Kind = PlanKinds.AddSlab, Ground = true, New = S.NewIds(1), Z = new() { new[] { FoundZ + SlabDrop } }, Poly = sp.Select(R).ToList(), B = RaftH, Type = SlabTypes.TypeOf(NewSlab, RaftH), Level = Level.Name, Text = NewSlabText(sp) };
                 zs.AddRange(SlabZ(sp));
-                return new PlanOp { Kind = PlanKinds.AddSlab, New = S.NewIds(zs.Count), Z = zs, Poly = sp.Select(R).ToList(), B = SlabH, Type = SlabTypes.TypeOf(NewSlab, SlabH), Joist = NewJoist?.Copy(), Level = Level.Name, Text = NewSlabText(sp) };
+                return new PlanOp { Kind = PlanKinds.AddSlab, New = S.NewIds(zs.Count), Z = zs, Poly = sp.Select(R).ToList(), B = SlabH, Type = SlabTypes.TypeOf(NewSlab, SlabH), Joist = NewJoist?.Copy(), Level = Level.Name, Text = NewSlabText(sp) + InFloors(zs.Count) };
         }
         return null;
     }
@@ -726,7 +726,7 @@ public sealed partial class PlanEditor
         }
         if (z1.Count == 0) { if (had > 0) LineNote = "këtu ka tashmë tra"; return ops; }
         ops.Add(new PlanOp { Kind = PlanKinds.AddBeam, New = S.NewIds(z1.Count), Z = z1, Poly = poly, B = BeamB, H = BeamH, Level = Level.Name,
-                             Text = $"+ tra {Cm(BeamB)}×{Cm(BeamH)}{(Upstand ? " i përmbysur" : "")}, {(n > 1 ? $"{n} pjesë, " : "")}{Num.F((x.B - x.A).Len / 1000, "0.00")} m" + (had > 0 ? $" ({had} pjesë ishin tashmë)" : "") });
+                             Text = $"+ tra {Cm(BeamB)}×{Cm(BeamH)}{(Upstand ? " i përmbysur" : "")}, {(n > 1 ? $"{n} pjesë, " : "")}{Num.F((x.B - x.A).Len / 1000, "0.00")} m" + (had > 0 ? $" ({had} pjesë ishin tashmë)" : "") + InFloors(z1.Select(z => z[0]).Distinct().Count()) });
         Corners(x.Others); return ops;
 
         // skajet e tjera te qoshja: në të gjitha katet ku elementi ka të njëjtin skaj
@@ -789,6 +789,9 @@ public sealed partial class PlanEditor
     }
 
     /// <summary>" · PERDHE ÷ KATI 3" për tekstin e një kolone ose muri të ri.</summary>
+    /// <summary>Sa kate e morën elementin me një vizatim ("Vlen për": katet TIP ose të gjitha).</summary>
+    static string InFloors(int n) => n > 1 ? $" · në {n} kate" : "";
+
     string SpanText(List<double[]> zs)
     {
         if (zs.Count == 0) return ""; var lv = S.Live.LevelsOf(Level.Tower); string N(double z) => PlanSheet.LevelOf(z, lv)?.Name ?? Num.Level(z);

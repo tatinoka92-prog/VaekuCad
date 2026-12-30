@@ -46,6 +46,23 @@ public class SlideTests
         Pipeline.Detail(p, r, new List<string>()); var line = Checker.Run(p, r).SelectMany(c => c.Lines).First(l => l.Name == "Rrëshqitja" && l.Limit.Contains("trarët lidhës")); Assert.True(line.Ok, line.Line);
     }
 
+    /// <summary>Veprimi që kolona i jep themelit rritet deri te kapaciteti i saj, ndaj forca e lidhësit dihet vetëm pasi kolona është armuar.</summary>
+    [Fact]
+    public void A_tie_beam_is_reinforced_for_the_force_that_comes_from_the_bars_of_the_column()
+    {
+        var r = Rules(); r.SeismicAg = 0.02; r.SpectrumQ = 3; FootAct Q(double s) => new("E1", true, false, 300, 0, 0, 0, 0, 100, 180, 0, s, 0);
+        VkProject P()
+        {
+            var q = Of(Foot("F1", 0, 2400, 600), Foot("F2", 6000, 2400, 600), Column("C1", 0, 900, Q(1100), Serve(600)), Column("C2", 6000, 900, Q(10), Serve(600)),
+                new Element { Id = "T1", Cat = Cat.Beam, Role = "lidhës", Type = "TL", B = 300, H = 600, P1 = new P3(0, 0, Top + 600), P2 = new P3(6000, 0, Top + 600) });
+            foreach (var c in q.Of(Cat.Column)) c.Req!.AsLong = 800; return q; // hekuri minimal e bën kolonën më të fortë se kërkesa
+        }
+        Element T(VkProject q) => q.Elements.Single(e => e.Id == "T1"); string Bars(VkProject q) => string.Join(" ", T(q).Rebar.Select(x => $"{x.Dia}×{x.Count}/{x.BarLength:0}").Order(StringComparer.Ordinal));
+        var first = P(); BeamDetailer.Run(first, r.For(first.Info), new List<string>()); var p = P(); var log = new List<string>(); Pipeline.Detail(p, r, log);
+        Assert.True(T(p).Req!.NEd > T(first).Req!.NEd + 1, $"{T(p).Req!.NEd:0} pas kolonave, {T(first).Req!.NEd:0} para"); Assert.NotEqual(Bars(first), Bars(p));
+        var was = Bars(p); BeamDetailer.Run(p, r, new List<string>(), new HashSet<string> { "T1" }); Assert.Equal(was, Bars(p)); Assert.Single(log, l => l.StartsWith("Trarët: u armuan"));
+    }
+
     [Fact]
     public void Bottom_bars_are_anchored_from_half_the_depth_on()
     {

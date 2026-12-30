@@ -224,8 +224,9 @@ public static class Pipeline
         // trarët pa forca: vlerësimi nga ngarkesat vertikale, që hekuri të mos mbetet te minimumi
         if (BeamGravity.Apply(p, r) is > 0 and var est) log.Add($"Trarët: {est} pa forca nga MIDAS u llogaritën nga ngarkesat vertikale (1.35·G + 1.5·Q, pa tërmet) – vlerësim, derisa të vijnë forcat e analizës.");
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
-        if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log);
+        if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log, late: true);
         int n = ColumnDetailer.Run(p, r, log, manual);
+        BeamDetailer.Again(p, r, log);
         if (n > 0) log.Add($"Rregullat e Urimit: u armuan {n} kolona pa armim.");
         if (p.Of(Cat.Wall).Any()) WallDetailer.Run(p, r, log);
     }

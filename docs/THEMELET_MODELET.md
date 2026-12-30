@@ -169,6 +169,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Rrëshqitja** (RB-12, EC7 6.5.3, EC8-5 5.4.1.1): prerja e kolonave te këmba, me tërmetin × γRd·Ω, kundrejt µ·(N + G); µ = tan δk/γ = 0.40
   (nga raporti gjeoteknik), rezistenca e tokës anash nuk merret. Themeli me trarë lidhës: pjesa që mbetet u shtohet si tërheqje trarëve të tij.
   Themeli pa trarë: "nuk kalon".
+- **Trarët lidhës dhe trarët e themelit** armohen pas kolonave: forca e tyre varet nga aftësia e kolonës (EC8 4.4.2.6), pra nga shufrat që kolona ka në fund.
 - **Ankorimi i shufrave poshtë** (EC2 9.8.2.2): Fs = R·ze/zi për çdo x nga h/2 deri te prerja 0.15c brenda faqes, kundrejt copës x − c me këmbën lart.
 - **Përkulja:** profili numerik i presionit minus ngarkesa e kolonës, momenti 0.15c brenda faqes (EC2 9.8.2.1), As ≥ As,min,
   shufrat Ø12…Ø25 me hap 10–20 cm (rrumbullakosur poshtë në 2.5 cm); rrjeta e sipërme kur ka tërheqje sipër ose h ≥ 1.0 m (Ø12/20).

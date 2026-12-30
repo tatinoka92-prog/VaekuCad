@@ -462,7 +462,7 @@ public sealed class PlanSession
         var names = new Dictionary<string, string>();
         foreach (var fl in fls)
         {
-            foreach (var c in fl.Cuts) Name(c.Id, c.Mark);
+            foreach (var c in fl.Cuts) { Name(c.Id, c.Mark); foreach (var id in c.Also) Name(id, c.Mark); }
             foreach (var b in fl.Beams) foreach (var id in b.Also.Prepend(b.Id)) Name(id, b.Label);
             foreach (var (_, up) in fl.Upper) foreach (var b in up) foreach (var id in b.Also.Prepend(b.Id)) Name(id, b.Label);
             foreach (var s in fl.Slabs) Name(s.Id, s.Mark);

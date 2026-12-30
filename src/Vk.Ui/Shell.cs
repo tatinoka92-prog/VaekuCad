@@ -147,7 +147,7 @@ static class Shell
         if (Host.Claude?.Invoke() is { } cl) l.Add(new(cl.On, cl.Text, cl.Tip, true));
         var link = Host.Link();
         if (link.Text.Length > 0) l.Add(new(link.On, link.Text, link.Tip, Host.Standalone));
-        l.Add(new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip));
+        l.Add(new(Session.FromMidas, "MIDAS", Session.MidasTip));
         l.Add(new(Session.FromRevit, "Revit", Session.RevitTip));
         SetLights(lights, l);
     }

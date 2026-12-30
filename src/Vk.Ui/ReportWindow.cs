@@ -68,7 +68,7 @@ public sealed class ReportWindow : Window
 public static class ReportOut
 {
     public const string Filter = "Word: raporti teknik (*.docx)|*.docx";
-    public static string FileName() => $"VAEKU_Raporti_teknik_{DateTime.Now:yyyyMMdd}";
+    public static string FileName() => Session.OutName("Raporti_teknik");
     public static Task<string> ToFile(string path, Action<string>? step = null) => Task.Run(() => Write(path, step));
 
     public static string Write(string path, Action<string>? step = null)

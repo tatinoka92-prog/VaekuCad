@@ -25,8 +25,9 @@ public static class BeamDetailer
     /// <summary>
     /// Armon linjat e trarëve pa armim (Revit / me dorë mbeten si janë), pastaj vendos hekurin me dorë të dritares "Armimi"
     /// (<see cref="BeamHand"/>). Kthen numrin e linjave të armuara. <paramref name="only"/>: vetëm linjat me këto çelësa.
+    /// <paramref name="late"/>: trarët e themelit armohen sërish pas kolonave (<see cref="Again"/>), ndaj mesazhet e tyre dalin atëherë.
     /// </summary>
-    public static int Run(VkProject p, Urim r, List<string> log, ISet<string>? only = null)
+    public static int Run(VkProject p, Urim r, List<string> log, ISet<string>? only = null, bool late = false)
     {
         r = r.For(p.Info);
         // trarët lidhës: kërkesat EC8 (ρ ≥ 0.4 %, forca lidhëse, trau balancues) para armimit
@@ -59,7 +60,7 @@ public static class BeamDetailer
         {
             var (done, ok, w, notes) = laid[i]; if (!done) { if (lines[i].Rebar.Any()) kept++; continue; }
             if (!lines[i].Spans.Any(s => s.Req.Known)) minimal++;
-            log.AddRange(notes); if (ok) n++; if (ok && w is int b) bad[lines[i]] = b;
+            if (!late || !ok || !OnSoil(lines[i])) log.AddRange(notes); if (ok) n++; if (ok && w is int b) bad[lines[i]] = b;
         }
         // trarët e njëjtë në disa kate ose akse: një armim, kur hekuri që shtohet është i vogël
         int alike = only is null ? BeamTypes.Run(p, lines.Where(bad.ContainsKey).ToList(), bad, r, ln => Lay(p, ln, r, new List<string>())) : 0;
@@ -67,10 +68,22 @@ public static class BeamDetailer
             Hangers(ln, p, r);
         BeamHand.Apply(p, lines, r, log);
         if (alike > 0) log.Add($"Trarët: {alike} linja me gjeometri të njëjtë morën armimin e përbashkët të tipit të tyre (hekuri i grupit deri {Num.F(r.BeamAlike)}% më shumë).");
-        if (n > 0 || kept > 0)
+        if (only is null && (n > 0 || kept > 0))
             log.Add($"Trarët: u armuan {n} linja sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)" : "")
                     + (minimal > 0 ? $"; {minimal} pa As nga MIDAS – armim minimal (EC2/EC8), kontrollo ngarkesat." : "."));
         return n;
+    }
+
+    internal static bool OnSoil(Element e) => Footings.IsTie(e) || Footings.IsRib(e);
+    internal static bool OnSoil(BeamLine l) => l.Elements.Any(OnSoil);
+
+    /// <summary>
+    /// Trarët lidhës dhe brinjët e themelit pasi janë armuar kolonat: momenti që kolona i jep themelit (EC8 4.4.2.6) varet nga hekuri i saj, ndaj
+    /// kërkesa e tyre dihet vetëm tani. Pa këtë mbanin hekurin e llogaritjes së parë, ndërsa fleta dhe kontrolli kërkojnë më shumë.
+    /// </summary>
+    internal static void Again(VkProject p, Urim r, List<string> log)
+    {
+        if (!p.Of(Cat.Beam).Any(OnSoil)) return; var keys = Beams.Lines(p).Where(OnSoil).Select(Key).ToHashSet(); if (keys.Count > 0) Run(p, r, log, keys);
     }
 
     /// <summary>

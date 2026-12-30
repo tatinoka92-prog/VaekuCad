@@ -158,7 +158,7 @@ public static class ForceDesign
     /// </summary>
     internal static double[] Turns(VkProject p, MidasForces f)
     {
-        double sag = Sagging(f); var sum = new double[2]; var all = new double[2]; var cols = p.Of(Cat.Column).ToList();
+        double sag = Sagging(f); var sum = new double[2]; var all = new double[2]; var cols = p.Around.Where(e => e.Cat == Cat.Column).ToList();
         foreach (var (name, dir) in new[] { ("WX", new P2(1, 0)), ("WY", new P2(0, 1)) })
         {
             int k = f.Cases.IndexOf(name); if (k < 0) continue;
@@ -338,7 +338,7 @@ public static class ForceDesign
     {
         var res = new List<StoreyTheta>(); if (p.Results is not { Tiers.Count: > 0, Shear.Length: 2 } f || f.Cases.IndexOf("EX") is not (>= 0 and var ex) || f.Cases.IndexOf("EY") is not (>= 0 and var ey)) return res;
         var cols = new List<(double Z, double H, double X, double Y, Element E)>(); double low = double.MaxValue;
-        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m) && m.D is { } d && Math.Abs(m.S[^1] - m.S[0]) is >= 1000 and var h) { double Go(int c, int a) => f.Q * (Math.Abs(d[c][3 + a]) - Math.Abs(d[c][a])); cols.Add((Math.Max(e.P1.Z, e.P2.Z), h, Go(ex, 0), Go(ey, 1), e)); low = Math.Min(low, Math.Min(e.P1.Z, e.P2.Z)); }
+        foreach (var e in p.Around.Where(e => e.Cat == Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m) && m.D is { } d && Math.Abs(m.S[^1] - m.S[0]) is >= 1000 and var h) { double Go(int c, int a) => f.Q * (Math.Abs(d[c][3 + a]) - Math.Abs(d[c][a])); cols.Add((Math.Max(e.P1.Z, e.P2.Z), h, Go(ex, 0), Go(ey, 1), e)); low = Math.Min(low, Math.Min(e.P1.Z, e.P2.Z)); }
         double all = f.Tiers.Sum(t => t[1] * Math.Max(0, t[0] - low)); if (cols.Count == 0 || all <= 0) return res; var g = new List<(double Z, double H, double X, double Y, Element E)>();
         void Close()
         {

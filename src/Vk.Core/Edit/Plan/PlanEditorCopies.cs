@@ -130,6 +130,49 @@ public sealed partial class PlanEditor
         bool ok = Do(ops); if (ok) Message = ops[0].Text; Update(); return ok ? ops.Count : 0;
     }
 
+    // ---------------- trarë te akset
+
+    /// <summary>
+    /// Hapësirat e lira të akseve të drejta: mes dy mbështetjeve të njëpasnjëshme (kolonë ose mur) pa tra e pa mur mes tyre. Hapësirat ngjitur
+    /// dalin si një vijë, me numrin e tyre. Brenda kafazit (mur me mur, nën 4 m) dhe mbi 12 m nuk vihet tra vetë.
+    /// </summary>
+    public List<(P2 A, P2 B, int Spans)> FreeSpans()
+    {
+        var res = new List<(P2 A, P2 B, int Spans)>(); var hold = Lv.Els.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Poly.Count >= 3).ToList(); var busy = Lv.Els.Where(e => (e.Cat == Cat.Beam && !e.Below || e.Cat == Cat.Wall) && (e.B - e.A).Len > 1).ToList();
+        foreach (var g in S.Live.Grids.Where(g => g.C is null && (g.B - g.A).Len > 1 && (g.Tower.Length == 0 || Level.Tower.Length == 0 || g.Tower == Level.Tower)))
+        {
+            var u = (g.B - g.A).Unit; var at = new List<(double S, bool Wall)>();
+            foreach (var e in hold)
+                if (e.Cat == Cat.Column) { double s = (e.A - g.A).Dot(u); var q = g.A + u * s; if (Geo.Inside(e.Poly, q) || Geo.DistToPoly(e.Poly, q) < BeamB / 2) at.Add((s, false)); }
+                else if (Analysis.CurveAxis.Of(e.E) is null && (e.B - e.A).Len is var l and > 1)
+                {
+                    var d = (e.B - e.A) / l; double cr = u.Cross(d); if (Math.Abs(cr) < 0.17) continue; double s = (e.A - g.A).Cross(d) / cr, t = (e.A - g.A).Cross(u) / cr; if (t > -e.E.B && t < l + e.E.B) at.Add((s, true));
+                }
+            // kolona dhe muri në të njëjtin vend: një mbështetje
+            var on = new List<(double S, bool Wall)>(); foreach (var x in at.OrderBy(x => x.S)) if (on.Count > 0 && x.S - on[^1].S < 600) { if (on[^1].Wall && !x.Wall) on[^1] = x; } else on.Add(x);
+            int n = 0; double from = 0; void End(double to) { if (n > 0) res.Add((g.A + u * from, g.A + u * to, n)); n = 0; }
+            for (int i = 0; i + 1 < on.Count; i++)
+            {
+                double a = on[i].S, b = on[i + 1].S; var mid = g.A + u * ((a + b) / 2);
+                bool free = b - a <= 12000 && !(on[i].Wall && on[i + 1].Wall && b - a < 4000)
+                            && !busy.Any(e => { var v = (e.B - e.A).Unit; return Math.Abs(v.Cross(u)) < 0.05 && Math.Abs((mid - e.A).Dot(v.Perp)) < (e.E.B + BeamB) / 2 && (mid - e.A).Dot(v) is var t && t > 0 && t < (e.B - e.A).Len; });
+                if (!free) { End(a); continue; } if (n++ == 0) from = a; if (i + 2 == on.Count) End(b);
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Trarë me seksionin e zgjedhur në çdo hapësirë të lirë të akseve, të ndarë te mbështetjet: një rresht i listës, një Ctrl+Z.</summary>
+    public int BeamsOnAxes()
+    {
+        Cancel(); if (Tool != PlanTool.Beam) Tool = PlanTool.Beam; bool split = Split; Split = true; List<PlanOp> ops; try { ops = FreeSpans().SelectMany(x => LineOps(x.A, x.B)).ToList(); } finally { Split = split; }
+        LineNote = ""; var add = ops.Where(o => o.Kind == PlanKinds.AddBeam).ToList(); if (add.Count == 0) { Message = "Mes kolonave të akseve ka tashmë trarë"; Changed?.Invoke(); return 0; }
+        // rreshti i listës mban emrin e të gjithëve: trarët e parët, qoshet pas tyre
+        ops = add.Concat(ops.Where(o => o.Kind != PlanKinds.AddBeam)).ToList(); var ids = S.NewIds(add.Sum(o => o.New!.Count)); int k = 0; foreach (var o in add) { int c = o.New!.Count; o.New = ids.GetRange(k, c); k += c; }
+        foreach (var o in ops) o.With = o != ops[0]; int floors = Levels().Count(), here = add.Sum(o => o.Z!.Count(z => Math.Abs(z[0] - BeamTop(Level, (o.Poly![0] + o.Poly[^1]) / 2)) < 1));
+        string text = $"+ {(here == 1 ? "1 tra" : $"{here} trarë")} {Cm(BeamB)}×{Cm(BeamH)} te akset" + (floors > 1 ? $" · {floors} kate" : ""); foreach (var o in ops) o.Text = text; bool ok = Do(ops); if (ok) Message = ops[0].Text; Update(); return ok ? here : 0;
+    }
+
     /// <summary>Ndryshimi që do bënte klikimi tani; null kur mungon boshti, hapi ose zgjedhja.</summary>
     PlanOp? CopiesOp(P2 q) => Sel.Count == 0 ? null : Tool == PlanTool.Mirror ? Base is { } b && (Typed.Length > 0 ? Num1(Typed) is not null : (q - b).Len > 0.5) ? MirrorOp(b, AxisDeg(q)) : null : ArrayCount > MostNew ? null : ArrayOp(q);
 

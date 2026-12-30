@@ -86,7 +86,10 @@ static class Output
 
     /// <summary>Dialogu "Ruaj si" dhe eksporti. <paramref name="ext"/> = formati i parazgjedhur (dwg, dxf, pdf).</summary>
     public static Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null, bool typical = false) =>
-        AskFile(owner, (kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI") + (typical ? "_oponenca" : ""), ext, () => Build(kinds, Set(marks), new List<string>(), typical), busy);
+        AskFile(owner, SheetKinds.Codes(Used(kinds)) + (typical ? "_oponenca" : ""), ext, () => Build(kinds, Set(marks), new List<string>(), typical), busy);
+
+    /// <summary>Llojet që nxjerrin vërtet fletë te ky projekt (pa gërmim dhe pa prerje kur nuk ka).</summary>
+    static IReadOnlyList<SheetKind> Used(IReadOnlyList<SheetKind> kinds) => Session.Project is { } p ? kinds.Where(k => k.In(p, Session.SheetOpt)).ToList() is { Count: > 0 } l ? l : kinds : kinds;
 
     static string? _underDir;
     /// <summary>Plani i arkitektit për sfond: zgjidhet dhe lexohet jashtë fillit të dritares.</summary>
@@ -125,7 +128,7 @@ static class Output
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Eksporto fletët", Filter = SheetExport.Filter, FilterIndex = ext switch { "dxf" => 2, "pdf" => 3, _ => 1 }, AddExtension = true,
-            FileName = $"VAEKU_{what}_{DateTime.Now:yyyyMMdd}",
+            FileName = Session.OutName(what),
             InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(owner) != true) return "Eksporti u anulua.";

@@ -141,7 +141,7 @@ static class ProjectDoc
         if (old is not null && !ReferenceEquals(old, w)) Drop(old);
     }
 
-    static string Named() => Session.Project is not { } p ? "" : new[] { p.Info.Object, p.Info.Name }.Select(s => s.Replace('\n', ' ').Trim()).FirstOrDefault(s => s.Length > 0 && !(s[0] == '[' && s[^1] == ']')) ?? "";
+    static string Named() => Session.ObjectName;
 
     /// <summary>Emri që shihet: objekti nga të dhënat e projektit (jo vendmbajtësi "[EMRI I PROJEKTIT]"), përndryshe skedari.</summary>
     public static string Heading => Named() is { Length: > 0 } n ? n : File is { } f ? Path.GetFileNameWithoutExtension(f) : "Projekt pa emër";

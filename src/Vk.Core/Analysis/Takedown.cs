@@ -35,6 +35,8 @@ public static class Takedown
     public static Dictionary<string, double> Of(VkProject p, Urim r, double? live = null)
     {
         double psi = live ?? Psi2;
+        // një pjesë e ndërtesës (prova e seksioneve) nuk i ka të gjitha soletat: forca vjen nga ndërtesa e tërë
+        if (p.Building is { } all) return (p.BuildingLoads ?? new()).GetOrAdd(psi, x => Of(all, r, x));
         r = r.For(p.Info);
         var posts = new List<Post>();
         foreach (var e in p.Elements)
