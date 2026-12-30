@@ -25,9 +25,16 @@ public sealed partial class PlanEditor
         if (b.Flat && !b.Shaft && PlanBays.Whole(Bays.Where(x => x.Flat)).FirstOrDefault(x => Geo.Inside(x.Poly, _raw)) is { Poly: not null } all) BayAt.Add(all); else BayAt.Add((b.Poly, b.Holes));
     }
 
-    string BayWhy() => Bays.Count == 0 ? "Soleta: në këtë kat nuk ka ende fusha mes trarëve, mureve ose kolonave"
+    string BayWhy() => Bays.Count == 0 && Open() is { Length: 0 } ? "Soleta: në këtë kat nuk ka ende fusha mes trarëve, mureve ose kolonave"
         : SlabForm == SlabForm.Floor ? "Soleta: të gjitha fushat e këtij kati e kanë soletën" : _bay is { } b ? $"Soleta: kjo fushë e ka soletën{(Lv.Get(b.Slab) is { } s ? " " + NameOf(new[] { s }) : "")}"
-        : "Soleta: kliko brenda një fushe mes trarëve, mureve ose kolonave";
+        : Open() is { Length: > 0 } open ? open : "Soleta: kliko brenda një fushe mes trarëve, mureve ose kolonave";
+
+    /// <summary>Fusha e hapur: thuhet mes cilave kolona mungon trau.</summary>
+    string Open()
+    {
+        var l = PlanBays.Missing(S.Live, Lv, _raw); if (l.Count is 0 or > 3) return ""; string At(P2 q) => Analysis.GridRef.Label(S.Live, q);
+        return $"Soleta: fusha është e hapur mes {string.Join(", ", l.Select(x => $"{At(x.A)} dhe {At(x.B)}"))}. Vendos aty trarin, ose vizato konturin e soletës";
+    }
 
     /// <summary>Soletat e klikimit me hapjet e tyre, një veprim i vetëm.</summary>
     List<PlanOp> BayOps()

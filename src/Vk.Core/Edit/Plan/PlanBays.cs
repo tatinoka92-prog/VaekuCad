@@ -54,7 +54,8 @@ public static class PlanBays
     /// një tra: soleta del deri te faqja e jashtme e kolonave. Vetëm në drejtimin ku kolona nuk ka asnjë tra a mur, në asnjërën anë: skaji i një kati me trarë dhe
     /// oborri mes dy krahëve nuk mbyllen.
     /// </summary>
-    static List<Part> Strips(VkProject p, List<Part> parts)
+    /// <param name="loose">Mbyll edhe hapësirën mes dy kolonave që nga ana tjetër kanë tra: vetëm për të gjetur ku mungon një tra.</param>
+    static List<Part> Strips(VkProject p, List<Part> parts, bool loose = false)
     {
         var res = new List<Part>(); var seen = new HashSet<(string, string)>(); var cols = parts.Where(x => x.E.Cat == Cat.Column).ToList(); if (cols.Count < 3 && parts.Count < 4) return res; int no = 0;
         foreach (var c in cols)
@@ -67,13 +68,15 @@ public static class PlanBays
                 var n = u.Perp; static (double A, double B) Span(List<P2> l, P2 o, P2 d) { var q = l.Select(x => (x - o).Dot(d)).ToList(); return (q.Min(), q.Max()); }
                 var (n0, n1) = Span(c.Poly, at, n); var (u0, u1) = Span(c.Poly, at, u); double w = n1 - n0; if (w < 1) continue;
                 // trau ose muri që niset nga kolona në këtë drejtim (edhe pjerrtas): vetëm ai tërthor nuk e mbyll fushën
-                if (line.Any(x => Math.Abs((x.E.B - x.E.A).Unit.Dot(u)) > 0.2)) continue;
+                var along = line.Where(x => Math.Abs((x.E.B - x.E.A).Unit.Dot(u)) > 0.2).ToList(); if (along.Count > 0 && !loose) continue;
                 foreach (int s in new[] { 1, -1 })
                 {
+                    if (along.Any(x => Span(x.Poly, at, u * s).B > (s > 0 ? u1 : -u0) + 2 * Gap)) continue;
                     P2 d = u * s; double own = s > 0 ? u1 : -u0; (Part X, double T, double N0, double N1)? best = null;
                     foreach (var x in parts)
                     {
-                        if (ReferenceEquals(x, c)) continue; var (all0, all1) = Span(x.Poly, at, n); var (d0, d1) = Span(x.Poly, at, d); if (all1 < n0 || all0 > n1 || d1 < own || d0 > own + MaxFlat || best is not null && d0 > best.Value.T) continue; var near = Region2.And(new[] { Region2.Of(x.Poly) }, new[] { Region2.Of(new[] { at + n * n0 + d * own, at + n * n1 + d * own, at + n * n1 + d * (own + MaxFlat), at + n * n0 + d * (own + MaxFlat) }) }); if (near.Count == 0) continue;
+                        // trau tërthor mbi vetë kolonën, edhe kur është më i gjerë se ajo (80x30), nuk është përballja
+                        if (ReferenceEquals(x, c) || line.Contains(x)) continue; var (all0, all1) = Span(x.Poly, at, n); var (d0, d1) = Span(x.Poly, at, d); if (all1 < n0 || all0 > n1 || d1 < own || d0 > own + MaxFlat || best is not null && d0 > best.Value.T) continue; var near = Region2.And(new[] { Region2.Of(x.Poly) }, new[] { Region2.Of(new[] { at + n * n0 + d * own, at + n * n1 + d * own, at + n * n1 + d * (own + MaxFlat), at + n * n0 + d * (own + MaxFlat) }) }); if (near.Count == 0) continue;
                         var on = near.SelectMany(l => l).ToList(); var (a, b) = Span(on, at, n); if (b - a < 0.5 * Math.Min(w, all1 - all0)) continue; double t = on.Min(q => (q - at).Dot(d)); if (best is null || t < best.Value.T) best = (x, t, all0, all1);
                     }
                     if (best is not { } h || h.T - own < Gap) continue; var key = string.CompareOrdinal(c.E.Id, h.X.E.Id) < 0 ? (c.E.Id, h.X.E.Id) : (h.X.E.Id, c.E.Id); bool col = h.X.E.Cat == Cat.Column; if (col && !seen.Add(key)) continue;
@@ -125,6 +128,17 @@ public static class PlanBays
             res.Add(new(x.R, poly, x.Slab, x.Shaft, holes) { Flat = x.Flat });
         }
         return res;
+    }
+
+    /// <summary>
+    /// Kur pika nuk bie në asnjë fushë: vendet mes dy kolonave ku mungon trau që do ta mbyllte. Bosh kur edhe me to fusha nuk mbyllet.
+    /// </summary>
+    public static List<(P2 A, P2 B)> Missing(VkProject p, PlanLevel lv, P2 q)
+    {
+        var parts = Parts(lv); if (parts.Count < 3) return new(); var all = Strips(p, parts, true); if (all.Count == 0) return new();
+        var ring = Region2.Union(parts.Concat(all).Select(x => Region2.Of(x.Poly))).Where(r => Geo.Area(r) < -1e5).Select(r => { r.Reverse(); return r; }).Where(r => Geo.Inside(r, q)).OrderBy(r => Geo.Area(r)).FirstOrDefault(); if (ring is null) return new();
+        var have = Strips(p, parts);
+        return all.Where(x => !have.Any(h => ((h.E.A - x.E.A).Len < 50 && (h.E.B - x.E.B).Len < 50) || ((h.E.A - x.E.B).Len < 50 && (h.E.B - x.E.A).Len < 50)) && Geo.DistToPoly(ring, (x.E.A + x.E.B) * 0.5) < x.E.E.B / 2 + 5).Select(x => (x.E.A, x.E.B)).ToList();
     }
 
     /// <summary>Fusha ku bie pika; ajo më e vogla kur ka një brenda tjetrës.</summary>

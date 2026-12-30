@@ -206,12 +206,22 @@ public class FromScratchTests
         Assert.False(ed.FillBay(new P2(7500, 7500))); Assert.True(ed.FillBay(default, true), ed.Message); slab = Assert.Single(l.Live.Of(Cat.Slab)); Assert.Equal(10.4 * 5.4 + 5.4 * 5, Math.Abs(Geo.Area(slab.Outline.Select(q => q.XY).ToList())) / 1e6, 1);
     }
 
+    /// <summary>Trarë të sheshtë vetëm në skaje, më të gjerë se kolona: në drejtimin tjetër fushat i mbyllin kolonat.</summary>
+    [Fact]
+    public void WideEdgeBeamsDoNotKeepTheFlatFloorOpen()
+    {
+        var s = New("5 6", "7", above: 1); Must(s, string.Join(",", from x in new[] { 0, 500, 1100 } from y in new[] { 0, 700 } select $"{{\"do\":\"add_column\",\"b\":40,\"h\":40,\"x\":{x},\"y\":{y}}}"));
+        foreach (int y in new[] { 0, 700 }) Must(s, $"{{\"do\":\"add_beam\",\"b\":80,\"h\":30,\"points\":[[0,{y}],[500,{y}],[1100,{y}]]}}");
+        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false, SlabH = 250 }; Assert.True(ed.FillBay(new P2(8000, 3500)), ed.Message); Assert.True(ed.FillBay(default, true) || s.Live.Of(Cat.Slab).Count() == 1, ed.Message);
+        Assert.Equal(11.4 * 7.8, s.Live.Of(Cat.Slab).Sum(e => Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList()))) / 1e6, 0);
+    }
+
     /// <summary>Vendi bosh mes dy pjesëve me trarë nuk është fushë.</summary>
     [Fact]
     public void TheYardBetweenTwoWingsWithBeamsIsNotABay()
     {
         var s = New("5 5 5", "5", above: 1); Must(s, Cols(4, 2)); foreach (int x in new[] { 0, 1000 }) Must(s, $"{{\"do\":\"add_beam\",\"b\":30,\"h\":50,\"points\":[[{x},0],[{x + 500},0],[{x + 500},500],[{x},500],[{x},0]]}}");
-        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; Assert.False(ed.FillBay(new P2(7500, 2500)), ed.Message); Assert.True(ed.FillBay(new P2(2500, 2500)), ed.Message); Assert.True(ed.FillBay(new P2(12500, 2500)), ed.Message); Assert.Equal(2, s.Live.Of(Cat.Slab).Count());
+        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; Assert.False(ed.FillBay(new P2(7500, 2500)), ed.Message); Assert.Contains("e hapur mes", ed.Message); Assert.False(ed.FillBay(new P2(-3000, 2500))); Assert.Contains("kliko brenda", ed.Message); Assert.True(ed.FillBay(new P2(2500, 2500)), ed.Message); Assert.True(ed.FillBay(new P2(12500, 2500)), ed.Message); Assert.Equal(2, s.Live.Of(Cat.Slab).Count());
     }
 
     /// <summary>Mbështetjet që e mbajnë trupin të qëndrojë: tri pilota jo në një vijë po, një ose dy jo.</summary>

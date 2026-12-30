@@ -66,7 +66,7 @@ static class RandomBuilding
         {
             var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, lvl)!) { All = true, SlabH = hs * 10 }; if (joist) { ed.NewSlab = jk; ed.SlabH = jh; }
             if (whole) { if (!ed.FillBay(default, true)) inf.Said.Add($"soleta e katit {lvl}: " + ed.Message); }
-            else foreach (var (i, j) in (from i in Enumerable.Range(0, nx) from j in Enumerable.Range(0, ny) where Bay(i, j) select (i, j))) if (!ed.FillBay(new P2((xs[i] + xs[i + 1]) * 5, (ys[j] + ys[j + 1]) * 5 + 100))) inf.Said.Add($"soleta {lvl} {i},{j}: " + ed.Message);
+            else foreach (var (i, j) in (from i in Enumerable.Range(0, nx) from j in Enumerable.Range(0, ny) where Bay(i, j) select (i, j))) if (!new[] { (0.5, 0.5), (0.8, 0.8), (0.2, 0.8), (0.8, 0.2), (0.2, 0.2) }.Any(q => ed.FillBay(new P2((xs[i] + (xs[i + 1] - xs[i]) * q.Item1) * 10, (ys[j] + (ys[j + 1] - ys[j]) * q.Item2) * 10 + 100)))) inf.Said.Add($"soleta {lvl} {i},{j}: " + ed.Message);
         }
         Slabs("PERDHE");
         var more = new List<(string What, string Json, bool Stair)>();

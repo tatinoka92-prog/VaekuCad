@@ -394,7 +394,8 @@ Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan
 
 - **fusha (një klikim)**: klikohet brenda një fushe të mbyllur nga trarët, muret ose kolonat dhe soleta del vetë, me çdo kënd dhe hark. Skaji shkon deri te boshti i
   traut kur përtej tij ka fushë tjetër, deri te faqja e jashtme në skaj të objektit. Para klikimit shihet kontura, ulja l/d dhe sipërfaqja. Në kat pa trarë
-  fushën e mbyllin kolonat (deri 12 m larg) dhe soleta shkon deri te faqet e tyre të jashtme;
+  fushën e mbyllin kolonat (deri 12 m larg) dhe soleta shkon deri te faqet e tyre të jashtme. Kur kati ka trarë vetëm në një pjesë dhe fusha mbetet
+  e hapur, mesazhi thotë mes cilave kolona mungon trau ("fusha është e hapur mes A/2 dhe A/3");
 - **gjithë kati**: një soletë e vetme për të gjitha fushat pa soletë. Pusi i ashensorit dhe shkalla që mbërrin në kat mbeten hapje; pishina dhe rampa nuk mbulohen;
 
 - **polilinjë**: kulmet me radhë, me klikime ose distanca. Tab kalon nga vija te harku: klikohet fundi i harkut, pastaj një pikë e tij ose shkruhet rrezja në cm.
