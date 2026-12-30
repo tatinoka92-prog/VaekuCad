@@ -132,8 +132,8 @@ public sealed partial class MidasForces
         try
         {
             // ---- mostra: forcat e nyjeve kundrejt tabelës për metër te pesha vetjake
-            var one = new[] { labels[g1] }; var probe = map.Probes.SelectMany(q => q.Plates).Distinct().Order().ToList(); if (probe.Count == 0) throw new InvalidOperationException("soletat nuk kanë asnjë nyje të lirë ku të provohet tabela e momenteve"); var node = new Dictionary<(int, int), double[]>(); var unit = new Dictionary<int, (double, double, double)>();
-            foreach (var row in await Table(http, "PLATEFORCEG", probe, one, false, ct)) if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && c == g1) node[((int)row.Num("ELEM", "ELEMENT"), (int)row.Num("NODE"))] = new[] { row.Num("FZ"), row.Num("MX"), row.Num("MY") };
+            var one = new[] { labels[g1] }; var probe = map.Probes.SelectMany(q => q.Plates).Distinct().Order().ToList(); if (probe.Count == 0) throw new InvalidOperationException("soletat nuk kanë asnjë nyje të lirë ku të provohet tabela e momenteve"); var node = new Dictionary<(int, int), double[]>(); var unit = new Dictionary<int, (double, double, double)>(); Row? first = null, mean = null;
+            foreach (var row in await Table(http, "PLATEFORCEG", probe, one, false, ct)) if ((first ??= row) is not null && no.TryGetValue(Flat(row.Text("LOAD")), out int c) && c == g1) node[((int)row.Num("ELEM", "ELEMENT"), (int)row.Num("NODE"))] = new[] { row.Num("FZ"), row.Num("MX"), row.Num("MY") };
             bool slim = true; async Task<List<Row>> Unit(IReadOnlyCollection<int> part, IReadOnlyCollection<string> ask)
             {
                 // vetëm kolonat që duhen; kur MIDAS nuk e pranon zgjedhjen, e gjithë tabela
@@ -141,7 +141,7 @@ public sealed partial class MidasForces
                 return await Table(http, "PLATEFORCEUL", part, ask, false, ct);
             }
             static bool Mid(Row row) => row.Text("NODE").StartsWith("C", StringComparison.OrdinalIgnoreCase);
-            foreach (var row in await Unit(probe, one)) if (Mid(row)) unit[(int)row.Num("ELEM", "ELEMENT")] = (row.Num("MXX"), row.Num("MYY"), row.Num("MXY"));
+            foreach (var row in await Unit(probe, one)) if ((mean ??= row) is not null && Mid(row)) unit[(int)row.Num("ELEM", "ELEMENT")] = (row.Num("MXX"), row.Num("MYY"), row.Num("MXY"));
             // shenja e forcave: te nyja e lirë shuma e pllakave është ngarkesa e saj, poshtë kur forcat veprojnë mbi pllakat; te radieri i vetëm vlen ajo e mureve
             double sum = 0, own = 0; foreach (var q in map.Probes.Where(q => q.W > 0)) { own += q.W; foreach (int e in q.Plates) sum += node.TryGetValue((e, q.Node), out var v) ? v[0] : 0; }
             double sg = own > 0 && Math.Abs(sum) > 0.3 * own ? -Math.Sign(sum) : res.Walls.Count > 0 ? res.WallSign : 1; var fit = new List<((double, double, double), (double, double, double), double)>(); var seen = new HashSet<int>();
@@ -150,10 +150,10 @@ public sealed partial class MidasForces
                     int e = q.Plates[i]; if (!seen.Add(e) || !unit.TryGetValue(e, out var tb)) continue; var f = q.N[i].Select(n => node.GetValueOrDefault((e, n))).ToArray(); if (f.Any(v => v is null)) continue;
                     fit.Add((Mean(q.X[i], f.Select(v => v!.Select(z => z * sg).ToArray()).ToArray()), tb, SlabPlates.Turn(Enumerable.Range(0, q.X[i].Length / 2).Select(k => new P3(q.X[i][2 * k], q.X[i][2 * k + 1], 0)).ToList())));
                 }
-            if (fit.Count < Math.Max(4, probe.Count / 2)) throw new InvalidOperationException($"mostra nuk u mor e plotë ({fit.Count} nga {probe.Count} pllaka)");
+            if (fit.Count < Math.Max(4, probe.Count / 2)) throw new InvalidOperationException($"mostra nuk u mor e plotë ({fit.Count} nga {probe.Count} pllaka){(fit.Count > 0 ? "" : $"; PLATEFORCEG: {first?.Seen ?? "asnjë rresht"}; PLATEFORCEUL: {mean?.Seen ?? "asnjë rresht"}")}");
             var way = Way(fit); if (way.Error > 0.2) throw new InvalidOperationException($"momentet për metër nuk përputhen me forcat e nyjeve te pesha vetjake (ndryshimi {100 * way.Error:0}%)"); res.SlabNote = $"{(way.Local ? "boshtet e pllakës" : "boshtet e planit")}{(way.Swap ? ", Mxx rreth x" : "")}{(way.Bend < 0 ? ", + sipër" : "")}{(way.Twist * way.Bend < 0 ? ", Mxy e kundërt" : "")}; ndryshimi nga forcat e nyjeve {100 * way.Error:0.#}% te {fit.Count} pllaka";
             // ---- të gjitha pllakat: katet pa shtytjen e dheut (rri në rrafshin e tyre), radieri me çdo rast
-            bool Bends(int c, bool foot) => res.Combos.Any(x => x.F[c] != 0) && (foot || res.Types[c] != "EP"); var at = new Dictionary<int, (SlabMoments M, int K)>(); int need = 0, got = 0;
+            bool Bends(int c, bool foot) => res.Combos.Any(x => x.F[c] != 0) && (foot || res.Types[c] != "EP"); var at = new Dictionary<int, (SlabMoments M, int K)>(); int need = 0, got = 0; mean = null;
             foreach (var (id, s) in map.Slabs)
             {
                 var m = res.Slabs[id] = new() { X = s.X.ToArray(), A = s.A.ToArray(), U = way.Local ? s.U.ToArray() : new double[s.U.Count], Base = s.Base, F = res.Cases.Select((_, c) => Bends(c, s.Base) ? new int[SlabMoments.Comp * s.Plates.Count] : Array.Empty<int>()).ToList() };
@@ -166,13 +166,13 @@ public sealed partial class MidasForces
                 {
                     foreach (var row in await Unit(part, ask))
                     {
-                        if (!Mid(row) || !no.TryGetValue(Flat(row.Text("LOAD")), out int c) || !at.TryGetValue((int)row.Num("ELEM", "ELEMENT"), out var a) || a.M.F[c].Length == 0) continue; var v = way.Of(row.Num("MXX"), row.Num("MYY"), row.Num("MXY")); got++;
+                        mean ??= row; if (!Mid(row) || !no.TryGetValue(Flat(row.Text("LOAD")), out int c) || !at.TryGetValue((int)row.Num("ELEM", "ELEMENT"), out var a) || a.M.F[c].Length == 0) continue; var v = way.Of(row.Num("MXX"), row.Num("MYY"), row.Num("MXY")); got++;
                         if (res.Types[c] == "RS") v = (Math.Abs(v.X), Math.Abs(v.Y), Math.Abs(v.T)); var f = a.M.F[c]; f[a.K] = (int)Math.Round(v.X / SlabMoments.Unit); f[a.K + 1] = (int)Math.Round(v.Y / SlabMoments.Unit); f[a.K + 2] = (int)Math.Round(v.T / SlabMoments.Unit);
                     }
                     done += part.Length; progress?.Report(new(SlabsStep, done, ids.Count));
                 }
             }
-            if (got < need) throw new InvalidOperationException($"tabela nuk është e plotë ({got} nga {need} rreshta)");
+            if (got < need) throw Partial("PLATEFORCEUL", got, need, mean);
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Slabs.Clear(); res.SlabNote = ""; res.Notes.Add("Momentet e soletave nuk u morën: " + ex.GetBaseException().Message + ". Soletat dhe radieri mbeten me llogaritjen e programit."); progress?.Report(new(SlabsStep, 0, ids.Count, "nuk u morën")); }
     }

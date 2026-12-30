@@ -81,6 +81,8 @@ public class SlabForceTests
         var h = Fake(p, m, true, false, 1, 1); h.Skip = (q, c) => q.Id == last && c == "G2"; var f = await ForceDesignTests.Pull(map, h); Assert.Empty(f.Slabs); Assert.Equal("", f.SlabNote); Assert.Contains(f.Notes, x => x.Contains("Momentet e soletave nuk u morën") && x.Contains("nuk është e plotë"));
         h = Fake(p, m, true, false, 1, 1); h.PlateBend = (q, _) => (q.Id % 7 * 20 - 60, q.Id % 5 * 20 - 40, q.Id % 3 * 20 - 20); f = await ForceDesignTests.Pull(map, h); Assert.Empty(f.Slabs); Assert.Contains(f.Notes, x => x.Contains("nuk përputhen me forcat e nyjeve"));
         h = Fake(p, m, true, false, 1, 1); h.PlateNode = null; f = await ForceDesignTests.Pull(map, h); Assert.Empty(f.Slabs); Assert.Contains(f.Notes, x => x.Contains("Momentet e soletave")); Assert.NotEmpty(f.Members);
+        // tabelat me emra të tjerë kolonash: mesazhi tregon çfarë dha MIDAS, që të shihet menjëherë pse
+        h = Fake(p, m, true, false, 1, 1); h.Rename = (t, c) => t.StartsWith("PLATEFORCE") && c == "Load" ? "Load Case" : c; f = await ForceDesignTests.Pull(map, h); Assert.Empty(f.Slabs); Assert.Contains(f.Notes, x => x.Contains("Momentet e soletave") && x.Contains("PLATEFORCEG: kolonat [INDEX, ELEM, LOADCASE, NODE") && x.Contains("rreshti i parë [1, "));
         p.Results = f; Assert.All(SlabDesign.Run(p, new Urim().For(p.Info)).Single(x => x.Fl.Z == 3000).Panels, x => Assert.Null(x.Fe)); Assert.Contains("soleta dhe radierë", Checker.NoForces(p, Checker.Run(p, new Urim().For(p.Info))));
     }
 

@@ -195,17 +195,17 @@ public sealed partial class MidasForces
     {
         var quake = Enumerable.Range(0, res.Cases.Count).Where(i => res.Types[i] is "RS" or "E").ToList(); var at = new Dictionary<int, List<(MemberForces M, int K)>>(); if (quake.Count == 0) return;
         foreach (var (id, e) in map.Ends) if (res.Members.TryGetValue(id, out var m) && e.Length == 2) for (int k = 0; k < 2; k++) { if (!at.TryGetValue(e[k], out var l)) at[e[k]] = l = new(); l.Add((m, 3 * k)); }
-        var ids = at.Keys.OrderBy(i => i).ToList(); int done = 0, got = 0; progress?.Report(new(Moves, 0, ids.Count));
+        var ids = at.Keys.OrderBy(i => i).ToList(); int done = 0, got = 0; Row? one = null; progress?.Report(new(Moves, 0, ids.Count));
         try
         {
             foreach (var part in ids.Chunk(Chunk))
             {
                 foreach (var row in await Table(http, "DISPLACEMENTG", part, quake.Select(i => labels[i]).ToList(), false, ct))
-                    if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && at.TryGetValue((int)row.Num("NODE"), out var l))
+                    if ((one ??= row) is not null && no.TryGetValue(Flat(row.Text("LOAD")), out int c) && at.TryGetValue((int)row.Num("NODE"), out var l))
                     { got++; foreach (var (m, k) in l) { m.D ??= res.Cases.Select(_ => new double[6]).ToList(); m.D[c][k] = Math.Round(row.Num("DX") * 1000, 3); m.D[c][k + 1] = Math.Round(row.Num("DY") * 1000, 3); m.D[c][k + 2] = Math.Round(row.Num("DZ") * 1000, 3); } }
                 done += part.Length; progress?.Report(new(Moves, done, ids.Count));
             }
-            if (got < ids.Count * quake.Count) throw new InvalidOperationException("tabela nuk është e plotë");
+            if (got < ids.Count * quake.Count) throw Partial("DISPLACEMENTG", got, ids.Count * quake.Count, one);
         }
         catch (Exception ex) when (Soft(ex, ct)) { foreach (var m in res.Members.Values) m.D = null; res.Notes.Add("Zhvendosjet e kateve nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Moves, 0, ids.Count, "nuk u morën")); }
     }
@@ -287,15 +287,15 @@ public sealed partial class MidasForces
         var stat = Enumerable.Range(0, res.Cases.Count).Where(i => res.Types[i] != "RS" && map.Sums.ContainsKey(res.Cases[i])).ToList(); if (stat.Count == 0 || map.Base.Count == 0) return; int done = 0; progress?.Report(new(Hold, 0, map.Base.Count));
         try
         {
-            var sum = stat.ToDictionary(i => i, _ => new double[3]); int got = 0;
+            var sum = stat.ToDictionary(i => i, _ => new double[3]); int got = 0; Row? one = null;
             foreach (var part in map.Base.Chunk(Chunk))
             {
                 // rreshti i shumës që shton MIDAS në fund të tabelës nuk ka numër nyjeje
                 var keys = part.ToHashSet(); foreach (var row in await Table(http, "REACTIONG", part, stat.Select(i => labels[i]).ToList(), false, ct))
-                    if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && sum.TryGetValue(c, out var s) && keys.Contains((int)row.Num("NODE"))) { got++; s[0] += row.Num("FX"); s[1] += row.Num("FY"); s[2] += row.Num("FZ"); }
+                    if ((one ??= row) is not null && no.TryGetValue(Flat(row.Text("LOAD")), out int c) && sum.TryGetValue(c, out var s) && keys.Contains((int)row.Num("NODE"))) { got++; s[0] += row.Num("FX"); s[1] += row.Num("FY"); s[2] += row.Num("FZ"); }
                 done += part.Length; progress?.Report(new(Hold, done, map.Base.Count));
             }
-            if (got < map.Base.Count * stat.Count) throw new InvalidOperationException("tabela nuk është e plotë");
+            if (got < map.Base.Count * stat.Count) throw Partial("REACTIONG", got, map.Base.Count * stat.Count, one);
             foreach (int i in stat) res.Balance.Add(new(res.Cases[i], map.Sums[res.Cases[i]], sum[i].Select(v => Math.Round(v, 2)).ToArray())); var bad = res.Balance.Where(b => !b.Ok).ToList();
             if (bad.Count > 0) res.Notes.Add($"Reaksionet nuk e mbajnë ngarkesën te {(bad.Count == 1 ? "rasti" : "rastet")} {string.Join(", ", bad.Select(b => b.Case))}: modeli te MIDAS është ndryshuar pas dërgimit. Dërgoje përsëri te hapi 5.");
         }
@@ -305,12 +305,12 @@ public sealed partial class MidasForces
     /// <summary>Reaksioni i kokës së çdo pilote për çdo rast, edhe për spektrin; pilotat në të njëjtën nyje e ndajnë barabar.</summary>
     static async Task PileLoads(HttpClient http, MidasForces res, MidasMap map, string[] labels, Dictionary<string, int> no, CancellationToken ct)
     {
-        if (map.Piles.Count == 0) return; var at = map.Piles.GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Select(x => x.Key).ToList()); var v = at.Keys.ToDictionary(n => n, _ => new double[res.Cases.Count]); int got = 0;
+        if (map.Piles.Count == 0) return; var at = map.Piles.GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Select(x => x.Key).ToList()); var v = at.Keys.ToDictionary(n => n, _ => new double[res.Cases.Count]); int got = 0; Row? one = null;
         try
         {
             foreach (var part in at.Keys.Order().Chunk(Chunk)) foreach (var row in await Table(http, "REACTIONG", part, labels, false, ct))
-                if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && v.TryGetValue((int)row.Num("NODE"), out var a)) { got++; double z = row.Num("FZ"); a[c] = R((res.Types[c] == "RS" ? Math.Abs(z) : z) / at[(int)row.Num("NODE")].Count); }
-            if (got < at.Count * res.Cases.Count) throw new InvalidOperationException("tabela nuk është e plotë"); foreach (var (n, ids) in at) foreach (var id in ids) res.Piles[id] = v[n];
+                if ((one ??= row) is not null && no.TryGetValue(Flat(row.Text("LOAD")), out int c) && v.TryGetValue((int)row.Num("NODE"), out var a)) { got++; double z = row.Num("FZ"); a[c] = R((res.Types[c] == "RS" ? Math.Abs(z) : z) / at[(int)row.Num("NODE")].Count); }
+            if (got < at.Count * res.Cases.Count) throw Partial("REACTIONG", got, at.Count * res.Cases.Count, one); foreach (var (n, ids) in at) foreach (var id in ids) res.Piles[id] = v[n];
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Piles.Clear(); res.Notes.Add("Reaksionet e pilotave nuk u morën: " + ex.GetBaseException().Message + ". Pilotat llogariten me ngarkesat e planeve."); }
     }
@@ -324,7 +324,12 @@ public sealed partial class MidasForces
         JsonElement? At(string[] k) { foreach (var n in k) if (Head.TryGetValue(n, out int i) && i < Cells.Count) return Cells[i]; return null; }
         public string Text(params string[] k) => At(k)?.ToString().Trim() ?? "";
         public double Num(params string[] k) => At(k) is { } c ? MidasSource.Cell(c) : 0;
+        /// <summary>Kolonat dhe rreshti i parë siç i dha MIDAS: kur tabela nuk lexohet, mesazhi tregon vetë pse.</summary>
+        public string Seen => $"kolonat [{string.Join(", ", Head.OrderBy(h => h.Value).Select(h => h.Key).Take(16))}], rreshti i parë [{string.Join(", ", Cells.Take(16).Select(c => c.ToString().Trim()))}]";
     }
+
+    /// <summary>Tabela erdhi, por jo e plotë: sa rreshta u njohën, sa duheshin dhe si duket ajo që dha MIDAS.</summary>
+    static InvalidOperationException Partial(string type, int got, int need, Row? first) => new($"tabela {type} nuk është e plotë ({got} nga {need} rreshta{(first is null ? "; MIDAS nuk dha asnjë rresht" : got == 0 ? "; " + first.Seen : "")})");
 
     static Dictionary<string, object> Arg(string type, IReadOnlyCollection<int> keys, IReadOnlyCollection<string>? loads, bool ends, string[]? columns = null)
     {

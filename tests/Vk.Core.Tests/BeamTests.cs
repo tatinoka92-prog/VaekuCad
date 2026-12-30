@@ -365,14 +365,16 @@ public class BeamTests
         Assert.Contains(sheets, s => s.Title.StartsWith("ARMIMI I TRARËVE"));
         foreach (var s in sheets)
         {
-            var tx = s.Content.Items.OfType<Text>().ToList();
+            // trau që zuri vendin bosh ka pamjen, prerjet dhe tabelën e vet jashtë kolonave: i plotë, por jo në këtë renditje
+            var all = s.Content.Items.OfType<Text>().ToList(); var late = s.Tucked.Where(b => b.StartsWith("tra-")).Select(b => b.Split('-')[1]).Distinct().ToList();
+            var tx = all.Where(t => t.Blk is null || !s.Tucked.Contains(t.Blk) && !late.Any(m => t.S == $"ELEMENTI – {m}" || t.S.StartsWith($"ELEMENTI – {m} "))).ToList(); Assert.All(late, m => Assert.Contains(all, t => t.S.StartsWith($"ARMIMI I TRAUT {m} ")));
             double elevR = tx.Where(t => t.S.StartsWith("ARMIMI I TRAUT")).Max(t => t.At.X);
             double secL = tx.Where(t => t.S.StartsWith("PRERJA ")).Min(t => t.At.X);
             double secR = tx.Where(t => t.S.StartsWith("PRERJA ") || t.S.StartsWith("SPECIFIKIMI")).Max(t => t.At.X);
             double tabL = tx.Where(t => t.S.StartsWith("ELEMENTI – ")).Min(t => t.At.X);
             Assert.True(elevR < secL && secR < tabL, $"{s.Code}: rendi majtas → djathtas");
             // prerjet numërohen në vazhdim në gjithë fletën, pa përsëritje
-            var secs = tx.Where(t => t.S.StartsWith("PRERJA ")).Select(t => t.S).ToList();
+            var secs = all.Where(t => t.S.StartsWith("PRERJA ")).Select(t => t.S).ToList();
             Assert.Equal(secs.Count, secs.Distinct().Count());
             Assert.Equal(Enumerable.Range(1, secs.Count).Select(i => $"PRERJA {i}-{i}"), secs.OrderBy(q => int.Parse(q[7..q.IndexOf('-')])));
         }

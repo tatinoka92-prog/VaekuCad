@@ -42,7 +42,8 @@ public class ForceDesignTests
     internal sealed class Midas : HttpMessageHandler
     {
         public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; /// <summary>Reaksioni vertikal i një nyjeje për një rast; bosh = ngarkesa e ndarë njësoj.</summary>
-        public Func<int, string, double>? Support; public double Lost; public int Extra; public readonly List<string> Asked = new();
+        public Func<int, string, double>? Support; /// <summary>Emri tjetër i një kolone te një tabelë (tabela, kolona) → emri.</summary>
+        public Func<string, string, string>? Rename; public double Lost; public int Extra; public readonly List<string> Asked = new();
         /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
         public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit; /// <summary>Mxx, Myy, Mxy në mes të një pllake, siç i shkruan tabela.</summary>
         public Func<StructModel.Plate, string, (double X, double Y, double T)>? PlateBend; public Func<StructModel.Plate, string, bool>? Skip; /// <summary>Fxx (sipas boshtit të murit) në mes të një pllake.</summary>
@@ -102,7 +103,7 @@ public class ForceDesignTests
                 if (!Modal) return Say("{\"error\":{\"message\":\"no table\"}}", HttpStatusCode.BadRequest);
                 return Say("{\"SS_Table\":{\"HEAD\":[\"Node\",\"Mode\"],\"DATA\":[],\"SUB_TABLES\":[{\"EIGENVALUE ANALYSIS\":{\"HEAD\":[\"Mode No\",\"Frequency(rad/sec)\",\"Frequency(cycle/sec)\",\"Period(sec)\",\"Tolerance\"],\"DATA\":[[\"1\",\"10\",\"1.6\",\"0.62\",\"0\"],[\"2\",\"12\",\"1.9\",\"0.52\",\"0\"]]}},{\"MODAL PARTICIPATION MASSES PRINTOUT\":{\"HEAD\":[\"Mode No\",\"TRAN-X MASS(%)\",\"TRAN-X SUM(%)\",\"TRAN-Y MASS(%)\",\"TRAN-Y SUM(%)\"],\"DATA\":[[\"1\",\"91\",\"91\",\"0\",\"0\"],[\"2\",\"0\",\"91\",\"93\",\"93\"]]}}]}}");
             }
-            return Say(new JsonObject { ["SS_Table"] = new JsonObject { ["FORCE"] = Units, ["DIST"] = "m", ["HEAD"] = new JsonArray(head.Select(h => (JsonNode)h!).ToArray()), ["DATA"] = rows } }.ToJsonString());
+            return Say(new JsonObject { ["SS_Table"] = new JsonObject { ["FORCE"] = Units, ["DIST"] = "m", ["HEAD"] = new JsonArray(head.Select(h => (JsonNode)(Rename?.Invoke(type, h) ?? h)!).ToArray()), ["DATA"] = rows } }.ToJsonString());
         }
     }
 

@@ -61,6 +61,8 @@ public sealed class Sheet
     /// "Design" vetëm për disa elemente vizaton fletët ku bëjnë pjesë.
     /// </summary>
     public List<string> Owners { get; } = new();
+    /// <summary>Pamjet dhe prerjet e trarëve që zunë vendin bosh të fletës (jashtë kolonave pamje | prerje | tabela).</summary>
+    internal HashSet<string> Tucked { get; } = new();
     /// <summary>Fleta i përket njërit prej elementeve të zgjedhur (marka ose çelësi i fletës).</summary>
     public bool OwnedBy(ICollection<string> marks) => marks.Contains(Key) || Owners.Any(marks.Contains);
     /// <summary>Shkallët e fletës ("1:50, 1:25"); e njëjta shkallë shkruhet një herë.</summary>

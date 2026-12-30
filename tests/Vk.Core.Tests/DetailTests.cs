@@ -147,14 +147,17 @@ public class DetailTests
     [Fact]
     public void Detaji_hyn_te_fleta_e_traut_dhe_rri_aty()
     {
-        var p = Project("demo"); var o = new SheetOptions(); var l = Beams(p, o); var bare = l.Select(Look).ToList(); var h = l[0]; var d = o.AddDetail("T-01", h, null)!; Assert.Equal("K-B", d.Kind); Assert.Equal(h.Key, d.Sheet); var n = Beams(p, o); Assert.Equal(bare.Skip(1), n.Skip(1).Select(Look)); Clean(n[0]); Assert.Contains("1:20", n[0].Scales); Assert.Contains(n[0].Content.Items.OfType<Text>(), t => t.S == "D1" && t.Blk == d.Name);
+        var p = Project("demo"); var o = new SheetOptions(); var l = Beams(p, o); var bare = l.Select(Look).ToList();
+        // K-B-01 është plot (T2 zuri vendin bosh): fleta e thotë vetë; te K-B-02 detaji nxë
+        var full = o.AddDetail("T-01", l[0], null)!; Assert.Contains(Beams(p, o)[0].Warnings, w => w.Contains("nuk ka vend në këtë fletë")); o.RemoveDetail(full); Assert.Equal(bare, Beams(p, o).Select(Look));
+        var h = l[1]; var d = o.AddDetail("T-01", h, null)!; Assert.Equal("K-B", d.Kind); Assert.Equal(h.Key, d.Sheet); var n = Beams(p, o); Assert.Equal(bare[0], Look(n[0])); Assert.Equal(bare.Skip(2), n.Skip(2).Select(Look)); Clean(n[1]); Assert.Contains("1:20", n[1].Scales); Assert.Contains(n[1].Content.Items.OfType<Text>(), t => t.S == "D1" && t.Blk == d.Name);
         // pa e caktuar vendi, merret përmasa e traut të fletës
         Assert.Equal(h.Owners[0], DetailSheet.From(d, DetailCatalog.Find("T-01")!, DetailSources.For(p, new Urim().For(p.Info), o), h.Owners)["tra"]);
         // vendi me maus, pastaj fshirja
-        var b = n[0].Content.BlockBoxes()[d.Name]; o.MoveBuilt(n[0], d.Name, 12, -4); Assert.Empty(o.Moves); var m = Beams(p, o)[0].Content.BlockBoxes()[d.Name]; Assert.Equal(b.MinX + 12, m.MinX, 0.11); Assert.Equal(b.MinY - 4, m.MinY, 0.11);
+        var b = n[1].Content.BlockBoxes()[d.Name]; o.MoveBuilt(n[1], d.Name, 12, -4); Assert.Empty(o.Moves); var m = Beams(p, o)[1].Content.BlockBoxes()[d.Name]; Assert.Equal(b.MinX + 12, m.MinX, 0.11); Assert.Equal(b.MinY - 4, m.MinY, 0.11);
         // te "Optimizo fletët" shkon me traun e vet
         foreach (var f in new[] { "A3", "A2", "A1" }) { o.SetFit("K-B", f); var q = Beams(p, o).Where(s => Placed(s).Count > 0).ToList(); Assert.Single(q); Assert.Contains(d.Atoms![0], SheetOptions.Atoms("K-B", q[0])); } o.SetFit("K-B", null);
-        o.HideBuilt(Beams(p, o)[0], d.Name); Assert.Empty(o.Details); Assert.Equal(bare, Beams(p, o).Select(Look));
+        o.HideBuilt(Beams(p, o)[1], d.Name); Assert.Empty(o.Details); Assert.Equal(bare, Beams(p, o).Select(Look));
     }
 
     [Fact]

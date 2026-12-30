@@ -1198,7 +1198,9 @@ public static partial class ColumnSheet
         {
             double xc = laneMax + 2;
             var zs = new List<double>();
-            foreach (var z in drawn.SelectMany(q => new[] { q.Lo, q.Hi }).OrderBy(z => z))
+            // kthesa 1:6 e ha 0.5–1 cm të shufrës: kuota shkruhet e plotë nga soleta (105, jo 104)
+            double Fix(double z) { var st = s.Storeys.LastOrDefault(q => q.Z0 <= z + 1) ?? s.Storeys[0]; double t = st.Z0 + Num.Round(z - st.Z0, 50); return Math.Abs(t - z) <= 12 ? t : z; }
+            foreach (var z in drawn.SelectMany(q => new[] { q.Lo, q.Hi }).Select(Fix).OrderBy(z => z))
                 if (zs.Count == 0 || z - zs[^1] > 25) zs.Add(z);
             for (int j = 0; j + 1 < zs.Count; j++)
                 d.Add(new Dim(new P2(xc, Y(zs[j + 1])), new P2(xc, Y(zs[j])), 0, es, Layers.Dim));

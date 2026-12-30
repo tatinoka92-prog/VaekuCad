@@ -450,7 +450,7 @@ public static class BeamSheet
                 Title = items.Count == 1 ? $"ARMIMI I TRAUT {marks}" + (p0.Of > 1 ? $" – PJESA {p0.No}/{p0.Of}" : "") : $"ARMIMI I TRARËVE {marks}",
                 Scales = $"1:{es}, 1:{ss}",
             };
-            sh.Rows.AddRange(rowsAt);
+            sh.Rows.AddRange(rowsAt); foreach (var t in late) sh.Tucked.UnionWith(t.Rows.Concat(t.Secs).Select(d => d.Name));
             if (why is not null) sh.Warnings.Add($"{f.Name} 1:{es}: {why}");
             best = sh;
             if (why is null) return sh;
