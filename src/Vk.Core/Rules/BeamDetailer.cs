@@ -36,22 +36,30 @@ public static class BeamDetailer
         if (only is not null) lines = lines.Where(l => only.Contains(Key(l))).ToList();
         foreach (var b in only is null ? p.Of(Cat.Beam) : lines.SelectMany(l => l.Elements)) b.Rebar.RemoveAll(x => x.Origin == "auto" || BeamHand.Own(x));
         int n = 0, kept = 0, minimal = 0;
-        foreach (var ln in lines)
+        // çdo linjë lexon dhe shkruan vetëm hekurin e vet: armohen paralelisht, mesazhet dhe numërimet mblidhen sipas radhës së linjave
+        var laid = new (bool Done, bool Ok, int? Bad, List<string> Log)[lines.Count]; p.Results?.Warm();
+        void One(int i)
         {
-            if (ln.Rebar.Any()) { kept++; continue; }
-            if (ln.Spans.Count == 0) continue;
-            if (!ln.Spans.Any(s => s.Req.Known)) minimal++;
-            if (Guard.Try(log, $"trau {ln.Where}", () =>
-                {
-                    if (only is not null) BeamTypes.Again(p, ln, all);
-                    if (!Beams.Flips(ln)) { bad[ln] = Lay(p, ln, r, log); return; }
-                    // trau i themelit: armohet si tra i kthyer përmbys, pastaj hekuri pasqyrohet
-                    var up = Beams.UpsideDown(ln); var notes = new List<string>();
-                    Lay(p, up, r, notes);
-                    Beams.TakeBack(ln, up);
-                    log.AddRange(notes.Select(Beams.FlipWords));
-                })) n++;
-            else foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
+            var ln = lines[i]; var notes = new List<string>(); int? w = null; if (ln.Rebar.Any() || ln.Spans.Count == 0) return;
+            bool ok = Guard.Try(notes, $"trau {ln.Where}", () =>
+            {
+                if (only is not null) BeamTypes.Again(p, ln, all);
+                if (!Beams.Flips(ln)) { w = Lay(p, ln, r, notes); return; }
+                // trau i themelit: armohet si tra i kthyer përmbys, pastaj hekuri pasqyrohet
+                var up = Beams.UpsideDown(ln); var own = new List<string>();
+                Lay(p, up, r, own);
+                Beams.TakeBack(ln, up);
+                notes.AddRange(own.Select(Beams.FlipWords));
+            });
+            if (!ok) foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
+            laid[i] = (true, ok, w, notes);
+        }
+        if (only is not null) for (int i = 0; i < lines.Count; i++) One(i); else Parallel.For(0, lines.Count, One);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (done, ok, w, notes) = laid[i]; if (!done) { if (lines[i].Rebar.Any()) kept++; continue; }
+            if (!lines[i].Spans.Any(s => s.Req.Known)) minimal++;
+            log.AddRange(notes); if (ok) n++; if (ok && w is int b) bad[lines[i]] = b;
         }
         // trarët e njëjtë në disa kate ose akse: një armim, kur hekuri që shtohet është i vogël
         int alike = only is null ? BeamTypes.Run(p, lines.Where(bad.ContainsKey).ToList(), bad, r, ln => Lay(p, ln, r, new List<string>())) : 0;

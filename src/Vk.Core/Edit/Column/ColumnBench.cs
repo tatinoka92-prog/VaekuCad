@@ -69,6 +69,9 @@ public sealed partial class ColumnBench
         if (St.Long.Concat(St.Stirrups).Any(x => x.Origin is not ("auto" or "dore"))) Locked = "Armimi i kësaj kolone vjen nga Revit: ndryshohet në Revit.";
         else if (Sec.Steel is not null) Locked = "Kolonë çelik–beton: shufrat dhe stafat i vendos programi rreth profilit.";
         Sb = D?.Design ?? Read();
+        // kufiri i vendosur me dorë: tabela tregon të njëjtin numër si vizatimi
+        if (D is { } pd && Middle is { } mid) for (int j = 0; j + 1 < pd.Zones.Count; j++) if ((pd.Zones[j].Field == "stafat:mesi") != (pd.Zones[j + 1].Field == "stafat:mesi"))
+        { double at = pd.Zones[j].Field == "stafat:mesi" ? mid.Top : mid.Bot; pd.Zones[j] = pd.Zones[j] with { B = at }; pd.Zones[j + 1] = pd.Zones[j + 1] with { A = at }; }
         _states = s.Storeys.Select(t => checks.Where(c => c.Ids.Contains(t.Col.Id)).Select(c => c.Status).DefaultIfEmpty(Status.NoRebar).Max(Rank)).Select(k => k == 2 ? Status.Fail : k == 1 ? Status.NoRebar : Status.Ok).ToArray();
         _own = s.Storeys.Select(t => p.Manual.For(Columns.BaseMark(t.Col.Mark), s.Where, t.BaseName) is not null).ToArray();
         Twice = Symmetric = Mirrors(); _dia = Sb.Count > 0 ? Sb.Dia : r.ColumnDia[0];
@@ -401,11 +404,10 @@ public sealed partial class ColumnBench
     /// <summary>Pjesët e krehrit në lartësi: nga, deri dhe zona e panelit; zonat fqinje me të njëjtin hap bashkohen.</summary>
     public List<(double A, double B, int Zone)> Pieces()
     {
-        var res = new List<(double A, double B, int Zone)>(); if (D is not { Zones.Count: > 0 } d) return res; double cur = St.Z0; var mid = Middle;
+        var res = new List<(double A, double B, int Zone)>(); if (D is not { Zones.Count: > 0 } d) return res;
         for (int i = 0; i < d.Zones.Count; i++)
         {
-            var z = d.Zones[i]; bool m = z.Field == "stafat:mesi"; double to = St.Z1; if (i + 1 < d.Zones.Count) { var n = d.Zones[i + 1]; bool nm = n.Field == "stafat:mesi"; to = nm && !m && mid is { } q ? q.Bot : m && !nm && mid is { } w ? w.Top : n.Name == "Nyja" ? Soffit : Near5((z.Z1 + n.Z0) / 2); }
-            if (res.Count > 0 && Math.Abs(d.Zones[res[^1].Zone].S - z.S) < 1) res[^1] = (res[^1].A, to, res[^1].Zone); else res.Add((cur, to, i)); cur = to;
+            var z = d.Zones[i]; if (res.Count > 0 && Math.Abs(d.Zones[res[^1].Zone].S - z.S) < 1) res[^1] = (res[^1].A, z.B, res[^1].Zone); else res.Add((z.A, z.B, i));
         }
         return res;
     }

@@ -134,7 +134,7 @@ sealed partial class MainWindow : Window
         var lb = new Border
         {
             Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 1, 0),
-            Child = new ScrollViewer { Content = left, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Child = new ScrollViewer { Content = left, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FocusVisualStyle = null },
         };
         g.Children.Add(lb);
 
@@ -171,7 +171,7 @@ sealed partial class MainWindow : Window
         _notesBox.Child = _notes;
         System.Windows.Automation.AutomationProperties.SetAutomationId(_notes, "verejtjet");
         var main = new StackPanel(); main.Children.Add(_notesBox); main.Children.Add(_cards);
-        right.Children.Add(new ScrollViewer { Content = main, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        right.Children.Add(new ScrollViewer { Content = main, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FocusVisualStyle = null });
         Grid.SetColumn(right, 1);
         g.Children.Add(right);
         return g;
@@ -234,14 +234,16 @@ sealed partial class MainWindow : Window
         _recents.Children.Clear();
         var list = Recents.Load();
         if (list.Count == 0) { _recents.Children.Add(Ui.T("Ende asnjë.", 12, false, Ui.Grey, new Thickness(18, 0, 0, 0))); return; }
-        foreach (var r in list) _recents.Children.Add(RecentRow(r, 18));
+        foreach (var r in list) _recents.Children.Add(RecentRow(r, 18, list));
     }
 
-    Button RecentRow(RecentProject r, double left)
+    Button RecentRow(RecentProject r, double left, List<RecentProject> list)
     {
-        var sp = new StackPanel();
-        sp.Children.Add(Ui.T(r.Name.Length > 0 ? r.Name : Path.GetFileName(r.Where), 12, true, r.Exists ? Ui.Ink : Ui.Grey));
-        sp.Children.Add(Ui.T(r.Exists ? $"{r.Source} · {r.At:dd.MM.yyyy HH:mm}" : $"{r.Source} · skedari nuk gjendet më", 11, false, Ui.Sub));
+        var sp = new StackPanel(); string name = r.Title;
+        sp.Children.Add(Ui.T(name, 12, true, r.Exists ? Ui.Ink : Ui.Grey));
+        // burimi vetëm kur nuk është vetë titulli; dosja kur dy projekte kanë të njëjtin emër
+        var sub = new[] { r.Source == name ? "" : r.Source, list.Count(x => x.Title == name) > 1 ? r.Folder : "", r.Exists ? $"{r.At:dd.MM.yyyy HH:mm}" : "skedari nuk gjendet më" };
+        sp.Children.Add(Ui.T(string.Join(" · ", sub.Where(x => x.Length > 0)), 11, false, Ui.Sub));
         var b = new Button
         {
             Content = sp, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(left, 5, 10, 5), Background = Brushes.Transparent,
@@ -260,7 +262,7 @@ sealed partial class MainWindow : Window
         s.Children.Add(Ui.T("PROJEKTET E FUNDIT", 11, true, Ui.Sub, new Thickness(0, 6, 0, 4)));
         foreach (var r in list)
         {
-            var row = RecentRow(r, 14); row.Padding = new Thickness(14, 9, 14, 9);
+            var row = RecentRow(r, 14, list); row.Padding = new Thickness(14, 9, 14, 9);
             s.Children.Add(new Border { Child = row, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 0, 6) });
         }
         _cards.Children.Add(s);

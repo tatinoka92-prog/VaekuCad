@@ -74,14 +74,14 @@ public sealed partial class PlanWindow : Window
         if (Session.Project is null || Session.Source is null) return null;
         if (_one is null || _one._closed)
         {
-            _one = new PlanWindow();
+            _one = new PlanWindow(); Shell.Place(_one); Shell.Track(_one);
             Host.ShowModeless(_one);
         }
         else
         {
             if (!_one.IsVisible) ((Window)_one).Show();
             if (_one.WindowState == WindowState.Minimized) _one.WindowState = WindowState.Normal;
-            _one.Activate();
+            Shell.Place(_one); _one.Activate();
         }
         if (id is not null) _one.GoTo(id);
         return _one;
@@ -200,6 +200,18 @@ public sealed partial class PlanWindow : Window
         });
     });
 
+    /// <summary>Skedat ndjekin modelin e gjallë: kolona ose themeli i parë i vizatuar e ndez skedën e vet menjëherë.</summary>
+    string _tabsFor = "";
+    void TabsRow(bool changed = true)
+    {
+        string now = string.Join(",", Shell.Tabs.Select(t => t.Kind).Where(k => Shell.Has(k) || Shell.Has(k, _s.Live)));
+        if (!changed && now == _tabsFor) return;
+        _tabsFor = now; Shell.FillTabs(_tabs, Components.Plan, k => Guard("HAP", () => OpenTab(k)), _s.Live);
+    }
+
+    /// <summary>Lloji që ekziston vetëm te ndryshimet e paruajtura: ruhen më parë, si te klikimi dyfish mbi elementin.</summary>
+    void OpenTab(string kind) { if (_s.Dirty && !Shell.Has(kind)) SaveThen(() => { if (Shell.Has(kind)) Shell.Open(kind); }); else Shell.Open(kind); }
+
     static string Stamp(PlanFile f) => System.Text.Json.JsonSerializer.Serialize(f, VkJson.Options);
 
     /// <summary>Merr projektin e sesionit: gjeometria burim me ndryshimet e ruajtura.</summary>
@@ -224,7 +236,7 @@ public sealed partial class PlanWindow : Window
         _ed.DigsChanged += DigsChanged; _digs.Clear(); _digWas = false; _poSolids = null; _poNames = null; _poModel = null; _poDesigns = null; _poShows = ""; _poSeen = ""; _poSheet = null; _poParts = null; if (OnPo) _ed.CutsMode = true; _baseSheets = new(); _baseScenes.Clear(); _baseFor = ""; _baseUndo.Clear(); if (OnBase) { _base = ""; BaseLeft(); SyncSheet(); }
         _cv.Attach(_ed);
         TakeSession();
-        Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
+        TabsRow();
         _source.Text = $"Burimi: {(NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {ConcreteClass.All(_s.Live)}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig(); NewCenters(true);
         // "34 nga 34 ndryshime" nuk është vërejtje
@@ -245,6 +257,22 @@ public sealed partial class PlanWindow : Window
             foreach (var id in c.Ids) if (!_worst.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.Status) || Rank(c.Status) == Rank(o.Status) && c.Shown.U > o.Shown.U) _worst[id] = c;
         }
         if (_check) _cv.SetCheck(_ck); if (_stage == 6) ResultsNew(); if (OnPo) DrawPo(); if (_seg == "Fleta") DrawBase(true);
+        TakeMarks(b.Item1, version);
+    }
+
+    /// <summary>
+    /// Emrat e planit janë ata të fletëve K-K, K-B dhe K-M: ndarja K1, K3 varet edhe nga hekuri, prandaj dihet vetëm pasi modeli armohet. Deri atëherë
+    /// plani numëron sipas përmasave.
+    /// </summary>
+    async void TakeMarks(VkProject armed, int version)
+    {
+        try
+        {
+            var s = _s; var r = _s.Rules; var m = await Task.Run(() => { lock (Session.Gate) return PlanSession.MarksOf(armed, r); });
+            if (_closed || s != _s || version != _s.Version || !_s.UseMarks(m)) return;
+            _ed.Refresh(true); Redraw(false); FillLeft(); RefreshRight(); if (_seg == "Fleta") Sheet(true);
+        }
+        catch (Exception ex) { VkLog.Write("PLANI-MARKAT", ex); }
     }
 
     void Guard(string what, Action a)
@@ -353,7 +381,7 @@ public sealed partial class PlanWindow : Window
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
         _solids = null; if (!OnSheet) _codes.Clear(); Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta" && !OnSheet) Sheet(true); if (OnPo) DrawPo();
-        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start(); LiveCenters();
+        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); TabsRow(false); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start(); LiveCenters();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });
@@ -369,7 +397,7 @@ public sealed partial class PlanWindow : Window
     async void SaveThen(Action? then)
     {
         if (!_s.Dirty) { Say("Asgjë për të ruajtur."); then?.Invoke(); return; }
-        _jobs++; IsEnabled = false; Say("duke ruajtur…");
+        _jobs++; IsEnabled = false; Say("duke ruajtur…"); bool away = false;
         try
         {
             var file = _s.File.Clone(); var notes = _s.Notes.Clone(); var man = _s.ManualFor(file); int v = _s.Version;
@@ -384,15 +412,15 @@ public sealed partial class PlanWindow : Window
             _s.Saved();
             var failed = Host.SaveDoc is { } doc ? await Task.Run(doc) : null;
             ComponentWindow.RefreshAll();
-            Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k)); StepsRow();     // projekti i nisur bosh tani ka kolona, trarë, soleta
+            TabsRow(); StepsRow();     // projekti i nisur bosh tani ka kolona, trarë, soleta
             FillLeft(); RefreshRight();
             Say(failed is not null ? $"U ruajtën {file.Ops.Count} ndryshime në projekt, por jo te skedari: {failed}"
                 : $"U ruajt {Session.SavedTo(PlanFile.FileName)}: {file.Ops.Count} ndryshime. Kolonat, muret dhe fletët e marrin modelin e ri.");
             IsEnabled = true;
-            then?.Invoke();
+            if (then is not null) { _cv.Focus(); then(); away = true; }    // dritarja që hap vazhdimi mbetet përpara
         }
         catch (Exception ex) { VkLog.Write("PLANI-RUAJTJA", ex); _afterClose = null; Say("GABIM: nuk u ruajt – " + ex.GetBaseException().Message); }
-        finally { IsEnabled = true; _jobs--; Busy(); _cv.Focus(); }
+        finally { IsEnabled = true; _jobs--; Busy(); if (!away) _cv.Focus(); }
     }
 
     // ================================================================= tastiera

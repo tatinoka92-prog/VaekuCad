@@ -15,12 +15,19 @@ static class BeamTypes
     /// <summary>Kthen sa trarë morën armimin e përbashkët. <paramref name="lay"/> armon linjën dhe kthen peshën e kontrolleve që nuk kalojnë.</summary>
     public static int Run(VkProject p, List<BeamLine> laid, Dictionary<BeamLine, int> bad, Urim r, Func<BeamLine, int> lay)
     {
-        p.BeamKin.Clear(); if (r.BeamAlike <= 0) return 0; int n = 0;
+        p.BeamKin.Clear(); if (r.BeamAlike <= 0) return 0;
         // jashtë grupimit: trau me vlera ose hekur me dorë, ai që nuk kalon (duhet ndryshuar seksioni), ai që mban kolonë ose mur dhe trarët e themelit
         var free = laid.Where(l => bad.GetValueOrDefault(l) == 0 && l.Planted.Count == 0 && !Beams.Flips(l) && p.Manual.Get(BeamDetailer.Kind, BeamDetailer.Key(l)).Count == 0 && l.Rebar.All(x => x.Origin == "auto"));
-        foreach (var g in free.GroupBy(Shape).Where(g => g.Count() > 1))
+        // grupet nuk kanë trarë të përbashkët: llogariten njëkohësisht, tipat regjistrohen pastaj me radhë
+        var groups = free.GroupBy(Shape).Where(g => g.Count() > 1).Select(g => g.ToList()).ToList(); var kin = new List<(string Key, List<string> Ids)>[groups.Count];
+        Parallel.For(0, groups.Count, i => kin[i] = Group(groups[i]));
+        foreach (var (key, ids) in kin.SelectMany(k => k)) p.BeamKin[key] = ids;
+        return kin.Sum(k => k.Count);
+
+        List<(string, List<string>)> Group(List<BeamLine> g)
         {
-            var one = g.GroupBy(Beams.Key).Select(k => new Own(k.ToList(), Kg(k.First()), Thin(k.First()), k.Max(l => l.Z))).ToList(); if (one.Count < 2) continue;
+            var done = new List<(string, List<string>)>();
+            var one = g.GroupBy(Beams.Key).Select(k => new Own(k.ToList(), Kg(k.First()), Thin(k.First()), k.Max(l => l.Z))).ToList(); if (one.Count < 2) return done;
             var memo = new Dictionary<string, double?>();
             // kg për tra me armimin e përbashkët; null = nuk kalon, i hollon shufrat (nyja më e ngushtë) ose shton më shumë hekur se sa lejohet
             double? Try(List<Own> of)
@@ -47,10 +54,10 @@ static class BeamTypes
             foreach (var t in best.Types.Where(t => t.Count > 1))
             {
                 var lines = t.SelectMany(o => o.Lines).ToList(); var ids = lines.Select(BeamDetailer.Key).ToList();
-                foreach (var ln in lines) { var keep = Keep(p, ln); Join(ln, lines); if (lay(ln) > 0) { keep(); continue; } p.BeamKin[BeamDetailer.Key(ln)] = ids; n++; }
+                foreach (var ln in lines) { var keep = Keep(p, ln); Join(ln, lines); if (lay(ln) > 0) { keep(); continue; } done.Add((BeamDetailer.Key(ln), ids)); }
             }
+            return done;
         }
-        return n;
     }
 
     /// <summary>Armimi i një linje të vetme (redaktori): merr përsëri mbështjellësen e tipit të vet.</summary>

@@ -116,6 +116,8 @@ public static partial class PlanSheet
     {
         /// <summary>Id e elementit të hapësirës për redaktorin live.</summary>
         public string Id { get; init; } = "";
+        /// <summary>Aksi i linjës ("B", "3"); bosh kur trau nuk bie mbi aks.</summary>
+        public string Axis { get; init; } = "";
         /// <summary>Copat e tjera të modelit brenda së njëjtës hapësirë: i njëjti emër.</summary>
         public IReadOnlyList<string> Also { get; init; } = Array.Empty<string>();
         /// <summary>Sa del kuota e traut nga kuota e katit (mm).</summary>
@@ -175,7 +177,15 @@ public static partial class PlanSheet
         public double Z { get; set; }
         public bool Lowest { get; set; }
         public List<CutEl> Cuts { get; } = new();
-        public List<BeamEl> Beams { get; } = new();
+        public List<BeamEl> Beams { get; private set; } = new();
+        /// <summary>Plani TIP: trarët e kateve sipër të parit, me markat e tyre (betoni është i njëjtë, armimi jo gjithmonë: <see cref="MarksByFloor"/>).</summary>
+        public List<(Level Level, List<BeamEl> Beams)> Upper { get; } = new();
+        /// <summary>I njëjti plan me markat e trarëve të katit <paramref name="l"/>; vetë plani kur asnjë nuk quhet ndryshe.</summary>
+        public Floor At(Level l)
+        {
+            if (Upper.FirstOrDefault(u => u.Level == l).Beams is not { } own || OtherMarks(this, own) is not { Count: > 0 } other) return this;
+            var c = (Floor)MemberwiseClone(); var now = other.ToDictionary(x => x.Beam, x => x.Now); c.Beams = Beams.Select(b => now.TryGetValue(b, out var n) ? b with { Label = n } : b).ToList(); return c;
+        }
         public List<SlabEl> Slabs { get; } = new();
         public List<StairEl> Stairs { get; } = new();
         /// <summary>Shtrirja e rrjetës së akseve kur objekti po vizatohet nga fillimi: akset dhe kuotat dalin të plota edhe pa asnjë element; bosh te fletët.</summary>
@@ -185,6 +195,8 @@ public static partial class PlanSheet
         /// <summary>Trarët e pushimit që nuk janë në model (supozohen nga armimi i shkallës): konturi në plan.</summary>
         public List<List<P2>> Supposed { get; } = new();
         public string Sig { get; set; } = "";
+        /// <summary>N paraprake e kolonave dhe mureve, e njëjtë për të gjitha katet: llogaritet një herë kur katet projektohen bashkë.</summary>
+        internal Lazy<Dictionary<string, double>>? Down { get; set; }
         public bool Typical => Levels.Count > 1;
         public bool Empty => Cuts.All(c => c.Through) && Beams.Count == 0 && Slabs.Count == 0 && Stairs.Count == 0;
         /// <summary>Trarët, kolonat dhe muret që ndajnë panelet (jo ata në kuotë tjetër që nuk i prekin soletat).</summary>
@@ -373,7 +385,7 @@ public static partial class PlanSheet
                     var (ka, da) = Skew(sp.Left, sp == ln.Spans[0]); var (kb, db) = Skew(sp.Right, sp == ln.Spans[^1]);
                     var poly = new List<P2> { a - n - ka - da, b - n - kb + db, b + n + kb + db, a + n + ka - da };
                     string size = $"{Num.Cm(sp.B)}x{Num.Cm(sp.H)}";
-                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size) { Id = sp.El.Id, Dz = zt - z, H = sp.H, Also = Rest(ln, sp) });
+                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size) { Id = sp.El.Id, Dz = zt - z, H = sp.H, Axis = ln.Axis, Also = Rest(ln, sp) });
                 }
             static string[] Rest(BeamLine ln, BeamSpan sp) => ln.Elements.Count == ln.Spans.Count ? Array.Empty<string>()
                 : ln.Elements.Where(e => ln.Spans.All(q => q.El != e) && ln.SpanAt((ln.SOf(e.P1) + ln.SOf(e.P2)) / 2) == sp).Select(e => e.Id).ToArray();
@@ -499,7 +511,7 @@ public static partial class PlanSheet
         foreach (var fl in res)
         {
             var last = merged.LastOrDefault();
-            if (last is not null && !last.Lowest && !fl.Lowest && last.Sig == fl.Sig && last.Tower == fl.Tower) { last.Levels.Add(fl.Levels[0]); last.Twins.AddRange(fl.Twins); continue; }
+            if (last is not null && !last.Lowest && !fl.Lowest && last.Sig == fl.Sig && last.Tower == fl.Tower) { last.Levels.Add(fl.Levels[0]); last.Twins.AddRange(fl.Twins); last.Upper.Add((fl.Levels[0], fl.Beams)); continue; }
             merged.Add(fl);
         }
         return merged;
@@ -752,15 +764,7 @@ public static partial class PlanSheet
         int nx = (int)Math.Ceiling(bb.W / g), ny = (int)Math.Ceiling(bb.H / g);
         if (nx < 3 || ny < 3 || (long)nx * ny > 4_000_000) return res;
         var c = new byte[nx, ny];                       // 0 bosh, 1 tra, 2 mur/kolonë, 3 soletë, 4 hapje e modeluar ose shkallë
-        void Fill(IReadOnlyList<P2> poly, byte v, Func<byte, bool> over)
-        {
-            var b = Geo.BoundsOf(poly);
-            int a0 = Math.Max(0, (int)((b.MinX - bb.MinX) / g) - 1), a1 = Math.Min(nx - 1, (int)((b.MaxX - bb.MinX) / g) + 1);
-            int b0 = Math.Max(0, (int)((b.MinY - bb.MinY) / g) - 1), b1 = Math.Min(ny - 1, (int)((b.MaxY - bb.MinY) / g) + 1);
-            for (int i = a0; i <= a1; i++)
-                for (int j = b0; j <= b1; j++)
-                    if (over(c[i, j]) && Geo.Inside(poly, new P2(bb.MinX + (i + 0.5) * g, bb.MinY + (j + 0.5) * g))) c[i, j] = v;
-        }
+        void Fill(IReadOnlyList<P2> poly, byte v, Func<byte, bool> over) => Geo.Raster(c, bb.Min, g, poly, was => over(was) ? v : was);
         foreach (var s in fl.Slabs) Fill(s.Outer, 3, _ => true);
         foreach (var s in fl.Slabs) foreach (var h in s.Holes) Fill(h, 4, _ => true);
         double z = fl.Z;
@@ -2800,8 +2804,8 @@ public static partial class PlanSheet
         double Hit(P2 dir)
         {
             double best = double.MaxValue;
-            foreach (var o in obstacles.Concat(fl.Slabs.SelectMany(s => s.Holes.Prepend(s.Outer))))
-                foreach (var q in RayAll(o, c, dir)) { double t = (q - c).Dot(dir); if (t > 1 && t < best) best = t; }
+            foreach (var o in obstacles) First(o, c, dir, ref best);
+            foreach (var s in fl.Slabs) { First(s.Outer, c, dir, ref best); foreach (var h in s.Holes) First(h, c, dir, ref best); }
             return best;
         }
         double xr = Hit(new P2(1, 0)), xl = Hit(new P2(-1, 0)), yt = Hit(new P2(0, 1)), yb = Hit(new P2(0, -1));
@@ -2816,8 +2820,8 @@ public static partial class PlanSheet
         double Hit(P2 dd)
         {
             double best = double.MaxValue;
-            foreach (var x in obstacles.Concat(fl.Slabs.SelectMany(s => s.Holes.Prepend(s.Outer))))
-                foreach (var q in RayAll(x, o, dd)) { double t = (q - o).Dot(dd); if (t > 1 && t < best) best = t; }
+            foreach (var x in obstacles) First(x, o, dd, ref best);
+            foreach (var s in fl.Slabs) { First(s.Outer, o, dd, ref best); foreach (var h in s.Holes) First(h, o, dd, ref best); }
             return best;
         }
         double a = Hit(dir * -1), b = Hit(dir);
@@ -2827,11 +2831,28 @@ public static partial class PlanSheet
 
     internal static List<P2> RayAll(IReadOnlyList<P2> poly, P2 o, P2 dir)
     {
-        var res = new List<P2>();
-        var far = o + dir.Unit * 1e6;
-        for (int i = 0; i < poly.Count; i++)
-            if (Geo.Intersect(o, far, poly[i], poly[(i + 1) % poly.Count], out var x)) res.Add(x);
+        var res = new List<P2>(); int n = poly.Count; if (n == 0) return res;
+        var far = o + dir.Unit * 1e6; var r = far - o; var c = poly[0]; double kc = (c - o).Cross(r);
+        for (int i = 0; i < n; i++)
+        {
+            var e = poly[(i + 1) % n]; double ke = (e - o).Cross(r);
+            if (!Beside(kc, ke) && Geo.Intersect(o, far, c, e, out var x)) res.Add(x);
+            c = e; kc = ke;
+        }
         return res;
+    }
+    /// <summary>Brinja është e gjitha në një anë të rrezes (përtej tolerancës së <see cref="Geo.Intersect"/>): s'ka pikë prerjeje.</summary>
+    static bool Beside(double a, double b) => (a > 0) == (b > 0) && Math.Min(Math.Abs(a), Math.Abs(b)) > 1e-5 * Math.Abs(a - b);
+    /// <summary>Largësia (mbi 1 mm) deri te prerja e parë e rrezes me konturin, kur është më afër se <paramref name="best"/>; si <see cref="RayAll"/>, pa lista.</summary>
+    static void First(IReadOnlyList<P2> poly, P2 o, P2 dir, ref double best)
+    {
+        int n = poly.Count; if (n == 0) return; var far = o + dir.Unit * 1e6; var r = far - o; var c = poly[0]; double kc = (c - o).Cross(r);
+        for (int i = 0; i < n; i++)
+        {
+            var e = poly[(i + 1) % n]; double ke = (e - o).Cross(r);
+            if (!Beside(kc, ke) && Geo.Intersect(o, far, c, e, out var x)) { double t = (x - o).Dot(dir); if (t > 1 && t < best) best = t; }
+            c = e; kc = ke;
+        }
     }
 
     static P2 InteriorPoint(List<P2> poly)
@@ -3881,7 +3902,7 @@ public static partial class PlanSheet
                     Title = grp.Count == 1 ? ViewTitle(grp[0]) : "PLANET E STRUKTURAVE: " + string.Join("; ", grp.Select(fl => fl.Typical
                                 ? $"{fl.Label} (TIP)" : $"{fl.Label} {Num.Level(fl.Z)}")),
                 };
-                sh.Notes.AddRange(Notes(p, grp, r)); sh.Plans.AddRange(on); sh.Parts.AddRange(parts);
+                sh.Notes.AddRange(Notes(p, grp, r)); AddMarks(sh, grp); sh.Plans.AddRange(on); sh.Parts.AddRange(parts);
                 if (sc != r.PlanScale) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
                 sheets.Add(sh);
             }
@@ -3898,7 +3919,7 @@ public static partial class PlanSheet
             var cc = new Drawing(); var on = new List<SheetPlan>();
             Place(cc, on, fls[i], vb[i], frb, new P2(aa.MinX - ub.MinX, aa.MaxY - ub.MaxY), sb, null);
             var last = new Sheet { Format = Formats.A0, Content = cc, Scales = $"1:{sb}", Title = ViewTitle(fls[i]) };
-            last.Notes.AddRange(Notes(p, new[] { fls[i] }, r)); last.Plans.AddRange(on);
+            last.Notes.AddRange(Notes(p, new[] { fls[i] }, r)); AddMarks(last, new[] { fls[i] }); last.Plans.AddRange(on);
             last.Warnings.Add($"Plani nuk nxë as në A0 në 1:{sb}.");
             sheets.Add(last);
         }

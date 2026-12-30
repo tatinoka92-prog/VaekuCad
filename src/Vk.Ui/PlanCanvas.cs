@@ -356,7 +356,7 @@ sealed partial class PlanCanvas : FrameworkElement
 
         // pasojat pranë elementeve
         if (ed.Preview is { } pv)
-            foreach (var x in pv.Effects.Where(x => x.Id.Length > 0).Take(9))
+            foreach (var x in PlanEffect.OnPlan(pv.Effects))
                 if ((ed.Ghost.FirstOrDefault(g => g.Id == x.Id) ?? ed.Lv.Get(x.Id)) is { } el && !ed.Sel.Contains(x.Id))
                 { var p = ToPx(el.C); Tag(dc, $"{x.Name} · {x.What} {x.Value}".TrimEnd(), new Point(p.X + 10, p.Y + 8), x.Impact switch { Impact.Bad => Ui.Red, Impact.Warn => Amber, _ => Blue }, used); }
 

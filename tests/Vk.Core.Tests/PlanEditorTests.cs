@@ -22,6 +22,21 @@ public class PlanEditorTests
     static PlanEl Inner(PlanEditor e) => e.Lv.Els.Where(x => x.Cat == Cat.Column && !x.Below).OrderBy(x => (x.A - Geo.BoundsOf(e.Lv.Els.Where(c => c.Cat == Cat.Column).Select(c => c.A)).Center).Len).First();
     static void Type(PlanEditor e, string s) { foreach (var c in s) Assert.True(e.Type(c), $"'{c}' nuk u mor"); }
 
+    /// <summary>"Vlen për": katet që kalon kolona, jo copat e modelit; copa disa kate e lartë nuk premton "vetëm KATI 3".</summary>
+    [Fact]
+    public void The_scope_of_a_column_counts_storeys_and_not_pieces()
+    {
+        // një kolonë e modeluar me një copë nga themeli te maja
+        var p = Demo.Raft(5); var lv = p.Levels.OrderBy(l => l.Elev).ToList(); var low = p.Of(Cat.Column).OrderBy(x => x.P1.Z).First(); var pile = PlanLevel.Stack(p, low); Assert.True(pile.Count > 2);
+        low.P2 = pile[^1].P2; low.TopLevel = pile[^1].TopLevel; p.Elements.RemoveAll(x => x != low && pile.Contains(x)); var s = new PlanSession(p, new PlanFile(), null, Urim.Default);
+        var e = new PlanEditor(s, lv[3]); var c = e.Lv.Els.First(x => x.Id == low.Id);
+        int n = pile.Count; Assert.Single(PlanLevel.Stack(e.S.Live, c.E));
+        Assert.Equal($"gjithë kolona ({n} kate)", e.Scope(c, true)); Assert.Equal($"vetëm kjo pjesë ({n} kate)", e.Scope(c, false));
+        // kolona kat për kat
+        e = Open(); c = Inner(e); int k = PlanLevel.Stack(e.S.Live, c.E).Count;
+        Assert.Equal("vetëm " + e.Level.Name, e.Scope(c, false)); Assert.Equal("gjithë kolona" + (k > 1 ? $" ({k} kate)" : ""), e.Scope(c, true));
+    }
+
     [Fact]
     public void Column_moves_by_a_grip_and_a_typed_distance_in_cm()
     {

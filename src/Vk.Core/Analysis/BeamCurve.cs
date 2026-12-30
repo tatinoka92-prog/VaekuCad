@@ -29,19 +29,22 @@ public static class BeamCurve
         var req = Required(ln, sp, cover, r); var bars = own.Where(x => x.Part != BeamPart.Side && x.Curve.Count > 1).Select(x => new Bar(ln, sp, x, r)).ToList();
         // bashkësitë e së njëjtës copë (kryesoret te këndet e stafave dhe ato mes tyre) mblidhen; copat që mbivendosen jo
         var ids = new List<Bar>(); foreach (var x in bars) { x.Piece = ids.FindIndex(o => o.Part == x.Part && Math.Abs(o.From - x.From) < 8 && Math.Abs(o.To - x.To) < 8); if (x.Piece < 0) { x.Piece = ids.Count; ids.Add(x); } }
+        // një matje çdo 5 cm për çdo tra: çelësat dhe listat bëhen një herë, jo te çdo pikë
+        for (int i = 0; i < bars.Count; i++) { bars[i].Cont = Cont(bars[i].Part); bars[i].Key = bars[i].Cont ? -1 - bars.FindIndex(o => o.Part == bars[i].Part) : i; }
+        var part = new Dictionary<(int, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>(); var dia = new List<(double, double)>[] { new(), new() };
         int n = Math.Max(4, (int)Math.Ceiling((b - a) / step));
         for (int i = 0; i <= n; i++)
         {
-            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; var part = new Dictionary<(string, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>(); var dia = new List<(double, double)>[] { new(), new() };
+            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; part.Clear(); piece.Clear(); dia[0].Clear(); dia[1].Clear();
             foreach (var x in bars)
             {
-                foreach (bool up in new[] { true, false })
+                for (int side = 0; side < 2; side++)
                 {
-                    double k = x.At(s, sp.H, up); if (k < 0) continue; double area = x.Area; if (k > 0) dia[up ? 0 : 1].Add((x.Dia, area)); var key = (Cont(x.Part) ? x.Part : x.Part + bars.IndexOf(x), up);
+                    bool up = side == 0; double k = x.At(s, sp.H, up); if (k < 0) continue; double area = x.Area; if (k > 0) dia[side].Add((x.Dia, area)); var key = (x.Key, up);
                     var o = part.GetValueOrDefault(key);
                     // copat që mbivendosen: prerja numërohet një herë, por ngarkesën e ndajnë të dyja
-                    if (Cont(x.Part)) { area += piece.GetValueOrDefault((x.Piece, up)); piece[(x.Piece, up)] = area; }
-                    part[key] = Cont(x.Part) ? (Math.Max(o.Full, area), o.Dev + x.Area * k) : (o.Full + area, o.Dev + area * k);
+                    if (x.Cont) { area += piece.GetValueOrDefault((x.Piece, up)); piece[(x.Piece, up)] = area; }
+                    part[key] = x.Cont ? (Math.Max(o.Full, area), o.Dev + x.Area * k) : (o.Full + area, o.Dev + area * k);
                 }
             }
             double ft = 0, fb = 0;
@@ -56,7 +59,7 @@ public static class BeamCurve
     sealed class Bar
     {
         readonly (double S, double Zr)[] _q; readonly double[] _l; readonly double _b0, _b1;
-        public string Part { get; } public double Dia { get; } public double Area { get; } public double From { get; } public double To { get; } public int Piece { get; set; }
+        public string Part { get; } public double Dia { get; } public double Area { get; } public double From { get; } public double To { get; } public int Piece { get; set; } public int Key { get; set; } public bool Cont { get; set; }
         public Bar(BeamLine ln, BeamSpan sp, RebarSet x, Urim r)
         {
             Part = x.Part; Dia = x.Dia; Area = Math.Max(1, x.Count) * Urim.Area(x.Dia);

@@ -403,35 +403,90 @@ public sealed class PlanSession
     {
         if (_floors is { } f) return f;
         var fls = PlanSheet.Floors(Live, Rules.For(Live.Info)).Where(x => !x.Empty).ToList();
-        _names.Clear();
+        foreach (var fl in fls)
+        {
+            for (int i = 0; i < fl.Cuts.Count; i++) if (fl.Cuts[i] is { Mark.Length: > 0 } c && _armed.TryGetValue(c.Id, out var m) && m != c.Mark) fl.Cuts[i] = c with { Mark = m };
+            // pa armim emrat janë të përkohshëm: katet e grupit TIP mbajnë ata të katit të vizatuar, jo të tjerë vetëm nga renditja
+            if (_armed.Count == 0) foreach (var (_, up) in fl.Upper) for (int i = 0; i < up.Count; i++) if (up[i].Label.Length > 0 && PlanSheet.Twin(up[i], fl.Beams) is { Label.Length: > 0 } low) up[i] = up[i] with { Label = low.Label };
+            foreach (var l in fl.Upper.Select(u => u.Beams).Prepend(fl.Beams))
+            {
+                var many = Many(l);
+                for (int i = 0; i < l.Count; i++)
+                    if (l[i] is { Label.Length: > 0 } b && Bare(b.Label) is var was && Armed(b, was, many.Contains(b.Id)) is { } m && m != was) l[i] = b with { Label = m + b.Label[was.Length..] };
+            }
+        }
+        _names.Clear(); foreach (var (id, n) in NamesOf(Live, fls)) _names[id] = n;
+        foreach (var (id, n) in _armed) if (_names.ContainsKey(id)) _names[id] = n;
+        return _floors = fls;
+    }
+
+    /// <summary>Markat e armimit sipas elementit; bosh derisa modeli armohet herën e parë.</summary>
+    Dictionary<string, string> _armed = new();
+
+    // Trau që është një copë mbi disa hapësira ka një markë për çdo hapësirë: T1-1, T1-2, T1-3
+    static HashSet<string> Many(IEnumerable<PlanSheet.BeamEl> l) => l.Where(b => b.Id.Length > 0).GroupBy(b => b.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+    static string SpanKey(PlanSheet.BeamEl b) => $"{b.Id}|{Num.K(b.Mid.X, 10)},{Num.K(b.Mid.Y, 10)}";
+    string? Armed(PlanSheet.BeamEl b, string was, bool many)
+    {
+        if (!_armed.TryGetValue(b.Id, out var m)) return null; if (!many) return m; if (_armed.TryGetValue(SpanKey(b), out var own)) return own;
+        // hapësira ndryshoi pas armimit: linja e re, numri i vet
+        var span = PlanSheet.Split(was).Span; return span.Length > 0 ? $"{PlanSheet.Split(m).Line}-{span}" : m;
+    }
+
+    /// <summary>
+    /// Markat që kanë elementet te fletët e armimit (K-K, K-B, K-M, K-SP): atje hyn edhe hekuri, prandaj dy kolona 50x50 mund të jenë K1 dhe K3.
+    /// Vetëm kolonat, trarët dhe muret; punë sfondi.
+    /// </summary>
+    public static Dictionary<string, string> MarksOf(VkProject armed, Urim rules)
+    {
+        var fls = PlanSheet.Floors(armed, rules.For(armed.Info)).Where(x => !x.Empty).ToList(); var of = armed.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First().Cat);
+        var res = NamesOf(armed, fls).Where(x => of.GetValueOrDefault(x.Key, Cat.Other) is Cat.Column or Cat.Beam or Cat.Wall).ToDictionary(x => x.Key, x => x.Value);
+        foreach (var l in fls.SelectMany(f => f.Upper.Select(u => u.Beams).Prepend(f.Beams))) { var many = Many(l); foreach (var b in l) if (many.Contains(b.Id) && b.Label.Length > 0) res[SpanKey(b)] = Bare(b.Label); }
+        return res;
+    }
+
+    /// <summary>Plani merr markat e armimit (<see cref="MarksOf"/>); false kur asnjë emër nuk ndryshon.</summary>
+    public bool UseMarks(Dictionary<string, string> marks)
+    {
+        var was = new Dictionary<string, string>(NamesNow()); var spans = Labels(); _armed = marks; _floors = null;
+        return !NamesNow().All(x => was.GetValueOrDefault(x.Key) == x.Value) || !Labels().SequenceEqual(spans);
+        List<string> Labels() => Floors().SelectMany(f => f.Upper.Select(u => u.Beams).Prepend(f.Beams)).SelectMany(l => l.Select(b => b.Label)).ToList();
+    }
+    Dictionary<string, string> NamesNow() { Floors(); return _names; }
+
+    // "T11-3 40x50" → "T11-3"
+    static string Bare(string s) { int i = s.IndexOf(' '); return i > 0 && s.Length > i + 1 && char.IsDigit(s[i + 1]) ? s[..i] : s; }
+
+    static Dictionary<string, string> NamesOf(VkProject p, List<PlanSheet.Floor> fls)
+    {
+        var names = new Dictionary<string, string>();
         foreach (var fl in fls)
         {
             foreach (var c in fl.Cuts) Name(c.Id, c.Mark);
             foreach (var b in fl.Beams) foreach (var id in b.Also.Prepend(b.Id)) Name(id, b.Label);
+            foreach (var (_, up) in fl.Upper) foreach (var b in up) foreach (var id in b.Also.Prepend(b.Id)) Name(id, b.Label);
             foreach (var s in fl.Slabs) Name(s.Id, s.Mark);
             foreach (var t in fl.Stairs) Name(t.Id, t.Mark);
             if (fl.Levels.Count > 1) Typical(fl);
         }
-        void Name(string id, string n) { if (id.Length > 0 && n.Length > 0) _names.TryAdd(id, Regex(n)); }
+        return names;
+        void Name(string id, string n) { if (id.Length > 0 && n.Length > 0) names.TryAdd(id, Bare(n)); }
         // plani TIP vizaton vetëm katin e parë: elementi i njëjtë mbi të, në çdo kat të grupit, ka të njëjtin emër
         void Typical(PlanSheet.Floor fl)
         {
             double z0 = fl.Levels[0].Elev; var ids = fl.Cuts.Select(c => c.Id).Concat(fl.Beams.SelectMany(b => b.Also.Prepend(b.Id))).Concat(fl.Slabs.Select(s => s.Id)).ToHashSet();
-            foreach (var g in Live.Elements.GroupBy(e => (e.Cat, Math.Round(e.B), Math.Round(e.H))))
+            foreach (var g in p.Elements.GroupBy(e => (e.Cat, Math.Round(e.B), Math.Round(e.H))))
             {
-                var first = g.Where(e => ids.Contains(e.Id) && _names.ContainsKey(e.Id)).Select(e => (E: e, A: At(e))).ToList(); if (first.Count == 0) continue;
-                foreach (var o in g.Where(e => !_names.ContainsKey(e.Id)))
+                var first = g.Where(e => ids.Contains(e.Id) && names.ContainsKey(e.Id)).Select(e => (E: e, A: At(e))).ToList(); if (first.Count == 0) continue;
+                foreach (var o in g.Where(e => !names.ContainsKey(e.Id)))
                 {
                     var q = At(o);
-                    foreach (var l in fl.Levels.Skip(1)) if (first.FirstOrDefault(x => Same(x.A, q, l.Elev - z0)) is { E: { } s }) { _names[o.Id] = _names[s.Id]; break; }
+                    foreach (var l in fl.Levels.Skip(1)) if (first.FirstOrDefault(x => Same(x.A, q, l.Elev - z0)) is { E: { } s }) { names[o.Id] = names[s.Id]; break; }
                 }
             }
             static (P2 A, P2 B, double Z) At(Element e) { if (e.Outline.Count < 3) return (e.P1.XY, e.P2.XY, e.P1.Z); var b = Geo.BoundsOf(e.Outline.Select(p => p.XY)); return (new(b.MinX, b.MinY), new(b.MaxX, b.MaxY), e.Outline[0].Z); }
             static bool Same((P2 A, P2 B, double Z) a, (P2 A, P2 B, double Z) b, double dz) => Math.Abs(a.Z + dz - b.Z) < 60 && ((a.A - b.A).Len < 30 && (a.B - b.B).Len < 30 || (a.A - b.B).Len < 30 && (a.B - b.A).Len < 30);
         }
-        return _floors = fls;
-        // "T11-3 40x50" → "T11-3"
-        static string Regex(string s) { int i = s.IndexOf(' '); return i > 0 && s.Length > i + 1 && char.IsDigit(s[i + 1]) ? s[..i] : s; }
     }
 
     /// <summary>Emri i elementit si në plan, me vendin te kolonat: "K3 C/4", "T11-3", "S20".</summary>
@@ -447,7 +502,7 @@ public sealed class PlanSession
     /// <summary>Niveli i zakonshëm i një plani: i pari i grupit TIP.</summary>
     public PlanSheet.Floor? FloorOf(Level l)
     {
-        var f = Floors().FirstOrDefault(f => f.Has(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
+        var f = Floors().FirstOrDefault(f => f.Has(l))?.At(l) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
         if (f is not null && (NewProject.Is(Source) || f.Slabs.Count + f.Cuts.Count + f.Beams.Count == 0)) f.Site = PlanAxes.Site(Live.Scope(f.Tower).Grids);
         return f;
     }

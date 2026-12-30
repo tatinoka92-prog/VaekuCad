@@ -21,7 +21,31 @@ static class Shell
             .Append((Components.Details, "Detajet", "Biblioteka e detajeve dhe fletët K-D", true))
             .ToArray();
 
-    public static bool Has(string kind) => Session.Project is { } p && (kind == Components.Details || (kind == Components.Plan ? p.Levels.Count > 0 : ComponentKinds.Find(kind)?.Has(p) == true));
+    static Window? _last;
+    /// <summary>
+    /// Dritaret e skedave sillen si një e vetme: ajo që hapet ose del përpara merr vendin, madhësinë dhe zmadhimin e asaj ku ishte përdoruesi
+    /// (më parë çdo skedë hapej në mes me madhësinë e vet).
+    /// </summary>
+    public static void Track(Window w)
+    {
+        w.Activated += (_, _) => _last = w;
+        w.Closed += (_, _) => { if (ReferenceEquals(_last, w)) _last = null; };
+    }
+    public static void Place(Window w)
+    {
+        if (_last is not { IsVisible: true } b || ReferenceEquals(b, w) || b.WindowState == WindowState.Minimized) return;
+        var r = b.WindowState == WindowState.Maximized ? b.RestoreBounds : new Rect(b.Left, b.Top, b.ActualWidth, b.ActualHeight);
+        if (r.IsEmpty || double.IsNaN(r.X) || r.Width < 300 || r.Height < 200) return;
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        if (w.WindowState == WindowState.Maximized && b.WindowState != WindowState.Maximized) w.WindowState = WindowState.Normal;
+        if (w.WindowState != WindowState.Maximized) { w.Left = r.X; w.Top = r.Y; w.Width = r.Width; w.Height = r.Height; }
+        w.WindowState = b.WindowState;
+    }
+
+    public static bool Has(string kind) => Has(kind, Session.Project);
+
+    /// <summary>Projekti ka elemente të këtij lloji; <paramref name="of"/> = modeli i gjallë i planit, edhe i paruajtur.</summary>
+    public static bool Has(string kind, VkProject? of) => of is { } p && (kind == Components.Details || (kind == Components.Plan ? p.Levels.Count > 0 : ComponentKinds.Find(kind)?.Has(p) == true));
 
     /// <summary>Hap dritaren e llojit; <paramref name="mark"/> = marka ose aksi, <paramref name="id"/> = elementi.</summary>
     public static void Open(string kind, string? mark = null, string? id = null)
@@ -87,8 +111,9 @@ static class Shell
     /// <summary>Ruan ndryshimet e papërfunduara të dritareve të hapura (pa pyetur) dhe vazhdon; kur një ruajtje dështon, ndalet.</summary>
     public static void SaveThen(Action then) => PlanWindow.SaveAll(() => ComponentWindow.SaveAll(then));
 
-    public static void FillTabs(StackPanel tabs, string current, Action<string> go)
+    public static void FillTabs(StackPanel tabs, string current, Action<string> go, VkProject? live = null)
     {
+        bool Has(string kind) => Shell.Has(kind) || live is not null && Shell.Has(kind, live);
         tabs.Children.Clear(); bool many = Tabs.Count(t => t.Main || Has(t.Kind)) > 9;   // te projektet me gjithçka skedat rrinë më ngushtë
         foreach (var (kind, label, title, main) in Tabs)
         {

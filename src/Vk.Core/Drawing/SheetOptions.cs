@@ -368,6 +368,13 @@ public sealed partial class SheetOptions
         return null;
     }
 
+    /// <summary>A ka çelësi (marka, kafazi, lloji i fletës) format ose shkallë të zgjedhur me dorë; bosh = zgjedhjet e përgjithshme të kolonave.</summary>
+    public bool Holds(string key) => key.Length == 0 ? (Format ?? "").Length > 0 || ViewScale is not null || SectionScale is not null || DetailScale is not null
+        : PerMark.ContainsKey(key) || ViewPerMark.ContainsKey(key) || SectionPerMark.ContainsKey(key) || DetailPerMark.ContainsKey(key);
+
+    /// <summary>Heq formatin dhe shkallët me dorë të çelësit: fleta zgjidhet vetë, më e vogla që e nxë. Lëvizjet e blloqeve mbeten.</summary>
+    public void Free(string key) => Set(key, "Auto", 0, 0, 0);
+
     /// <summary>Shkallët e pranuara për të gjitha llojet e fletëve (dritarja tregon vetëm ato që i duhen llojit).</summary>
     public static readonly int[] AllViewScales = { 20, 25, 50, 75, 100, 150, 200 };
     public static readonly int[] AllSectionScales = { 10, 20, 25, 50 };

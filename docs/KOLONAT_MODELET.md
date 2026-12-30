@@ -326,6 +326,8 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 - **Djathtas kolonës** (si Objekti D, K-08):
   - zinxhiri i zonave të stafave për çdo kat (nyja | zona kritike | mesi | mbivendosja);
   - **krehri i stafave**: një dhëmb për çdo stafë dhe "StØ8/10", "StØ8/20" të rrotulluar në çdo zonë.
+- **Zonat e stafave kanë një numër të vetëm** (`Columns.StirrupBorders`): kuotat e fletës K-K, vizatimi te dritarja "Armimi" dhe tabela "Shpërndarja e stafave"
+  (Nga – deri, Gjatësia) lexojnë të njëjtët kufij, në 5 cm të plotë. Zona e dendur mbaron te stafa e saj e fundit, sipër nis te e para; asnjë zonë nuk del jashtë katit.
 - **Majtas:** lartësia e katit dhe kuotat e niveleve.
 - **Korsitë e shufrave:** forma e çdo pozicioni me "nØd L=". Djathtas tyre vjen një **zinxhir kuotash ku fillon dhe ku mbaron çdo shufër**: këmba në themel, soleta, l0 mbi soletë, maja.
 - **Prerjet:** rreshtat e legjendës me hap 5.5 mm. Kur fleta nuk nxë, tabela ELEMENTI provohet me rreshta 8 mm para se të kalojë në fletë më të madhe.

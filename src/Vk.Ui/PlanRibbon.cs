@@ -109,8 +109,8 @@ public sealed partial class PlanWindow
         Big(el, "tra", "Tra", "+ Tra", "Dy pika, nga kolona e parë te e fundit: ndahet vetë te çdo kolonë dhe mur", () => Is("tra"), () => Tool(PlanTool.Beam));
         Big(el, "mur", "Mur", "+ Mur", "Dy pika; vazhdon nga skaji", () => Is("mur"), () => { _ed.Basement = false; Tool(PlanTool.Wall); });
         Big(el, "kafaz", "Kafaz", "+ Kafaz", "Kafazi i ashensorit: dy cepat e pusit, ose polilinjë; muret bashkohen dhe armohen si kafaz", () => Is("kafaz"), () => { _ed.RectAngle = 0; Into(LineTo.Wall, LineForm.Rect, core: true); });
-        Big(el, "solete", "Soletë", "+ Soletë", "Kulmet me radhë, Enter e mbyll; edhe drejtkëndësh, rreth ose ballkon", () => Is("solete"), () => { if (Joisty(_ed.NewSlab) || _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid); Tool(PlanTool.Slab); });
-        Big(el, "traveta", "Traveta", "+ Traveta", "Soletë me traveta: e kryqëzuar ose në një drejtim, me polisterol ose tullë", () => Is("traveta"), () => { if (!Joisty(_ed.NewSlab)) NewKind(SlabKind.JoistCross); Tool(PlanTool.Slab); });
+        Big(el, "solete", "Soletë", "+ Soletë", "Me një klikim brenda fushës mes trarëve, ose kulmet me radhë; edhe drejtkëndësh, rreth ose ballkon", () => Is("solete"), () => { if (Joisty(_ed.NewSlab) || _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid); SlabTool(); });
+        Big(el, "traveta", "Traveta", "+ Traveta", "Soletë me traveta: e kryqëzuar ose në një drejtim, me polisterol ose tullë", () => Is("traveta"), () => { if (!Joisty(_ed.NewSlab)) NewKind(SlabKind.JoistCross); SlabTool(); });
         Big(el, "shkalle", "Shkallë", "+ Shkallë", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë", () => Is("shkalle"), () => Tool(PlanTool.Stair));
         Big(el, "rampe", "Rampë", "+ Rampë", "Kliko ku nis, ku kthen dhe ku mbaron: pjerrësia, kalimet, muret anash dhe hapja në soletë dalin vetë", () => Is("rampe"), Ramp, "rampe");
         Big(el, "pishine", "Pishinë", "+ Pishinë", "Vizato faqen e ujit: fundi, muret dhe hapja në soletë dalin vetë; drejtkëndëshe, rrethore ose me polilinjë", () => Is("pishine"), Pool, "pishine");
@@ -188,6 +188,15 @@ public sealed partial class PlanWindow
     void Into(LineTo to, LineForm form, bool arc = false, bool core = false) { _core = core; _ed.Into = to; _ed.LineForm = form; _ed.ArcNext = arc; Tool(PlanTool.Line); }
 
     /// <summary>Lloji i soletës së re, me trashësinë e zakonshme kur kalon te travetat dhe anasjelltas.</summary>
+    // mënyrën që zgjedh vetë përdoruesi programi nuk e ndryshon më
+    bool _slabForm;
+    /// <summary>Soleta nis me "Fusha" (një klikim) kur kati ka fusha të mbyllura pa soletë, përndryshe me polilinjë.</summary>
+    void SlabTool()
+    {
+        if (!_slabForm) _ed.SlabForm = _ed.Bays.Any(b => b.Slab.Length == 0) ? SlabForm.Bay : SlabForm.Poly;
+        Tool(PlanTool.Slab);
+    }
+
     void NewKind(SlabKind k)
     {
         if (Joisty(k) != Joisty(_ed.NewSlab)) _ed.SlabH = Joisty(k) ? Math.Max(_ed.SlabH, _s.Rules.JoistDepth) : 200;
@@ -260,7 +269,7 @@ public sealed partial class PlanWindow
                 M("Shkrim i lirë", null, _ed.TextKind == TextKind.Free, "Kliko vendin dhe shkruaj", () => _ed.TextKind = TextKind.Free); M("Shënim me shigjetë", null, _ed.TextKind == TextKind.Arrow, "Kliko elementin, pastaj vendin e shkrimit", () => _ed.TextKind = TextKind.Arrow); break;
             case "solete" or "traveta":
                 foreach (var (f, n, id, tip) in new[] { (SlabForm.Bay, "Fusha", "formaFusha", "Me një klikim brenda fushës mes trarëve dhe mureve: soleta del vetë, me hapjet"), (SlabForm.Floor, "Gjithë kati", "formaKati", "Një soletë për të gjitha fushat; pusi dhe shkalla mbeten hapje"), (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 500 Tab 300"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja"), (SlabForm.Cantilever, "Ballkon", "formaKonsol", "Konsol nga një skaj: afro mausin te skaji i soletës") })
-                    M(n, id, !line && _ed.SlabForm == f, tip, () => { _ed.SlabForm = f; if (_ed.Tool != PlanTool.Slab) Tool(PlanTool.Slab); });
+                    M(n, id, !line && _ed.SlabForm == f, tip, () => { _slabForm = true; _ed.SlabForm = f; if (_ed.Tool != PlanTool.Slab) Tool(PlanTool.Slab); });
                 break;
             case "shkalle" when _ed.StairShape is StairShape.One or StairShape.Line or StairShape.U:
                 M("Kuti (dy cepa)", "shkKuti", _ed.StairBox, "Dy cepat e vendit të shkallës", () => _ed.StairBox = true); M("Pikë dhe drejtim", "shkPike", !_ed.StairBox, "Ngritja e parë, pastaj drejtimi", () => _ed.StairBox = false); break;

@@ -22,7 +22,10 @@ public static class Eurocode
     };
 
     /// <summary>"C30/37" → fck = 30 MPa (parazgjedhur C30/37).</summary>
-    public static double Fck(string concrete)
+    public static double Fck(string concrete) => _fck.GetOrAdd(concrete ?? "", ReadFck);
+    // klasat pyeten mijëra herë për çdo projekt, por janë vetëm disa
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> _fck = new(), _fyk = new();
+    static double ReadFck(string concrete)
     {
         var m = Regex.Match(concrete ?? "", @"C\s*(\d+)\s*/\s*\d+", RegexOptions.IgnoreCase);
         return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 30;
@@ -56,7 +59,8 @@ public static class Eurocode
         Math.Max(0.26 * Fctm(fck) / fyk, 0.0013) * bt * d;
 
     /// <summary>"B500C" → fyk = 500 MPa.</summary>
-    public static double Fyk(string steel)
+    public static double Fyk(string steel) => _fyk.GetOrAdd(steel ?? "", ReadFyk);
+    static double ReadFyk(string steel)
     {
         var m = Regex.Match(steel ?? "", @"(\d{3})");
         return m.Success ? double.Parse(m.Value, CultureInfo.InvariantCulture) : 500;

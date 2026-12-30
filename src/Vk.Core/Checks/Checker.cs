@@ -107,6 +107,8 @@ public static class Checker
         bool footings = Want(Cat.Foundation) && p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e)) || Want(Cat.Beam) && p.Elements.Any(Footings.IsRib);
         var (pads, strips) = footings ? Footings.Run(p, r) : (new List<FootingDesign>(), new List<FootingDesign>());
         var res = new List<ElementCheck>();
+        // kontrolli i plotë: soletat, radieri dhe gropat nga i njëjti projektim i planeve (llogaritja më e rëndë e hapjes)
+        List<SlabFloorDesign>? floors = null; List<SlabFloorDesign>? Floors() => only is null && ids is null ? floors ??= SlabChecks.All(p, r) : null;
         if (Want(Cat.Column))
         {
             ColumnAnalysis.EnsureAll(p, r);
@@ -121,9 +123,10 @@ public static class Checker
         {
             var lines = Beams.Lines(p);
             if (lines.Count > 0) Beams.Group(lines);
-            foreach (var ln in lines)
-                foreach (var sp in ln.Spans)
-                    if (ids is null || ids.Contains(sp.El.Id)) res.Add(BeamSpan(p, ln, sp, r));
+            var spans = lines.SelectMany(ln => ln.Spans.Select(sp => (Ln: ln, Sp: sp))).Where(x => ids is null || ids.Contains(x.Sp.El.Id)).ToList();
+            var done = new ElementCheck[spans.Count]; p.Results?.Warm();
+            if (spans.Count < 8) for (int i = 0; i < done.Length; i++) done[i] = BeamSpan(p, spans[i].Ln, spans[i].Sp, r); else Parallel.For(0, done.Length, i => done[i] = BeamSpan(p, spans[i].Ln, spans[i].Sp, r));
+            res.AddRange(done);
             foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)) && (ids is null || ids.Contains(b.Id)))) res.Add(Beam(p, b, r));
         }
         bool In(Element e) => ids is null || ids.Contains(e.Id);
@@ -151,7 +154,7 @@ public static class Checker
             // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
             foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e) || JoistDesign.IsJoistSlab(e)) && e.Rebar.Count == 0) && !SlabChecks.Designed(e) && !AutoPit(e))) res.Add(Panel(p, e, r, false));
             // soletat pa hekur nga Revit-i i armon programi: kontrollohet armimi i projektuar
-            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Slab, ids));
+            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Slab, ids, Floors()));
             // soletat me traveta (dhe panelet bosh që plani i quan traveta) i projekton JoistDesign: një rresht për çdo tip brinje
             res.AddRange(Joists(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (p.Elements.Any(e => RampDesign.IsRamp(e) && e.Rebar.Count == 0))
@@ -164,8 +167,8 @@ public static class Checker
             foreach (var e in p.Of(Cat.Foundation).Where(e => In(e) && !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)
                                                              && !SlabChecks.Designed(e) && !AutoPit(e)))
                 res.Add(Panel(p, e, r, true));
-            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Foundation, ids));
-            if (p.Elements.Any(AutoPit)) res.AddRange(SlabChecks.Pits(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Foundation, ids, Floors()));
+            if (p.Elements.Any(AutoPit)) res.AddRange(SlabChecks.Pits(p, r, Floors()).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             res.AddRange(FootingChecks(p, r, pads.Concat(strips)).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }

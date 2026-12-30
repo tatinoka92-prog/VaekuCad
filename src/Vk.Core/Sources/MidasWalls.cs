@@ -81,6 +81,8 @@ public sealed partial class MidasForces
     [JsonIgnore] public double WallSign => _wallSign ??= Up();
     double? _wallSign;
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _memo = new();
+    /// <summary>Vlerat që llogariten herën e parë që pyeten: para punës paralele, që dy fije të mos i shkruajnë njëkohësisht.</summary>
+    internal void Warm() { _ = WallSign; _ = Mixes; }
     /// <summary>Rezultati i një llogaritjeje mbi këto forca, i ruajtur sipas shenjës së saj: plani i murit kërkohet nga detajuesi, kontrolli dhe çdo fletë.</summary>
     internal T Memo<T>(string key, Func<T> of) where T : class { if (_memo.TryGetValue(key, out var v)) return (T)v; if (_memo.Count > 20000) _memo.Clear(); var x = of(); _memo[key] = x; return x; }
     double Up()

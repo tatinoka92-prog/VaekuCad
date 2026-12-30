@@ -77,6 +77,13 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 - **Hapjet:** kafazi, shkallët dhe vrimat dalin të bardha.
 - **Kafazi i ashensorit:** kuotohet sipas akseve të veta, edhe kur është i rrotulluar.
 
+### Markat e planit = markat e armimit (dhjetor 2026)
+
+- Kolonat dhe trarët në plan mbajnë emrat e fletëve K-K dhe K-B. Te marka hyn edhe hekuri: dy kolona 50x50 mund të jenë K1 dhe K3. Kur vizatohet diçka e re, emri është i
+  përkohshëm derisa modeli armohet; pastaj plani merr markat vetë, pa e prishur punën (`PlanSession.UseMarks`).
+- **Plani TIP** (KATI 2 ÷ KATI 6) vizatohet me trarët e katit të parë. Kur më lart një tra ka armim tjetër, shënimi e thotë: "KATI 4: T3 është T4; KATI 6 ÷ TARACA: T3 është T2".
+  Te dritarja e planit kati i zgjedhur tregon markat e veta. Kodi: `Drawing/PlanMarks.cs`; testet: `PlanMarkTests`.
+
 ### Plani me formë organike (`vk-preview organike`)
 - **Akset radiale** (tufë, ≥ 3 akse që priten në një pikë):
   - qendra **O** me kryq dhe rreth, dhe vija të holla nga O te akset;

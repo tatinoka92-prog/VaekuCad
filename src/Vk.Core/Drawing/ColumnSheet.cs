@@ -1163,12 +1163,9 @@ public static partial class ColumnSheet
                     d.L(new P2(ex0 + D(z), Y(z)), new P2(ex1 + D(z2), Y(z2)), Layers.BarThin);
                 }
 
-            // zonat e stafave: zinxhir i vazhdueshëm Z0 → Z1 (kufijtë në cm të plotë) + etiketa
+            // zonat e stafave: zinxhir i vazhdueshëm Z0 → Z1 (të njëjtët kufij si te dritarja e armimit) + etiketa
             var zones = Columns.StirrupZones(st);
-            var bnd = new List<double> { st.Z0 };
-            for (int j = 1; j < zones.Count; j++)
-                bnd.Add(st.Z0 + Num.Round((zones[j - 1].Z1 + zones[j].Z0) / 2 - st.Z0, 10));
-            bnd.Add(st.Z1);
+            var bnd = Columns.StirrupBorders(st, zones.Select(q => (q.Z0, q.Z1, q.S)).ToList());
             for (int j = 0; j + 1 < bnd.Count; j++)
             {
                 d.Add(new Dim(new P2(xZ, Y(bnd[j + 1])), new P2(xZ, Y(bnd[j])), 0, es, Layers.Dim));

@@ -85,7 +85,7 @@ public static partial class PlanSheet
                     if (!o.NoKey) { var key = LevelKey(p, grp); Place(c, parts, SheetPart.Key, key, new P2(ar.MaxX - ke.MaxX, ar.MinY - ke.MinY) + PlanPage.Shift(o.Key)); }
                     if (!o.NoLegend) { var legend = Legend(grp); var le = legend.Extents; Place(c, parts, SheetPart.Legend, legend, new P2(ar.MaxX - sideW - le.MinX, ar.MinY + (o.NoKey ? 0 : ke.H + Gap) - le.MinY) + PlanPage.Shift(o.Legend)); }
                     var sh = new Sheet { Format = pk.Item1, Content = c, Scales = $"1:{sc}", Title = grp.Count == 1 ? ViewTitle(grp[0]) : "PLANET E STRUKTURAVE: " + string.Join("; ", grp.Select(fl => fl.Typical ? $"{fl.Label} (TIP)" : $"{fl.Label} {Num.Level(fl.Z)}")) };
-                    sh.Notes.AddRange(Notes(p, grp, r)); sh.Plans.AddRange(on); sh.Parts.AddRange(parts);
+                    sh.Notes.AddRange(Notes(p, grp, r)); AddMarks(sh, grp); sh.Plans.AddRange(on); sh.Parts.AddRange(parts);
                     if (!pk.Item4) sh.Warnings.Add($"Plani nuk nxë në {pk.Item1.Name} në 1:{sc}: zgjidh shkallë ose fletë tjetër, ose prit pamjen.");
                     else if (o.Sc == 0 && sc != r.PlanScale) sh.Warnings.Add($"Plani nuk nxë në {(o.Sheet ?? Formats.A0).Name} në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
                     res.Add((ix[i], sh));

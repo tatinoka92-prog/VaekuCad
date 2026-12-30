@@ -365,7 +365,7 @@ public static class SlabDesign
         r = r.For(p.Info);
         var res = new List<SlabFloorDesign>();
         var fls = PlanSheet.Floors(p, r).Where(fl => fl.Slabs.Any(s => Designable(s.Kind)) && (want is null || want(fl))).ToList();
-        var fds = new SlabFloorDesign[fls.Count];
+        var fds = new SlabFloorDesign[fls.Count]; var down = new Lazy<Dictionary<string, double>>(() => Down(p, r)); foreach (var fl in fls) fl.Down = down;
         // katet janë të pavarura nga njëri-tjetri: projektohen paralelisht (gjurmimi i do me radhë)
         if (Trace is not null)
             for (int i = 0; i < fls.Count; i++) { Trace.Add("== " + PlanSheet.ViewTitle(fls[i])); fds[i] = Floor(p, fls[i], r); }
@@ -2569,7 +2569,8 @@ public static class SlabDesign
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlanSheet.Floor, Dictionary<string, double>> _early = new();
     /// <summary>N paraprake (kN) te këmba e kolonave dhe mureve mbi radier, sipas id-së; një herë për çdo kat të ndërtuar.</summary>
-    internal static Dictionary<string, double> Early(VkProject p, PlanSheet.Floor fl, Urim r) => _early.GetValue(fl, _ => Takedown.Of(p, r, 1).ToDictionary(x => x.Key, x => Math.Max(0, x.Value) * r.SlsFactor));
+    internal static Dictionary<string, double> Early(VkProject p, PlanSheet.Floor fl, Urim r) => _early.GetValue(fl, _ => fl.Down?.Value ?? Down(p, r));
+    static Dictionary<string, double> Down(VkProject p, Urim r) => Takedown.Of(p, r, 1).ToDictionary(x => x.Key, x => Math.Max(0, x.Value) * r.SlsFactor);
 
     /// <summary>U1 = pjesa e perimetrit në 2d që humbet pas hapjeve; U0 = mm të faqeve të kolonës me hapje më afër se d.</summary>
     static (bool Any, double U1, double U0) HoleLoss(PlanSheet.CutEl col, List<P2> ar, double d, double d0, PlanSheet.SlabEl s)

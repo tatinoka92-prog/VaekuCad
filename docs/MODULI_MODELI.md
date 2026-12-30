@@ -598,6 +598,17 @@ Butoni **Optimizo fletët** është te fleta e çdo elementi, te fleta e planit 
 Kodi: `Drawing/SheetFit.cs` (bashkimi, ndarja, emrat), `SheetOptions.Fit`, `Sheet.EditKey`, `Vk.Ui/SheetFitPanel.cs`, `SheetFitWindow.cs`,
 `ComponentWindowFit.cs`, `PlanPanelsSheet.cs` (`FitCard`). Testet: `SheetFitTests`. Prova në Windows: pjesët `muret` dhe `plani3`.
 
+- **Formati me dorë që nuk e nxë më përmbajtjen**: fleta e thotë me shkrim të kuq dhe butoni **Auto për T1: fleta më e vogël që e nxë** e kthen te Auto me një klikim.
+
+## 8d-1. Dritaret gjatë punës
+
+- **Skedat** (Plani, Kolonat, Trarët …) ruajnë vendin dhe madhësinë e dritares. Sa ngarkohet elementi i ri, lista dhe paneli i vjetër nuk mbeten: del "Duke ngarkuar…".
+- **Projekt i ri**: skeda ndizet sapo vizatohet elementi i parë i atij lloji. Klikimi e ruan planin dhe hap dritaren përpara tij.
+- **Soletë** dhe **Traveta** nisin me "Fusha" (një klikim) kur kati ka fusha të mbyllura pa soletë, përndryshe me "Polilinjë". Mënyra që zgjidhet me dorë mbahet.
+- **Gjatë lëvizjes** në plan dalin vetëm mesazhet që duan veprim (p.sh. "T3-1 · nuk mbështetet më te K2"); të tjerat lexohen te paneli.
+- **Vlen për**: "gjithë kolona (n kate)" numëron katet e vërteta, edhe kur kolona është një copë e vetme në model.
+- **Projektet e fundit** me të njëjtin emër tregojnë edhe dosjen.
+
 ## 8e. Një element nga fletë tjetër
 
 Kur një fletë ka vend bosh (p.sh. një tra i vogël vetëm), një element tjetër sillet aty. Te **Fleta** e çdo elementi, mbi listën majtas, kalo nga

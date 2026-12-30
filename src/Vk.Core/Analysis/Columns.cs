@@ -788,6 +788,22 @@ public static class Columns
         return zones;
     }
 
+    /// <summary>
+    /// Kufijtë e zonave të stafave të katit (një më shumë se zonat), të njëjtë te fleta, te dritarja e armimit dhe te tabela e saj: zona e dendur
+    /// mbaron te stafa e saj e fundit, sipër nis te e para, në 5 cm të plotë; <paramref name="joint"/> = zona j është nyja dhe nis te faqja e poshtme e traut.
+    /// </summary>
+    public static List<double> StirrupBorders(Storey st, IReadOnlyList<(double Z0, double Z1, double S)> zones, Func<int, bool>? joint = null)
+    {
+        var b = new List<double> { st.Z0 };
+        for (int j = 1; j < zones.Count; j++)
+        {
+            var (a, c) = (zones[j - 1], zones[j]); double z = a.S < c.S - 1 ? a.Z1 : a.S > c.S + 1 ? c.Z0 : (a.Z1 + c.Z0) / 2;
+            double at = joint?.Invoke(j) == true ? st.Z1 - st.JointDepth : st.Z0 + Num.Round(z - st.Z0, 50);
+            b.Add(at > b[^1] + 1 && at < st.Z1 - 1 ? at : st.Z0 + Num.Round(z - st.Z0, 10));
+        }
+        b.Add(st.Z1); return b;
+    }
+
     public static bool Inside(List<P3> poly, P2 p, double grow = 0)
     {
         bool c = false;

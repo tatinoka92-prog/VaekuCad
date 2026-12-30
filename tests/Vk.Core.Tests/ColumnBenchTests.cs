@@ -60,6 +60,25 @@ public class ColumnBenchTests
         var s = st.First(x => which(x.Storeys[0].Sec)); return new Desk(p, s.Mark, storey, st.Where(x => x.Mark == s.Mark).ToList().IndexOf(s));
     }
 
+    /// <summary>
+    /// Zonat e stafave kanë një numër të vetëm: kuotat e vizatimit, "Nga – deri" e tabelës dhe zinxhiri i fletës K-K (më parë 55/185/80, 62/180/88 dhe
+    /// 65/173/82 për të njëjtin kat); në 5 cm të plotë, pa vrima mes tyre dhe brenda katit.
+    /// </summary>
+    [Fact]
+    public void The_stirrup_zones_are_the_same_numbers_in_the_drawing_the_table_and_the_sheet()
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            var d = Demo4(k); var z = d.B.D!.Zones; var st = d.B.St; Assert.True(z.Count >= 2);
+            Assert.Equal(st.Z0, z[0].A, 3); Assert.Equal(st.Z1, z[^1].B, 3); for (int i = 1; i < z.Count; i++) Assert.Equal(z[i - 1].B, z[i].A, 3);
+            Assert.All(z, q => Assert.Equal(0, (q.B - q.A) % 50, 3)); Assert.Equal(st.Z1 - st.Z0, z.Sum(q => q.Length), 3);
+            var zs = Columns.StirrupZones(st); var bnd = Columns.StirrupBorders(st, zs.Select(q => (q.Z0, q.Z1, q.S)).ToList());
+            foreach (var (a, b, _) in d.B.Pieces()) { Assert.Contains(z, q => Math.Abs(q.A - a) < 1); Assert.Contains(z, q => Math.Abs(q.B - b) < 1); Assert.Contains(bnd, q => Math.Abs(q - a) < 1); Assert.Contains(bnd, q => Math.Abs(q - b) < 1); }
+            // zona e dendur poshtë mbulon lcr: mbaron te stafa e saj e fundit, jo më herët
+            Assert.True(z[0].B > z[0].Z1 - 26);
+        }
+    }
+
     [Fact]
     public void LookingAndDrawingLeavesTheProjectAlone()
     {

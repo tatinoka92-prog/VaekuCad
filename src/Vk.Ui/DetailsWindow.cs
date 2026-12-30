@@ -34,8 +34,8 @@ public sealed class DetailsWindow : Window
     public static DetailsWindow? Show(string? page = null)
     {
         if (Session.Project is null) return null;
-        if (_one is null || _one._closed) { _one = new DetailsWindow { _open = page ?? "" }; Host.ShowModeless(_one); return _one; }
-        if (!_one.IsVisible) ((Window)_one).Show(); if (_one.WindowState == WindowState.Minimized) _one.WindowState = WindowState.Normal; _one.Activate(); if (page is not null) _one._open = page; _one.Build(); return _one;
+        if (_one is null || _one._closed) { _one = new DetailsWindow { _open = page ?? "" }; Shell.Place(_one); Shell.Track(_one); Host.ShowModeless(_one); return _one; }
+        if (!_one.IsVisible) ((Window)_one).Show(); if (_one.WindowState == WindowState.Minimized) _one.WindowState = WindowState.Normal; Shell.Place(_one); _one.Activate(); if (page is not null) _one._open = page; _one.Build(); return _one;
     }
     public static void CloseThen(Action then) { if (_one is not { _closed: false } w) { then(); return; } w._afterClose = then; w.Close(); }
     internal static DetailsWindow? Current => _one is { _closed: false } w ? w : null;

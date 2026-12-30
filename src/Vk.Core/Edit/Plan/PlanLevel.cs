@@ -118,7 +118,7 @@ public sealed class PlanLevel
         return res;
     }
 
-    static double Base(Element e) => e.Cat == Cat.Wall ? Math.Min(e.P1.Z, e.P2.Z) : e.P1.Z;
+    internal static double Base(Element e) => e.Cat == Cat.Wall ? Math.Min(e.P1.Z, e.P2.Z) : e.P1.Z;
     /// <summary>Kuota e sipërme e kolonës ose murit.</summary>
     public static double Top(Element e) => e.Cat == Cat.Wall ? Math.Max(e.P1.Z, e.P2.Z) + e.H : e.P2.Z;
     static P2 Mid(Element e, bool top) => e.Cat == Cat.Wall ? (e.P1.XY + e.P2.XY) / 2 : top ? e.P2.XY : e.P1.XY;

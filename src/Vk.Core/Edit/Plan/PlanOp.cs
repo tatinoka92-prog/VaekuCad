@@ -194,7 +194,21 @@ public sealed class PlanFile
 public enum Impact { Info, Warn, Bad }
 
 /// <summary>Çfarë i ndodh një elementi tjetër kur zbatohet ndryshimi: "T11-3 zgjatet 5.00 → 5.20 m".</summary>
-public sealed record PlanEffect(string Id, string Name, string What, string Value, Impact Impact = Impact.Info);
+public sealed record PlanEffect(string Id, string Name, string What, string Value, Impact Impact = Impact.Info)
+{
+    /// <summary>Vetëm te paneli "Ndikimi": soleta që rillogaritet pa ndryshuar formë nuk ka ç'thotë mbi plan.</summary>
+    public bool Quiet { get; init; }
+
+    /// <summary>
+    /// Mbishkrimet pranë elementeve gjatë një lëvizjeje: gabimet dhe vërejtjet të parat, pastaj pak nga ndryshimet e zakonshme. Të gjitha janë
+    /// te paneli; mbi plan ato mbulonin vetë elementin që lëvizej.
+    /// </summary>
+    public static IReadOnlyList<PlanEffect> OnPlan(IEnumerable<PlanEffect> all, int most = 5, int plain = 3)
+    {
+        var l = all.Where(x => x.Id.Length > 0 && !x.Quiet).OrderByDescending(x => x.Impact).ToList(); int info = 0;
+        return l.Where(x => x.Impact != Impact.Info || info++ < plain).Take(most).ToList();
+    }
+}
 
 /// <summary>Rezultati i zbatimit: elementet e prekura dhe pasojat.</summary>
 public sealed class PlanResult

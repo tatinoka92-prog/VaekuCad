@@ -14,10 +14,12 @@ public sealed record TieOption(string Key, string Label, IReadOnlyList<IReadOnly
 /// <summary>Një zonë e krehrit të stafave të katit: emri, kuotat e stafës së parë dhe të fundit, hapi dhe fusha që e ndryshon.</summary>
 public sealed record PanelZone(string Name, double Z0, double Z1, double S, string Field)
 {
-    /// <summary>Gjatësia që mbulon zona (stafat × hapi).</summary>
-    public double Length => Z1 - Z0 + S;
-    public string From => Num.Level(Z0 - S / 2);
-    public string To => Num.Level(Z1 + S / 2);
+    /// <summary>Kufijtë e zonës, siç kuotohen te vizatimi dhe te fleta.</summary>
+    public double A { get; init; } = Z0;
+    public double B { get; init; } = Z1;
+    public double Length => B - A;
+    public string From => Num.Level(A);
+    public string To => Num.Level(B);
 }
 
 /// <summary>Një rresht i kontrollit: emri, vlera me kufirin ("2545 ≥ 1980 mm²") dhe nëse kalon.</summary>
@@ -239,6 +241,8 @@ public static class ColumnPanel
             };
             res.Zones.Add(new PanelZone(name, z0, z1, sp, field));
         }
+        var bnd = Columns.StirrupBorders(st, res.Zones.Select(q => (q.Z0, q.Z1, q.S)).ToList(), j => res.Zones[j].Name == "Nyja");
+        for (int j = 0; j < res.Zones.Count; j++) res.Zones[j] = res.Zones[j] with { A = bnd[j], B = bnd[j + 1] };
         foreach (var c in mine) res.Checks.Add(new PanelCheck(c.Name, $"{c.Value} {c.Limit}".Trim(), c.Ok, c.Ref, c.Fix));
         return res;
     }

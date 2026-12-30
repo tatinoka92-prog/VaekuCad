@@ -77,6 +77,7 @@ public sealed partial class ComponentWindow : Window
     readonly Rebar3DView _view3d = new() { Visibility = Visibility.Collapsed };
     readonly TextBlock _warn = new() { Foreground = Ui.B(Ui.Orange), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(10, 3, 10, 3) };
     readonly Button _resetMoves = new() { Content = "↺ blloqet në vendet e pluginit", Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(10, 0, 0, 4), FontSize = 11, Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line) };
+    readonly Button _autoFmt = new() { Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 2, 0, 6), FontSize = 12, FontWeight = FontWeights.SemiBold, Background = Brushes.White, Foreground = Ui.B(Ui.Red), BorderBrush = Ui.B(Ui.Red), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Heq formatin dhe shkallën e zgjedhur me dorë" };
     // ---------------- djathtas
     readonly ContentControl _right = new();
     readonly ColumnPanelView _colPanel = new();
@@ -108,15 +109,15 @@ public sealed partial class ComponentWindow : Window
         if (_one is null || _one._closed)
         {
             _one = new ComponentWindow { _kind = kind, _pendingMark = mark, _pendingId = id, _pendingDraft = draft };
-            _one.Tabs(); _one.FirstSegment();
-            Host.ShowModeless(_one);   // Loaded → Reload
+            _one.Tabs(); _one.FirstSegment(); _one.Loading();
+            Shell.Place(_one); Shell.Track(_one); Host.ShowModeless(_one);   // Loaded → Reload
         }
         else
         {
             var w = _one;
             if (!w.IsVisible) w.Show();
             if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
-            w.Activate();
+            Shell.Place(w); w.Activate();
             void Go()
             {
                 w._pendingMark = mark; w._pendingId = id; w._pendingDraft = draft;
@@ -345,6 +346,7 @@ public sealed partial class ComponentWindow : Window
         warn.Children.Add(_tryBar); warn.Children.Add(_guests);
         // paralajmërimet nuk e mbulojnë fletën: katër rreshta, pjesa tjetër me rrotë
         warn.Children.Add(new ScrollViewer { Content = _warn, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _autoFmt.Click += (_, _) => Guard("fleta", () => ToAuto()); warn.Children.Add(_autoFmt);
         warn.Children.Add(_resetMoves);
         Put(warn, 3);
         _sheetRows = new UIElement[] { optRow, host, warn }; Put(BenchPane(), 1); Grid.SetRowSpan(_benchView, 3); Put(_colView, 1); Grid.SetRowSpan(_colView, 3); Put(_wallView, 1); Grid.SetRowSpan(_wallView, 3); Put(_slabView, 1); Grid.SetRowSpan(_slabView, 3); Put(_fieldView, 1); Grid.SetRowSpan(_fieldView, 3);
@@ -726,7 +728,7 @@ public sealed partial class ComponentWindow : Window
                 {
                     VkLog.Write("DRITARJA-SFONDI", err);
                     _status.Text = "GABIM: " + err.GetBaseException().Message + $" (detajet te {VkLog.PathText})";
-                    Hold(false);
+                    Hold(false); if (_await) { _await = false; Chips(); FillList(); ShowPanel(true); ShowSheet(keepView: false); }
                     tcs.TrySetResult(false);
                     return;
                 }
@@ -859,8 +861,16 @@ public sealed partial class ComponentWindow : Window
             _sheetView.Show(null, false);
             ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); ShowField(null); _away = false;
             Tabs(); FirstSegment(); _fit.Reset(); if (open is not null) { _pendingMark = mark; Want(open); _seg = "Fleta"; Segs(); Layout(); }      // nga lista "Fletët": skeda tjetër hapet te po ajo fletë
-            Reload(detail: false);
+            Loading(); Reload(detail: false);
         }, null);
+    }
+
+    /// <summary>Lista e re ende s'ka ardhur: nuk mbeten as elementet e skedës së mëparshme, as paneli i tyre.</summary>
+    bool _await;
+    void Loading()
+    {
+        _await = true; _items = new();
+        Chips(); FillList(); ShowPanel(true); ShowOptions(); ShowSheet(keepView: false); Footer();
     }
 
     void Select(ComponentItem it, string? reference = null, bool keepView = false)
@@ -1003,7 +1013,7 @@ public sealed partial class ComponentWindow : Window
         if (s.Message is { } msg && s.Sheets is null) _status.Text = msg;
         if (s.Items is not null)
         {
-            _items = s.Items;
+            _items = s.Items; _await = false;
             _item = s.Item ?? (_item is null ? _items.FirstOrDefault() : _items.FirstOrDefault(i => i.RowKey == _item.RowKey) ?? _items.FirstOrDefault());
             Chips();
         }
@@ -1053,6 +1063,8 @@ public sealed partial class ComponentWindow : Window
                 else if (OnWalls || _kind == Components.Stairs) Post(Lvl.Hint, "", () => JobCodes(o));
             }
         }
+        // te Armimi dhe 3D fleta vjen më vonë: kutitë e fletës dhe të shkallëve mbushen sapo dihet elementi
+        if (s.Sheets is null && (s.Items is not null || s.Fresh)) ShowOptions();
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
         if (s.Items is not null || s.Saved) OldCards();
@@ -1066,7 +1078,7 @@ public sealed partial class ComponentWindow : Window
     static string Next => Host.Standalone ? "" : " Në AutoCAD shkon me Design.";
 
     /// <summary>"Zgjidh një element…", ose që projekti nuk ka fare elemente të këtij lloji.</summary>
-    string EmptyText => _items.Count > 0 ? "Zgjidh një element majtas." : $"Ky projekt nuk ka {K.Many}.";
+    string EmptyText => _await ? "Duke ngarkuar…" : _items.Count > 0 ? "Zgjidh një element majtas." : $"Ky projekt nuk ka {K.Many}.";
 
     void ShowPanel(bool fresh)
     {
@@ -1172,7 +1184,7 @@ public sealed partial class ComponentWindow : Window
             string q = _search.Text.Trim().Replace("x", "×").Replace("X", "×");
             int nc = _items.Sum(i => i.Copies);
             _leftHead.Text = K.Title.ToUpperInvariant() + " · " + (_kind == Components.Foundations ? $"{_items.Count} {(_items.Count == 1 ? "element" : "elemente")}" : _kind == Components.Slabs || nc == _items.Count ? $"{_items.Count} {(_items.Count == 1 ? K.One : K.Many)}" : $"{_items.Count} tipe, {nc} {K.Many}");
-            _list.Items.Clear();
+            _list.Items.Clear(); if (_await) { _leftHead.Text = K.Title.ToUpperInvariant(); _list.Items.Add(new ListBoxItem { Content = Ui.T("Duke ngarkuar…", 12, false, Ui.Sub, new Thickness(12, 8, 0, 4)), IsEnabled = false, Focusable = false }); return; }
             string? lastGroup = null;
             foreach (var it in _items)
             {
@@ -1314,10 +1326,9 @@ public sealed partial class ComponentWindow : Window
         }
         string? cur = (_applies.SelectedItem as ComboBoxItem)?.Tag as string;
         var o = Session.SheetOpt;
-        bool Has(string k) => o.PerMark.ContainsKey(k) || o.ViewPerMark.ContainsKey(k) || o.SectionPerMark.ContainsKey(k) || o.DetailPerMark.ContainsKey(k);
         // te fletët e prerjeve të kafazit vlen grupi
         string def = Picked is { } s && !s.Key.Equals(_item.SheetKey, StringComparison.OrdinalIgnoreCase) && keys.Any(k => k.Key == _item.Group) ? _item.Group : keys[0].Key;
-        string pick = cur is not null && keys.Any(k => k.Key == cur) ? cur : keys.Where(k => Has(k.Key)).Select(k => k.Key).FirstOrDefault() ?? def;
+        string pick = cur is not null && keys.Any(k => k.Key == cur) ? cur : keys.Where(k => o.Holds(k.Key)).Select(k => k.Key).FirstOrDefault() ?? def;
         _applies.Items.Clear();
         foreach (var (k, l) in keys) _applies.Items.Add(new ComboBoxItem { Content = l, Tag = k });
         _applies.SelectedItem = _applies.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == pick) ?? _applies.Items[0];
@@ -1337,15 +1348,15 @@ public sealed partial class ComponentWindow : Window
     {
         if (_item is null)
         {
-            _loading = true;
-            foreach (var cb in _scales.Select(x => x.Box).Append(_fmt).Append(_applies)) { cb.Items.Clear(); cb.Text = ""; cb.IsEnabled = false; }
+            _loading = true; _autoFmt.Visibility = Visibility.Collapsed;
+            foreach (var cb in _scales.Select(x => x.Box).Append(_fmt).Append(_applies)) { cb.Items.Clear(); cb.Items.Add(new ComboBoxItem { Content = _await ? "…" : "—" }); cb.SelectedIndex = 0; cb.IsEnabled = false; }
             _loading = false;
             return;
         }
         _loading = true;
         try
         {
-            FillApplies();
+            FillApplies(); AutoLook();
             var o = Session.SheetOpt;
             string k = OptKey;
             var s = Picked;
@@ -1418,6 +1429,23 @@ public sealed partial class ComponentWindow : Window
         _status.Text = $"Zgjedhja u ruajt për {(_applies.SelectedItem as ComboBoxItem)?.Content ?? OptKey} (vk_fletet.json).";
         PostSheets();
     }
+
+    /// <summary>Fleta dhe shkallët me dorë të këtij elementi hiqen: programi zgjedh fletën më të vogël që e nxë.</summary>
+    void ToAuto()
+    {
+        if (_item is null || HandKey is not { } k) return;
+        Session.SheetOpt.Free(k); Session.SaveSheetOpt(); OldCards(); _status.Text = "Fleta zgjidhet vetë, më e vogla që e nxë."; PostSheets();
+    }
+
+    /// <summary>Formati ose shkalla me dorë nuk e nxë më përmbajtjen (hekuri u shtua, elementi u rrit): një klikim e kthen te zgjedhja vetë.</summary>
+    void AutoLook()
+    {
+        var k = Picked is { } s && s.Warnings.Any(w => w.StartsWith("Zgjedhja me dorë")) ? HandKey : null;
+        _autoFmt.Visibility = k is null ? Visibility.Collapsed : Visibility.Visible; if (k is not null) _autoFmt.Content = k.Length > 0 ? $"Auto për {k}: fleta më e vogël që e nxë" : "Auto: fleta më e vogël që e nxë";
+    }
+
+    /// <summary>Çelësi i parë me zgjedhje me dorë, si i lexon fleta: elementi, kafazi, lloji i fletës, pastaj zgjedhjet e përgjithshme të kolonave.</summary>
+    string? HandKey => _applies.Items.Cast<ComboBoxItem>().Select(i => (string)i.Tag).Concat(Col ? new[] { "" } : Array.Empty<string>()).FirstOrDefault(Session.SheetOpt.Holds);
 
     /// <summary>Blloku u tërhoq në fletë: zhvendosja ruhet dhe fleta nuk rindërtohet (pamja është zhvendosur tashmë).</summary>
     void Moved(IReadOnlyDictionary<string, P2> moves)

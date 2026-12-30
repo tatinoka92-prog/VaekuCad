@@ -147,11 +147,11 @@ public static partial class PlanEdit
         public HashSet<List<P3>> Own = new(ReferenceEqualityComparer.Instance);
         public Ctx(VkProject p, PlanOp op, Func<Element, string> n) { P = p; Op = op; name = n; }
         public string Name(Element e) => name(e);
-        public void Say(Element e, string what, string value, Impact i = Impact.Info)
+        public void Say(Element e, string what, string value, Impact i = Impact.Info, bool quiet = false)
         {
             // i njëjti element në disa kate: një rresht
             string nm = name(e);
-            if (!Res.Effects.Any(f => f.Name == nm && f.What == what && f.Value == value)) Res.Effects.Add(new PlanEffect(e.Id, nm, what, value, i));
+            if (!Res.Effects.Any(f => f.Name == nm && f.What == what && f.Value == value)) Res.Effects.Add(new PlanEffect(e.Id, nm, what, value, i) { Quiet = quiet });
         }
     }
 
@@ -284,7 +284,7 @@ public static partial class PlanEdit
         foreach (var c in moved)
             foreach (var s in p.Elements.Where(s => s.Cat is Cat.Slab && s.Outline.Count >= 3 && Math.Abs(s.Outline.Max(q => q.Z) - c.E.P2.Z) <= 650))
                 if (Geo.Inside(s.Outline.Select(q => q.XY).ToList(), c.E.P2.XY) || Near(s.Outline.Select(q => q.XY).ToList(), c.E.P2.XY, 400))
-                    x.Say(s, "rillogaritet", Num.Level(s.Outline.Max(q => q.Z)));
+                    x.Say(s, "rillogaritet", Num.Level(s.Outline.Max(q => q.Z)), quiet: true);
     }
 
     static double Half(Element c) => Math.Max(c.B, c.H) / 2;
@@ -390,7 +390,7 @@ public static partial class PlanEdit
                 x.Res.Changed.Add(s.Id);
                 x.Say(s, area1 >= area0 ? "zgjatet deri te vija e re" : "shkurtohet deri te vija e re", $"{Num.F(area0 / 1e6, "0.0")} → {Num.F(area1 / 1e6, "0.0")} m²");
             }
-            else if (Geo.Inside(o0, (l.A1 + l.B1) / 2) && !bad) x.Say(s, "panelet rillogariten", Num.Level(zs));
+            else if (Geo.Inside(o0, (l.A1 + l.B1) / 2) && !bad) x.Say(s, "panelet rillogariten", Num.Level(zs), quiet: true);
         }
     }
 

@@ -9,6 +9,10 @@ public sealed record RecentProject(string? Revit, string? Midas, string Name, Da
 {
     public bool Exists => Doc is not null ? File.Exists(Doc) : (Revit is null || File.Exists(Revit)) && (Midas is null || Directory.Exists(Midas));
     public string Where => Doc ?? Revit ?? Midas ?? "";
+    /// <summary>Emri i objektit; pa emër, skedari.</summary>
+    public string Title => Name.Length > 0 ? Name : Path.GetFileName(Where);
+    /// <summary>Dosja e skedarit: "Kati_1\projekti" (dy të fundit), që dy projekte me të njëjtin emër të dallohen.</summary>
+    public string Folder => Doc is null && Revit is null && Midas is not null ? Midas : string.Join("\\", (Path.GetDirectoryName(Where) ?? "").Split('\\', '/').Where(x => x.Length > 0).TakeLast(2));
     /// <summary>"Godina.vaeku", ose nga erdhi: "Revit + MIDAS".</summary>
     public string Source => Doc is not null ? Path.GetFileName(Doc) : Revit is not null && Midas is not null ? "Revit + MIDAS" : Revit is not null ? "Revit" : "MIDAS";
 }

@@ -48,7 +48,7 @@ public sealed class VkProject
     /// Zgjedhjet e fundit të projektuesve për çdo element ("tra:id", "mur:id", "soletë:id", "themel:id"), me çelësat dhe formatin e
     /// ndryshimeve me dorë ("sipër" = "3Ø16", "stafat" = "Ø8/10/20"…): redaktori live i tregon si vlerat aktuale.
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, Dictionary<string, string>> Chosen { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, string>> Chosen { get; } = new();
     /// <summary>Trarët me armim të përbashkët: çelësi i linjës → çelësat e tipit të saj (<see cref="Rules.BeamTypes"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore] internal Dictionary<string, List<string>> BeamKin { get; } = new();
     /// <summary>Kolonat me armim të përbashkët: elementi i poshtëm → armimi i tipit (<see cref="Rules.ColumnTypes"/>).</summary>

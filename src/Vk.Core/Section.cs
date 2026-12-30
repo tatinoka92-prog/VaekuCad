@@ -458,7 +458,9 @@ public static class Geo
     /// Qelizat (nga <paramref name="o"/>, hapi <paramref name="g"/>) me qendër brenda poligonit marrin vlerën <paramref name="value"/>. Rezultati
     /// është i njëjtë me <see cref="Inside(IReadOnlyList{P2}, P2)"/> për çdo qelizë, por rreshti pritet vetëm një herë me çdo brinjë.
     /// </summary>
-    public static void Raster(bool[,] cell, P2 o, double g, IReadOnlyList<P2> poly, bool value)
+    public static void Raster(bool[,] cell, P2 o, double g, IReadOnlyList<P2> poly, bool value) => Raster(cell, o, g, poly, _ => value);
+    /// <summary>Si më sipër, por vlera e re varet nga ajo që qeliza ka tani.</summary>
+    public static void Raster<T>(T[,] cell, P2 o, double g, IReadOnlyList<P2> poly, Func<T, T> next)
     {
         int nx = cell.GetLength(0), ny = cell.GetLength(1); if (poly.Count < 3) return;
         var bb = BoundsOf(poly); var xs = new List<double>();
@@ -479,7 +481,7 @@ public static class Geo
                 double x = o.X + (i + 0.5) * g;
                 while (n < xs.Count && !(x < xs[n])) n++;
                 if (n == xs.Count) break;
-                if ((xs.Count - n) % 2 == 1) cell[i, j] = value;
+                if ((xs.Count - n) % 2 == 1) cell[i, j] = next(cell[i, j]);
             }
         }
     }

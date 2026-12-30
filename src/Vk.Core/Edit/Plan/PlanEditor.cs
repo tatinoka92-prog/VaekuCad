@@ -200,14 +200,22 @@ public sealed partial class PlanEditor
     /// <summary>"gjithë kolona (6 kate)", "KATI 2 ÷ KATI 4", për panelin.</summary>
     public string Scope(PlanEl e, bool all)
     {
-        if (!all) return "vetëm " + Level.Name;
+        // kolona e modeluar si një copë nëpër disa kate nuk ndryshon dot te një kat i vetëm: thuhet sa kate prek vërtet
+        if (!all) return e.Cat is Cat.Column or Cat.Wall && Storeys(e.E) is var own and > 1 ? $"vetëm kjo pjesë ({own} kate)" : "vetëm " + Level.Name;
         if (e.Cat == Cat.Stair) { int k = StairStack(e.E).Count; return k > 1 ? $"gjithë shkalla ({k} kate)" : Level.Name; }
         if (e.Cat is Cat.Column or Cat.Wall)
         {
-            int n = PlanLevel.Stack(S.Live, e.E).Count;
+            int n = PlanLevel.Stack(S.Live, e.E).Sum(Storeys);
             return (e.Cat == Cat.Column ? "gjithë kolona" : "gjithë muri") + (n > 1 ? $" ({n} kate)" : "");
         }
         return LinkedText is { Length: > 0 } lt ? lt : Level.Name;
+    }
+
+    /// <summary>Sa kate kalon kolona ose muri: kuotat që ka mbi fundin e vet, deri te maja (copa mund të jetë edhe disa kate e lartë).</summary>
+    int Storeys(Element e)
+    {
+        double z0 = PlanLevel.Base(e), z1 = PlanLevel.Top(e);
+        return Math.Max(1, S.Live.LevelsOf(Level.Tower).Count(l => l.Elev > z0 + 500 && l.Elev <= z1 + 300));
     }
 
     // ================================================================= zgjedhja

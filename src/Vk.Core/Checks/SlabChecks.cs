@@ -132,12 +132,14 @@ public static class SlabChecks
     }
 
     /// <summary>Kontrolli i soletave dhe radierit që armon programi; <paramref name="ids"/> = vetëm planet me këto elemente.</summary>
-    internal static IEnumerable<ElementCheck> Run(VkProject p, Urim r, Func<Element, bool> want, ISet<string>? ids)
+    /// <param name="designs">Projektimet e gatshme të të gjitha planeve (<see cref="All"/>); null = llogariten këtu.</param>
+    internal static IEnumerable<ElementCheck> Run(VkProject p, Urim r, Func<Element, bool> want, ISet<string>? ids, IReadOnlyList<SlabFloorDesign>? designs = null)
     {
         var mine = p.Elements.Where(e => want(e) && Designed(e)).ToDictionary(e => e.Id);
         if (mine.Count == 0) yield break;
         var done = new HashSet<string>();
-        foreach (var fd in SlabDesign.Run(p, r, want: fl => fl.Slabs.Any(s => Same(p, fl, s).Any(x => mine.ContainsKey(x) && (ids is null || ids.Contains(x))))))
+        bool Has(PlanSheet.Floor fl) => fl.Slabs.Any(s => Same(p, fl, s).Any(x => mine.ContainsKey(x) && (ids is null || ids.Contains(x))));
+        foreach (var fd in designs?.Where(d => Has(d.Fl)) ?? SlabDesign.Run(p, r, want: Has))
             foreach (var s in fd.Fl.Slabs)
             {
                 var same = Same(p, fd.Fl, s).Where(mine.ContainsKey).ToList();
@@ -160,10 +162,17 @@ public static class SlabChecks
         foreach (var e in mine.Values.Where(e => !done.Contains(e.Id) && (ids is null || ids.Contains(e.Id)))) yield return Checker.Panel(p, e, r, e.Cat == Cat.Foundation);
     }
 
-    /// <summary>Gropat e ashensorit që armon programi: një rresht për çdo tip G1, G2….</summary>
-    internal static IEnumerable<ElementCheck> Pits(VkProject p, Urim r)
+    /// <summary>Projektimet për kontrollin e plotë, një herë për soletat, radierin dhe gropat: planet me soleta që armon programi dhe plani më i ulët.</summary>
+    internal static List<SlabFloorDesign> All(VkProject p, Urim r)
     {
-        foreach (var pd in PitDesign.Run(p, r))
+        var mine = p.Elements.Where(Designed).Select(e => e.Id).ToHashSet();
+        return SlabDesign.Run(p, r, want: fl => fl.Lowest || fl.Slabs.Any(s => Same(p, fl, s).Any(mine.Contains)));
+    }
+
+    /// <summary>Gropat e ashensorit që armon programi: një rresht për çdo tip G1, G2….</summary>
+    internal static IEnumerable<ElementCheck> Pits(VkProject p, Urim r, IReadOnlyList<SlabFloorDesign>? designs = null)
+    {
+        foreach (var pd in PitDesign.Run(p, r, null, designs?.Where(d => d.Fl.Lowest).ToList()))
         {
             var at = pd.Center;
             var ec = new ElementCheck
