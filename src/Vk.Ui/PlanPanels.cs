@@ -146,6 +146,8 @@ public sealed partial class PlanWindow
         Foot();
     }
 
+    /// <summary>Themelet numërohen veç: 1 pllaka e themelit, 2 themelet, 3 kokat e pilotave, 4 pilotat; 0 = element tjetër.</summary>
+    static int FoundKind(Element e) => e.Cat != Cat.Foundation ? 0 : Vk.Core.Rules.PileDesign.IsPile(e) ? 4 : Vk.Core.Rules.PileDesign.IsCap(e) ? 3 : Vk.Core.Rules.Footings.IsPad(e) || Vk.Core.Rules.Footings.IsStrip(e) ? 2 : 1;
     static string CatName(Cat c, int n) => c switch
     {
         Cat.Column => n == 1 ? "kolonë" : "kolona", Cat.Beam => n == 1 ? "tra" : "trarë", Cat.Wall => n == 1 ? "mur" : "mure", Cat.Slab => n == 1 ? "soletë" : "soleta", Cat.Stair => "shkallë", _ => n == 1 ? "themel" : "themele",
@@ -598,10 +600,10 @@ public sealed partial class PlanWindow
         }
         _rightHead.Children.Add(Line(Ui.T(_level.Name, 16, true), Ui.T(Num.Level(_level.Elev), 13, false, Ui.Sub, new Thickness(10, 2, 0, 0))));
         var c = Card("Kati");
-        foreach (var g in _ed.Lv.Els.Where(e => !e.Below).GroupBy(e => e.Cat).OrderBy(g => g.Key))
+        foreach (var g in _ed.Lv.Els.Where(e => !e.Below).GroupBy(e => (e.Cat, Kind: FoundKind(e.E))).OrderBy(g => g.Key.Cat).ThenBy(g => g.Key.Kind))
         {
-            var kinds = g.Key is Cat.Column or Cat.Beam ? string.Join(", ", g.GroupBy(e => e.E.Profile is { Kind: ShapeKind.Circle } ? $"Ø{Cm(e.E.B)}" : $"{Cm(e.E.B)}×{Cm(e.E.H)}").OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key)) : string.Join(", ", g.Select(e => $"{(e.Plate ? "h=" : "t=")}{Cm(e.E.B)}").Distinct().Take(4));
-            int n = g.Key == Cat.Stair ? Vk.Core.Analysis.StairTowers.Count(g.Select(e => e.E)) : g.Count(); c.Children.Add(Ui.Row(Cap(CatName(g.Key, n)), Ui.T(n.ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
+            var cat = g.Key.Cat; var kinds = g.Key.Kind == 4 ? string.Join(", ", g.Select(e => $"Ø{Cm(e.E.B)}").Distinct().Take(4)) : cat is Cat.Column or Cat.Beam ? string.Join(", ", g.GroupBy(e => e.E.Profile is { Kind: ShapeKind.Circle } ? $"Ø{Cm(e.E.B)}" : $"{Cm(e.E.B)}×{Cm(e.E.H)}").OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key)) : string.Join(", ", g.Select(e => $"{(e.Plate ? "h=" : "t=")}{Cm(e.E.B)}").Distinct().Take(4));
+            int n = cat == Cat.Stair ? Vk.Core.Analysis.StairTowers.Count(g.Select(e => e.E)) : g.Count(); c.Children.Add(Ui.Row(Cap(g.Key.Kind switch { 1 => "pllakë", 3 => "koka", 4 => "pilota", _ => CatName(cat, n) }), Ui.T(n.ToString(), 12, true), cat == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
         if (!_ed.Lv.Els.Any(e => !e.Below)) c.Children.Add(Hint("Kati është ende bosh: zgjidh Kolonë, Tra, Mur ose Soletë te shiriti dhe vizato mbi akset."));
         CentersCard(); if (_check) RebarCard(); LinksFloor(); DigsFloor(); KeysCard();

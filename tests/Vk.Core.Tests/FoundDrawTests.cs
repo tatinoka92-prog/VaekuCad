@@ -81,6 +81,33 @@ public class FoundDrawTests
         e.Window(new P2(11000, -1000), new P2(24000, 1000), false); Assert.Equal(3, e.FoundPicked.Count); e.Key("Escape"); Assert.Empty(e.FoundPicked); Assert.Equal(PlanTool.Found, e.Tool);
     }
 
+    /// <summary>Pa largësi të shkruar pilotat nën radier janë sa do forca, jo sa nxë radieri me hap 3Ø; asnjë nuk e kalon aftësinë.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pilotat_nen_radier_dalin_nga_forca(bool walls)
+    {
+        var e = Built(walls); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Raft; Assert.Single(e.FoundAll); e.Key("Enter"); e.FoundMode = FoundMode.PileGrid; var raft = Found(e).Single(f => PlanSheet.KindOf(f) == SlabKind.Raft); var poly = raft.Outline.Select(q => q.XY).ToList();
+        CapPlan Now() => Assert.Single(e.FoundAll).Cap!; var R = e.S.Rules; double min = R.PileSpacing * 600;
+        void Good(CapPlan c)
+        {
+            Assert.True(c.Ok, c.Why); Assert.InRange(c.Most, 1, e.PileNew.Capacity); Assert.True(c.Piles.Count * c.Most >= 0.99 * (c.N + c.G), $"{c.Piles.Count} × {c.Most:0} < {c.N:0} + {c.G:0}"); Assert.All(c.Piles, q => Assert.True(Geo.Inside(poly, q) && Geo.DistToPoly(poly, q) >= 300 + R.CapEdgeMin - 2));
+            Assert.All(c.Piles.SelectMany((a, i) => c.Piles.Skip(i + 1).Select(b => (a - b).Len)), d => Assert.True(d >= min - 2)); Assert.Equal(c.Spacing, c.Piles.SelectMany((a, i) => c.Piles.Skip(i + 1).Select(b => (a - b).Len)).Min(), 0);
+        }
+        // piketimi: largësitë nga akset shumëfish të 5 cm
+        void Even(CapPlan c) { foreach (var q in c.Piles) { double dx = X.Select(x => Math.Abs(x - q.X)).Min(), dy = Y.Select(y => Math.Abs(y - q.Y)).Min(); Assert.True(Math.Abs(dx / 50 - Math.Round(dx / 50)) < 0.03 && Math.Abs(dy / 50 - Math.Round(dy / 50)) < 0.03, $"{q.X:0} {q.Y:0}"); } }
+        var auto = Now(); Good(auto); Even(auto); e.PileNew = e.PileNew with { Form = PileLayout.Groups }; var groups = Now(); Good(groups); e.PileNew = e.PileNew with { Form = PileLayout.Grid }; var grid = Now(); Good(grid);
+        e.PileNew = e.PileNew with { Spacing = min }; var full = Now(); Assert.True(full.Piles.Count > 1.5 * auto.Piles.Count, $"{full.Piles.Count} / {auto.Piles.Count}"); Assert.InRange(auto.Piles.Count, 1, 1.1 * Math.Min(groups.Piles.Count, grid.Piles.Count));
+        // çdo kolonë e lirë ka pilotë pranë; pas vendosjes nuk propozohet asgjë tjetër
+        Assert.All(FoundDraw.Alone(e.S.Live, raft.Outline[0].Z), c => Assert.Contains(groups.Piles, q => (q - c.P1.XY).Len < 1.6 * min)); e.PileNew = e.PileNew with { Spacing = 0, Form = PileLayout.Auto }; e.Key("Enter"); Assert.Equal(auto.Piles.Count, Found(e).Count(PileDesign.IsPile)); Assert.Empty(e.FoundAll);
+        // pilota nuk është pllakë: ka fletën e vet, del në dritaren e radierit dhe detajet e raporti nuk e numërojnë si radier
+        var pile = Found(e).First(PileDesign.IsPile); var armed = PlanEdit.GeoClone(e.S.Live); Pipeline.Detail(armed, R, new List<string>()); Assert.False(PlanSheet.IsRaft(pile)); Assert.True(PlanSheet.IsRaft(raft)); var log = new List<string>(); var own = Assert.Single(Components.Sheets(armed, R, "themeli", pile.Id, null, log)); Assert.Contains("PILOT", own.Title.ToUpperInvariant()); Assert.DoesNotContain(log, x => x.Contains("nuk gjendet"));
+        var desk = SlabBench.Open(armed, R, raft.Id); Assert.NotNull(desk); Assert.Equal(auto.Piles.Count, desk!.Plan(900, 600, out _).Items.OfType<Circle>().Count(c => c.Layer == Layers.Hidden));
+        // një pilotë e fshirë: propozohet vetëm ajo që mungon, jo një rrjetë mbi të tjerat
+        var gone = Found(e).Where(PileDesign.IsPile).OrderBy(q => (q.P2.XY - new P2(12000, 11000)).Len).Take(3).Select(q => q.Id).ToList(); e.Select(gone); e.Key("Delete"); Assert.Equal(auto.Piles.Count - 3, Found(e).Count(PileDesign.IsPile)); if (e.Tool != PlanTool.Found) { e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.PileGrid; }
+        if (e.FoundAll.Count > 0) Assert.InRange(Now().Piles.Count, 1, 6);
+    }
+
     [Fact]
     public void Radieri_del_nga_muret_e_bazamentit()
     {
@@ -88,7 +115,7 @@ public class FoundDrawTests
         var bb = Geo.BoundsOf(g.Poly); Assert.Equal(-650, bb.MinX, 0); Assert.Equal(-650, bb.MinY, 0); e.Click(new P2(3000, 3000), 100); var f = Assert.Single(Found(e)); Assert.Equal("Radier 80", f.Type); Assert.Equal(SlabKind.Raft, PlanSheet.KindOf(f)); Assert.Equal(e.FoundZ, f.Outline[0].Z);
         Assert.Empty(e.FoundAll); Assert.Contains("Radieri është vizatuar", e.Prompt);
         // pilotat nën radier
-        e.FoundMode = FoundMode.PileGrid; Assert.Single(e.FoundAll); e.Key("Enter"); var piles = Found(e).Where(PileDesign.IsPile).ToList(); Assert.True(piles.Count > 40); Assert.All(piles, q => Assert.True(Geo.Inside(g.Poly, q.P2.XY)));
+        e.FoundMode = FoundMode.PileGrid; Assert.Single(e.FoundAll); e.Key("Enter"); var piles = Found(e).Where(PileDesign.IsPile).ToList(); Assert.True(piles.Count > 10); Assert.All(piles, q => Assert.True(Geo.Inside(g.Poly, q.P2.XY))); Assert.Empty(e.FoundAll);
         // në plan pilotat zgjidhen para radierit
         Assert.Equal(piles[0].Id, e.Lv.At(piles[0].P2.XY, 10).First(x => x.Cat == Cat.Foundation).Id);
     }
@@ -248,6 +275,29 @@ public class FoundModelTests
         // trashësi e vogël me dorë: thuhet çfarë nuk kalon; një kokë kolone në rrugë: thuhet edhe ajo
         var q0 = Lift(); var few = Assert.Single(FoundDraw.WallCaps(q0, r, FootLoads.Of(q0, r), FoundDraw.WallFeet(q0, z).ToList(), new PileSpec(Capacity: 60), z)); Assert.False(few.Ok); Assert.NotEmpty(few.Why); Assert.True(few.Piles.Count > 4);
         q0.Elements.Add(new Element { Id = "tjetër", Cat = Cat.Foundation, Type = "KOKË 1P h80", B = 800, Outline = new() { new(4300, 3900, z), new(5200, 3900, z), new(5200, 4800, z), new(4300, 4800, z) } }); Assert.Contains("themel tjetër", FoundDraw.WallCaps(q0, r, FootLoads.Of(q0, r), FoundDraw.WallFeet(q0, z).ToList(), new PileSpec(), z)[0].Why);
+    }
+
+    /// <summary>Pllaka e kafazit te një kat me koka pilotash: një fletë e vetme 1:25 vetëm me zonën e vet, jo katër plane të gjithë katit.</summary>
+    [Fact]
+    public void Pllaka_e_vogel_e_kafazit_del_ne_nje_flete_te_vetme()
+    {
+        var p = Lift(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); int k = 0; var c = Assert.Single(FoundDraw.WallCaps(p, r, FootLoads.Of(p, r), FoundDraw.WallFeet(p, z).ToList(), new PileSpec(), z));
+        p.Elements.AddRange(FoundDraw.Elements(c, r, z, Enumerable.Range(0, 5).Select(_ => $"f{k++}").ToList()));
+        // ndërtesa më e madhe se kafazi: kolona larg, me kokën e vet
+        foreach (var (x, y) in new[] { (18000.0, 0.0), (18000, 14000), (0, 14000) })
+        {
+            p.Elements.Add(new Element { Id = $"k{k}", Cat = Cat.Column, Mark = $"KL{k}", Type = "K40x40", B = 400, H = 400, P1 = new(x, y, z), P2 = new(x, y, z + 3200) });
+            p.Elements.Add(new Element { Id = $"h{k++}", Cat = Cat.Foundation, Type = "THEMEL 200x200x60", B = 600, Outline = new() { new(x - 1000, y - 1000, z), new(x + 1000, y - 1000, z), new(x + 1000, y + 1000, z), new(x - 1000, y + 1000, z) } });
+        }
+        p.Grids.Clear(); p.Grids.Add(new Grid { Name = "1", A = new(0, -2000), B = new(0, 16000) }); p.Grids.Add(new Grid { Name = "2", A = new(18000, -2000), B = new(18000, 16000) }); p.Grids.Add(new Grid { Name = "A", A = new(-2000, 0), B = new(20000, 0) }); p.Grids.Add(new Grid { Name = "B", A = new(-2000, 14000), B = new(20000, 14000) });
+        var log = new List<string>(); Pipeline.Detail(p, r, log); log.Clear(); var all = Pipeline.SlabSheets(p, r, log, 1, 1, null, "K-TH"); var s = all.FirstOrDefault(x => x.Title.Contains("PLLAKËS SË KAFAZIT")); Assert.True(s is not null, string.Join("; ", all.Select(x => x.Title)));
+        Assert.Equal(Formats.A2H, s!.Format); Assert.StartsWith("1:25", s.Scales); Assert.DoesNotContain(s.Warnings, w => w.Contains("nuk nxë")); Assert.DoesNotContain(all, x => x.Title.StartsWith("RADIERI:")); Assert.Contains(s.Content.Items.OfType<Text>(), t => t.S.StartsWith("DETAJ – SKAJI"));
+        // të dyja rrjetat në fletë, vetëm akset më afër pllakës, dhe asnjë kolonë tjetër e katit
+        var t = s.Content.Items.OfType<Text>().Select(x => x.S).ToList(); Assert.Equal(2, t.Count(x => x.Contains("DREJTIMET X DHE Y"))); Assert.Contains("1", t); Assert.Contains("A", t); Assert.DoesNotContain("B", t); Assert.DoesNotContain(t, x => x.StartsWith("KL"));
+        // kuotat: aksi–faqe–faqe dhe qendrat e pilotave
+        double b0 = c.Poly.Min(q => q.X), b1 = c.Poly.Max(q => q.X); var dims = s.Content.Items.OfType<Dim>().Select(q => q.Value).ToList(); foreach (double v in new[] { b1 - b0, b0, c.Piles.Max(q => q.X) - c.Piles.Min(q => q.X) }) Assert.True(dims.Contains(Num.Cm5(v)), $"{Num.Cm5(v)} te {string.Join(" ", dims)}");
+        // dritarja live e pllakës nxjerr të njëjtën fletë
+        var live = Components.Sheets(p, r, "themeli", "f0", null, log); Assert.Contains(live, x => x.Format == Formats.A2H && x.Title == s.Title);
     }
 
     [Fact]

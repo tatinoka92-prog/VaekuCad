@@ -178,7 +178,7 @@ public static partial class PlanSheet
         public bool Has(Level l) => Levels.Contains(l) || Twins.Contains(l);
         public double Z { get; set; }
         public bool Lowest { get; set; }
-        public List<CutEl> Cuts { get; } = new();
+        public List<CutEl> Cuts { get; private set; } = new();
         public List<BeamEl> Beams { get; private set; } = new();
         /// <summary>Plani TIP: trarët e kateve sipër të parit, me markat e tyre (betoni është i njëjtë, armimi jo gjithmonë: <see cref="MarksByFloor"/>).</summary>
         public List<(Level Level, List<BeamEl> Beams)> Upper { get; } = new();
@@ -188,14 +188,33 @@ public static partial class PlanSheet
             if (Upper.FirstOrDefault(u => u.Level == l).Beams is not { } own || OtherMarks(this, own) is not { Count: > 0 } other) return this;
             var c = (Floor)MemberwiseClone(); var now = other.ToDictionary(x => x.Beam, x => x.Now); c.Beams = Beams.Select(b => now.TryGetValue(b, out var n) ? b with { Label = n } : b).ToList(); return c;
         }
-        public List<SlabEl> Slabs { get; } = new();
-        public List<StairEl> Stairs { get; } = new();
+        /// <summary>Radieri i katit është vetëm një pllakë e vogël (kafazi mbi pilota), jo themeli i gjithë objektit.</summary>
+        public bool SmallRaft
+        {
+            get
+            {
+                var b = Box.Empty; foreach (var q in Slabs.Where(s => s.Kind is SlabKind.Raft or SlabKind.Pit).SelectMany(s => s.Outer)) b.Add(q);
+                if (!Lowest || !Slabs.Any(s => s.Kind == SlabKind.Raft) || Math.Max(b.W, b.H) > 9000) return false; var all = FloorBox(this); return b.W * b.H <= 0.2 * all.W * all.H;
+            }
+        }
+        /// <summary>"Pllaka e kafazit" kur mbi të ngrihet kafazi, përndryshe "Pllaka e themelit".</summary>
+        public string SmallName => Cuts.Any(c => c.Core && Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, Geo.Centroid(c.Poly)))) ? "Pllaka e kafazit" : "Pllaka e themelit";
+        /// <summary>I njëjti kat, vetëm me këto pllaka dhe me kolonat, muret e pilotat e tyre: fleta e një pllake të vogël nuk vizaton gjithë katin.</summary>
+        public Floor Only(IReadOnlyList<SlabEl> keep)
+        {
+            var c = (Floor)MemberwiseClone(); c.Part = true; bool On(P2 q) => keep.Any(s => Geo.Inside(s.Outer, q)); c.Slabs = keep.ToList(); c.Beams = new(); c.Stairs = new(); c.Site = new();
+            c.Cuts = Cuts.Where(x => On(Geo.Centroid(x.Poly))).ToList(); c.Piles = Piles.Where(x => On(x.C)).ToList(); return c;
+        }
+        public List<SlabEl> Slabs { get; private set; } = new();
+        public List<StairEl> Stairs { get; private set; } = new();
         /// <summary>Sa shkallë ka plani: krahët dhe sheshpushimi i së njëjtës shkallë numërohen një herë.</summary>
         public int StairCount => Vk.Core.Analysis.StairTowers.Count(Stairs.Select((s, i) => new Element { Id = $"{i}", Mark = s.Mark, Outline = s.Poly.Select(q => new P3(q.X, q.Y, 0)).ToList() }));
         /// <summary>Shtrirja e rrjetës së akseve kur objekti po vizatohet nga fillimi: akset dhe kuotat dalin të plota edhe pa asnjë element; bosh te fletët.</summary>
         public List<P2> Site { get; set; } = new();
         /// <summary>Pilotat nën themel (vetëm te plani më i ulët): qendra, D dhe marka PLn.</summary>
-        public List<PileEl> Piles { get; } = new();
+        public List<PileEl> Piles { get; private set; } = new();
+        /// <summary>Vetëm një pllakë e katit (<see cref="Only"/>): kuotat 15 mm larg saj dhe aksi më i afërt në çdo drejtim.</summary>
+        public bool Part { get; private set; }
         /// <summary>Trarët e pushimit që nuk janë në model (supozohen nga armimi i shkallës): konturi në plan.</summary>
         public List<List<P2>> Supposed { get; } = new();
         public string Sig { get; set; } = "";
@@ -222,6 +241,8 @@ public static partial class PlanSheet
     static readonly Regex PitRx = new(@"GROP|\bPIT\b|LIFT\s*PIT|FOSS[AE]|UNTERFAHRT", RegexOptions.IgnoreCase);
     static readonly Regex RampRx = new(@"RAMP", RegexOptions.IgnoreCase);
 
+    /// <summary>Pllakë themeli (radier); pilota është edhe ajo "themel", por jo pllakë.</summary>
+    public static bool IsRaft(Element e) => e.Cat is Cat.Foundation or Cat.Slab && !Rules.PileDesign.IsPile(e) && KindOf(e) == SlabKind.Raft;
     /// <summary>Lloji i soletës nga emri i tipit (Revit/MIDAS).</summary>
     public static SlabKind KindOf(Element e)
     {
@@ -1408,6 +1429,12 @@ public static partial class PlanSheet
         if (crop)
         {
             var fb = FloorBox(fl).Inflate(300);
+            if (fl.Part)
+            {
+                double Off(double v, double lo, double hi) => Math.Max(0, Math.Max(lo - v, v - hi)); double nx = gx.Count > 0 ? gx.Min(g => Off(g.X, fb.MinX, fb.MaxX)) : 0, ny = gy.Count > 0 ? gy.Min(g => Off(g.Y, fb.MinY, fb.MaxY)) : 0;
+                foreach (var g in gx) if (nx is > 0 and < 4000 && Off(g.X, fb.MinX, fb.MaxX) < nx + 1) { fb.Add(new P2(g.X, fb.MinY)); break; }
+                foreach (var g in gy) if (ny is > 0 and < 4000 && Off(g.Y, fb.MinY, fb.MaxY) < ny + 1) { fb.Add(new P2(fb.MinX, g.Y)); break; }
+            }
             gx = gx.Where(g => g.X >= fb.MinX && g.X <= fb.MaxX).ToList(); gy = gy.Where(g => g.Y >= fb.MinY && g.Y <= fb.MaxY).ToList();
             grids = grids.Where(g => g.C is null ? BoxHits(g.A, g.B, fb).Count == 2 : ArcPts(g, 32).Any(q => q.X >= fb.MinX && q.X <= fb.MaxX && q.Y >= fb.MinY && q.Y <= fb.MaxY)).ToList();
         }
@@ -2006,11 +2033,11 @@ public static partial class PlanSheet
         if (!bare) Declash(d, 0);
 
         // ---- 7. zinxhirët e jashtëm, akset me kutitë stadium dhe titulli ----
-        var ext = FloorBox(fl);
+        var ext = FloorBox(fl); if (fl.Part) { foreach (var g in gx) ext.Add(new P2(g.X, ext.MinY)); foreach (var g in gy) ext.Add(new P2(ext.MinX, g.Y)); }
         // zinxhiri i parë 2 m larg objektit (Urimi), pastaj çdo 6 mm; asnjëherë mbi etiketat
         var inner = d.Extents;
         var obj = new Box(ext.MinX * k, ext.MinY * k, ext.MaxX * k, ext.MaxY * k);
-        double off0 = r.PlanDimOffset * k;
+        double off0 = fl.Part ? 15 : r.PlanDimOffset * k;
         const double o1 = 2, step = 6;   // o1: vijat ndihmëse 2 mm para vijës së kuotës
         double e0 = off0 - o1, e1 = compact ? 4 : e0;   // e1: anët pa zinxhirë (djathtas dhe poshtë te fletët e armimit)
         var cb = new Box(Math.Min(obj.MinX - e0, inner.MinX - 1), Math.Min(obj.MinY - e1, inner.MinY - 1),
@@ -2033,7 +2060,21 @@ public static partial class PlanSheet
             Chain(d, pts, off, sc, horiz, od);
             Tag(n0, PlanNotes.Outer, $"{lev}|{side}|{what}");
         }
-        foreach (var top in ax is not null ? Array.Empty<bool>() : compact ? new[] { true } : new[] { true, false })
+        if (fl.Part && ax is null)
+        {
+            // pllaka më vete: qendrat e pilotave, pastaj aksi–faqe–faqe; gjithsej vetëm kur aksi kalon nëpër të
+            var own0 = FloorBox(fl);
+            void Rows(double lo, double hi, IEnumerable<double> piles, IEnumerable<double> at, Func<double, P2> pt, double sgn, bool hor, string side)
+            {
+                int row = 0; var pm = Merge(piles.Append(lo).Append(hi), 5); var am = Merge(at.Append(lo).Append(hi), 5);
+                if (pm.Count > 2) Out(pm.Select(pt).ToList(), sgn * (o1 + step * row++), hor, side, "pilotat");
+                Out(am.Select(pt).ToList(), sgn * (o1 + step * row++), hor, side, "akset");
+                if (am.Any(v => v > lo + 5 && v < hi - 5)) Out(new List<P2> { pt(lo), pt(hi) }, sgn * (o1 + step * row), hor, side, "gjithsej");
+            }
+            Rows(own0.MinX, own0.MaxX, fl.Piles.Select(q => q.C.X), gx.Select(g => g.X), v => new P2(v * k, cb.MaxY), 1, true, "lart");
+            Rows(own0.MinY, own0.MaxY, fl.Piles.Select(q => q.C.Y), gy.Select(g => g.Y), v => new P2(cb.MinX, v * k), 1, false, "majtas");
+        }
+        foreach (var top in ax is not null || fl.Part ? Array.Empty<bool>() : compact ? new[] { true } : new[] { true, false })
         {
             double edgeY = top ? cb.MaxY : cb.MinY, sgn = top ? 1 : -1;
             var outer = top ? gy.Select(g => g.Y).DefaultIfEmpty(ext.MaxY).Max() : gy.Select(g => g.Y).DefaultIfEmpty(ext.MinY).Min();
@@ -2051,7 +2092,7 @@ public static partial class PlanSheet
             if (gx.Count > 0) Out(Merge(axes, 5).Select(v => new P2(v * k, edgeY)).ToList(), sgn * (o1 + step * row++), true, top ? "lart" : "poshtë", "akset");
             Out(new List<P2> { new(ext.MinX * k, edgeY), new(ext.MaxX * k, edgeY) }, sgn * (o1 + step * row), true, top ? "lart" : "poshtë", "gjithsej");
         }
-        foreach (var left in ax is not null ? Array.Empty<bool>() : compact ? new[] { true } : new[] { true, false })
+        foreach (var left in ax is not null || fl.Part ? Array.Empty<bool>() : compact ? new[] { true } : new[] { true, false })
         {
             double edgeX = left ? cb.MinX : cb.MaxX, sgn = left ? 1 : -1;
             var outer = left ? gx.Select(g => g.X).DefaultIfEmpty(ext.MinX).Min() : gx.Select(g => g.X).DefaultIfEmpty(ext.MaxX).Max();

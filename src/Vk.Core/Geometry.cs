@@ -95,6 +95,8 @@ public static class Num
         for (int i = 0; i < s.Count;) { int j = i; while (j + 1 < s.Count && s[j + 1] == s[j] + 1) j++; res.Add(j == i ? $"{s[i]}" : j == i + 1 ? $"{s[i]}, {s[j]}" : $"{s[i]}–{s[j]}"); i = j + 1; }
         return string.Join(", ", res);
     }
+    /// <summary>Raporti kundrejt 1.00: kur e kalon me pak del me tre shifra ("1.003"), jo "1.00 > 1.00".</summary>
+    public static string Ratio(double v) => v > 1 && v < 1.005 ? F(Math.Ceiling(v * 1000 - 1e-6) / 1000, "0.000") : F(v, "0.00");
     public static string F(double v, string fmt = "0.##") => v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
 }
 

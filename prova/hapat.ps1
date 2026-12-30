@@ -651,6 +651,11 @@ Step 'plani: gropa e ashensorit brenda kafazit, thellësia te paneli dhe Ctrl+Z'
   Keys '{ESC}'; Keys '{ESC}'; Kliko 1140 640; KK 'ashThellesia'; Keys '^a'; Keys '160{ENTER}'; Settle 120; NoBox; $u = Stat; Start-Sleep 3; Shot 'plani_gropa_paneli'; if ((Ndryshime) -ne $n + 2 -or $u -notmatch '^gropa .*fundi') { throw "thellësia: $(Ndryshime), para $n · $u" }
   Keys '{ESC}'; foreach ($i in 1, 2) { Keys '^z'; Settle 120; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; [void](Click '^PERDHE$' 'Text' 5 (Pln)); Settle 90; NoBox; "$t · $u"
 }
+Step 'plani: pilotat nën radier dalin nga forca, asnjë mbi aftësinë' {
+  $n = Ndryshime; Keys '{ESC}'; [void](Click '^\+ Pilotë$' 'Button' 5 (Pln)); Settle 90; NoBox; KId 'menyraRrjete'; Settle 90; NoBox; $a = PTxt '^\d+ pilota Ø\d+ nën radier'; [void](PTxt '^Pilota më e ngarkuar$'); Shot 'plani_pilotat'
+  KId 'rrjetaBarabarte'; Settle 90; NoBox; $b = PTxt '^\d+ pilota Ø\d+ nën radier'; Shot 'plani_pilotat_rrjete'; KId 'rrjetaVete'; Settle 60; if ((Ndryshime) -ne $n) { throw "pilotat ndryshuan modelin pa u vendosur: $(Ndryshime), para $n" }
+  Keys '{ESC}'; Keys '{ESC}'; [void](Click '^PERDHE$' 'Text' 5 (Pln)); Settle 90; NoBox; "$a · $b"
+}
 Step 'plani: shkrimi i lirë dhe shënimi me shigjetë te kolona' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Shkrim$' 'Button' 5 (Pln)); Kliko 700 230; [void](ById 'shkrimiKutia' (Pln)); Keys 'Prova 123{ENTER}'; Start-Sleep -Milliseconds 400; $t = Stat; Settle 60; NoBox
   if ($t -notmatch '^\+ shkrim "Prova 123"') { throw "shkrimi: $t" }; Keys '{ESC}'; [void](Click '^Shënim$' 'Button' 5 (Pln)); Kliko 500 0; Kliko 760 330; [void](ById 'shkrimiKutia' (Pln)); Keys 'Kolona 1{ENTER}'; Start-Sleep -Milliseconds 400; $u = Stat; Settle 60; NoBox; Shot 'plani_shkrimi'

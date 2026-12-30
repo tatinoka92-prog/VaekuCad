@@ -561,10 +561,13 @@ numri i pilotave dalin nga forcat që njihen, dhe kontrolli shkruhet te paneli p
   Rreshti portokalli tregon sa moment marrin: ridërgoje te MIDAS, që trarët të armohen për të. Pa trarë lidhës zgjidhen vetë koka me të paktën tri pilota.
 - **Pilota nën kafaz**: muret që mbyllen marrin një pllakë të përbashkët mbi pilota, me pilota aq sa duhen për ngarkesën dhe trashësinë që kalon të njëjtat kontrolle si radieri mbi
   pilota. Momenti i tërmetit te kafazi del vetëm nga analiza: programi e thotë, dhe te Rezultatet kontrollohet çdo pilotë.
+- **Pilota nën radier**: numri del nga forca, jo nga sa pilota nxë radieri. Me **Vetë** pilotat vihen aty ku zbret ngarkesa – dy nën çdo kolonë, në vijë nën muret, rreth kafazit – dhe
+  shtohen vetëm te grupi ku pilota më e ngarkuar do ta kalonte aftësinë e raportit gjeoteknik. **Nën kolona** dhe **Rrjetë** e detyrojnë njërën formë; largësia me numër jep rrjetën me atë
+  hap. Para vendosjes shihet "Pilota më e ngarkuar N ≤ aftësia". Kur radieri i ka disa pilota, propozohen vetëm ato që mungojnë. Largësitë nga akset dalin shumëfish të 5 cm, që të piketohen.
 - **Mure ende pa themel**: sa mure ose kafaze nuk kanë ende asgjë poshtë, dhe cili model i mban.
 - Emrat e kokave dhe të themeleve në plan janë ata të fletëve K-TH; ndarja në tipa varet edhe nga forcat, prandaj numri mund të ndryshojë pas analizës.
 
-Claude: `size {ids, b, l, h}` për përmasat. Kodi: `Edit/Plan/FoundPads.cs`, `FoundPiles.cs`, `PlanEditorFound.cs`. Provat: `FoundDrawTests`, `FoundModelTests`.
+Claude: `size {ids, b, l, h}` për përmasat. Kodi: `Edit/Plan/FoundPads.cs`, `FoundPiles.cs`, `FoundRaftPiles.cs`, `PlanEditorFound.cs`. Provat: `FoundDrawTests`, `FoundModelTests`.
 
 ## 8b. Shkrimi dhe shënimi
 

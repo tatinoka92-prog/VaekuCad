@@ -130,6 +130,9 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
     pllakës mbi susta (Westergaard), me barazim të plotë të forcave dhe momenteve; kundrejt elementeve të fundme gabimi mesatar është rreth 8 %.
   - N në shfrytëzim ≤ aftësia e pilotës e raportit gjeologjik (rregulli RP-08); përndryshe "shto pilota ose zgjati".
   - Pilota e shpon radierin nga poshtë: d nga koka e saj te rrjeta e sipërme, perimetri deri në mes të rrugës për te pilota fqinje.
+  - **Vendosja automatike** (`FoundRaftPiles`): dy pilota nën çdo kolonë, në vijë nën muret, rreth kafazit; grupi rritet vetëm kur pilota më e ngarkuar do të kalonte 0.9 të
+    aftësisë (0.1 mbetet për shpërndarjen që jep MIDAS). Mes grupeve shtohet pilotë vetëm kur hapësira do të kalonte 8·h të radierit (deri 6.5 m). Kur kolonat duan më shumë se 5
+    pilota secila, provohet rrjeta e barabartë më e rrallë që mban; ajo merret kur ka deri 20 % më shumë pilota se grupet, sepse piketohet dhe armohet më thjesht.
   - Shpimi nën kolonë: zbriten vetëm reaksionet e pilotave që janë të tëra brenda perimetrit.
 - **Planet:** fleta e shtesave dhe rrjetat kanë planin në të njëjtin vend; kur tabela e shpimit do më shumë vend, e lënë të gjitha fletët e grupit.
 - **Kalorësit:** Ø16 kur h ≤ 80 cm, Ø20 kur ≤ 120 cm, përndryshe Ø22; këmbët 40, sipër ≥ 50, lartësia = h − 2c − 4Ø e rrjetave
@@ -299,6 +302,14 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - Tabela e hekurit, përmbledhja, tabela "KONTROLLI I KOKAVE" (n, pilotat, h, θmin, R max, nyja, V/VRd) dhe shënimet.
 - **Plani K-SP** i nivelit më të ulët: pilotat me vijë të ndërprerë dhe kryq, marka PLn një herë për kokë, kokat me rombin KKn / h.
 - **Preview:** `pilotat` (7 kate, 15 koka me 1/2/3/4/6 pilota Ø60/Ø80 deri −18.00 dhe −21.00): 5 tipe pilotash, 5 tipe kokash, 19 t hekur.
+
+Dy koka me dy pilota hyjnë në të njëjtin A2: secila në rreshtin e vet (plani, a-a, b-b), kurse tabela e hekurit,
+përmbledhësja dhe kontrolli dalin krah njëra-tjetrës në fund të fletës.
+
+### Pllaka e kafazit mbi pilota (dhe çdo pllakë e vogël themeli)
+Kur radieri i katit është vetëm një pllakë e vogël (deri 9 m, nën 1/5 e planit), fleta nuk vizaton gjithë katin: një A2 i vetëm
+"ARMIMI I PLLAKËS SË KAFAZIT" në 1:25 me rrjetën e poshtme dhe të sipërme (X dhe Y bashkë), aksin më të afërt në çdo drejtim,
+kuotat aks–faqe–faqe dhe qendrat e pilotave, detajin e skajit, shpimin dhe tabelat. Shkalla me dorë te dritarja vlen si te fletët e tjera.
 
 ## 7. Fletët e themelit
 1. Plani i themelit.

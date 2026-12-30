@@ -294,10 +294,11 @@ public sealed partial class PlanWindow
     // ================================================================= galeria e modeleve (majtas)
 
     sealed record Model(string Icon, string Name, string? Id, bool On, Action Go, string Tip = "", bool? Fits = null);
-    string _galSeen = "";
+    string _galSeen = "", _galKind = "";
 
     void FillGallery()
     {
+        _galKind = Rib();
         if (_stage > 0 && !_cv.NotesMode) { StageLeft(); return; }
         var kind = _cv.NotesMode ? "" : Rib(); var title = ""; var all = new List<Model>(); (string Icon, string Title, string Sub, bool On, Action Go, string Id)? key = null; var sizes = new List<(string Text, bool On, Action Go)>(); string sizesTitle = "SEKSIONET E MIA"; var starts = new List<(string Title, string Sub, bool On, Action Go, string Id)>();
         bool line = _ed.Tool == PlanTool.Line; bool L(LineForm f, bool? arc = null) => line && _ed.LineForm == f && (arc is null || _ed.ArcNext == arc);

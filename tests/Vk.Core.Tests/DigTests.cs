@@ -105,6 +105,22 @@ public class DigTests
 
     // ================================================================= kontura
 
+    /// <summary>Kokat e pilotave dalin pak nga rreshti: gërmimi hapet drejt, jo me anë të thyera; objekti në L mbetet me formën e vet.</summary>
+    [Fact]
+    public void Pit_around_separate_footings_has_straight_sides()
+    {
+        VkProject P(params (double X, double Y, double W)[] pads)
+        {
+            var p = new VkProject(); p.Levels.Add(new Level { Name = "THEMELI", Elev = -3000 }); p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); int i = 0;
+            foreach (var (x, y, w) in pads) p.Elements.Add(new Element { Id = $"f{i++}", Cat = Cat.Foundation, Type = "THEMEL", B = 800, Outline = new() { new(x - w, y - 450, -3000), new(x + w, y - 450, -3000), new(x + w, y + 450, -3000), new(x - w, y + 450, -3000) } });
+            return p;
+        }
+        var g = Dig.AroundRaft(P((0, 0, 450), (0, 5500, 1350), (0, 11000, 1350), (0, 16500, 450), (12000, 0, 450), (12000, 16500, 450)), R)!; Assert.Equal(4, g.P.Count);
+        Assert.Equal(-1350 - R.DigSpace, g.P.Min(q => q.X), 0); Assert.Equal(12450 + R.DigSpace, g.P.Max(q => q.X), 0);
+        // një cep i prerë i madh nuk mbushet: drejtkëndëshi do të gërmonte shumë më tepër
+        var cut = Dig.AroundRaft(P((0, 0, 450), (20000, 0, 450), (20000, 6000, 450), (6000, 18000, 450), (0, 18000, 450)), R)!; Assert.True(cut.P.Count > 4); Assert.True(Math.Abs(Geo.Area(cut.P)) < 0.9 * 23300 * 21300);
+    }
+
     [Fact]
     public void Pit_goes_around_the_raft_with_working_space()
     {

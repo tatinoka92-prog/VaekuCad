@@ -4,7 +4,10 @@ using Vk.Core.Rules;
 namespace Vk.Core.Edit;
 
 /// <summary>Pilotat që vizatohen: diametri, gjatësia, aftësia në shfrytëzim (kN, nga raporti); numri dhe lartësia e kokës 0 = i gjen programi.</summary>
-public sealed record PileSpec(double D = 600, double Length = 18000, double Capacity = 1100, int Count = 0, double H = 0, double Spacing = 0, int Turn = 0);
+public sealed record PileSpec(double D = 600, double Length = 18000, double Capacity = 1100, int Count = 0, double H = 0, double Spacing = 0, int Turn = 0, PileLayout Form = PileLayout.Auto);
+
+/// <summary>Pilotat nën radier: të zgjedhura nga programi, në grupe nën kolonat dhe muret, ose rrjetë e barabartë.</summary>
+public enum PileLayout { Auto, Groups, Grid }
 
 /// <summary>Koka e gjetur për një kolonë ose mur, me pilotat e saj dhe kontrollin.</summary>
 public sealed class CapPlan
@@ -24,6 +27,8 @@ public sealed class CapPlan
     public double Theta { get; init; }
     /// <summary>Momenti i kolonës (kNm) që mbetet te trarët lidhës: koka me një pilotë ose një rresht nuk e mban vetë.</summary>
     public double TieM { get; init; }
+    /// <summary>Pilota më e ngarkuar nën radier në shfrytëzim (kN), me shpërndarjen e pllakës mbi susta; 0 = nuk është radier.</summary>
+    public double Most { get; init; }
     public bool Ok { get; init; }
     public string Why { get; init; } = "";
     /// <summary>Pllaka e përbashkët nën muret e një kafazi: hyn te modeli si radier i vogël mbi pilota.</summary>
@@ -175,19 +180,24 @@ public static partial class FoundDraw
     }
 
     /// <summary>
-    /// Rrjetë pilotash nën një radier: në mes të konturës, me skajet të paktën 15 cm brenda. Pilotat që janë tashmë aty nuk përsëriten.
+    /// Pilotat nën një radier, me skajet të paktën 15 cm brenda. Pa largësi të shkruar dalin nga forca (<see cref="RaftPiles"/>); me largësi, rrjetë e barabartë
+    /// në mes të konturës. Pilotat që janë tashmë aty nuk përsëriten.
     /// </summary>
     public static CapPlan PileGrid(VkProject p, Urim r, FootLoads loads, Element raft, PileSpec s, double angle)
     {
         r = r.For(p.Info); double d = s.D, sp = s.Spacing > 0 ? s.Spacing : Up(r.PileSpacing * d, 50), top = raft.Outline.Max(q => q.Z), in0 = d / 2 + r.CapEdgeMin; var poly = raft.Outline.Select(q => q.XY).ToList(); var holes = raft.Holes.Where(h => h.Count > 2).Select(h => h.Select(q => q.XY).ToList()).ToList();
         var loc = poly.Select(q => q.Rot(-angle)).ToList(); var bb = Geo.BoundsOf(loc); int nx = Math.Max(1, (int)Math.Floor((bb.W - 2 * in0) / sp) + 1), ny = Math.Max(1, (int)Math.Floor((bb.H - 2 * in0) / sp) + 1);
         var there = p.Of(Cat.Foundation).Where(PileDesign.IsPile).Select(e => e.P2.XY).ToList(); var piles = new List<P2>();
+        bool Free(P2 q) => Geo.Inside(poly, q) && Geo.DistToPoly(poly, q) >= in0 - 1 && !holes.Any(h => Geo.Inside(h, q) || Geo.DistToPoly(h, q) < in0 - 1);
+        var mine = there.Where(t => Geo.Inside(poly, t)).ToList(); var auto = s.Spacing > 0 ? null : RaftLayout(p, r, raft, s, angle, mine, Free); if (auto is not null) piles = auto; else
         for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
             {
-                var q = (bb.Center + new P2((i - (nx - 1) / 2.0) * sp, (j - (ny - 1) / 2.0) * sp)).Rot(angle); if (!Geo.Inside(poly, q) || Geo.DistToPoly(poly, q) < in0 - 1 || holes.Any(h => Geo.Inside(h, q) || Geo.DistToPoly(h, q) < in0 - 1) || there.Any(t => (t - q).Len < 2 * d)) continue; piles.Add(q);
+                var q = (bb.Center + new P2((i - (nx - 1) / 2.0) * sp, (j - (ny - 1) / 2.0) * sp)).Rot(angle); if (!Free(q) || there.Any(t => (t - q).Len < 2 * d)) continue; piles.Add(q);
             }
         double area = Math.Abs(Geo.Area(poly)) / 1e6, g = 25 * area * raft.B / 1000; var on = Feet(p, top).Where(c => Geo.Inside(poly, Base(c).XY)).Concat(WallFeet(p, top).Where(w => Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2))).ToList(); double n = loads.Sum(on), cap = (piles.Count + there.Count(t => Geo.Inside(poly, t))) * s.Capacity;
-        return new CapPlan { On = on, Piles = piles, D = d, Length = s.Length, H = raft.B, Spacing = sp, N = n, G = g, Capacity = cap, Midas = loads.Midas(on), Ok = piles.Count > 0 && n + g <= cap, Why = piles.Count == 0 ? "asnjë pilotë nuk nxë këtu" : n + g <= cap ? "" : $"{n + g:0} kN > {cap:0} kN: afro pilotat ose rrit diametrin", Head = top - raft.B + r.PileEmbed };
+        var every = mine.Concat(piles).ToList(); double most = piles.Count == 0 ? 0 : RaftReactions(raft, every, s, PileDemand.Loads(p, raft, r), r, ConcreteClass.Of(p.Info, raft)).Max(); bool each = most <= s.Capacity + 0.5;
+        if (auto is not null && every.Count > 1) sp = every.SelectMany((a, i) => every.Skip(i + 1).Select(b => (a - b).Len)).Min();
+        return new CapPlan { On = on, Piles = piles, D = d, Length = s.Length, H = raft.B, Spacing = sp, N = n, G = g, Capacity = cap, Most = most, Midas = loads.Midas(on), Ok = piles.Count > 0 && n + g <= cap && each, Why = piles.Count == 0 ? "asnjë pilotë nuk nxë këtu" : n + g <= cap ? each ? "" : $"pilota më e ngarkuar mban {most:0} > {s.Capacity:0} kN: afro pilotat ose rrit diametrin" : $"{n + g:0} kN > {cap:0} kN: afro pilotat ose rrit diametrin", Head = top - raft.B + r.PileEmbed };
     }
 
     /// <summary>Koka (kur ka konturë) dhe pilotat, me tipet që njohin fletët K-TH; id-të merren me radhë.</summary>

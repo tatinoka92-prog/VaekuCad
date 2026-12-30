@@ -352,7 +352,7 @@ public sealed partial class PlanEditor
             Load(rk.Midas, rk.N); c.Add(new("Presioni mesatar", Kn1(rk.Sigma), $"≤ {Kn1(rk.Allow)} kPa", rk.Sigma <= rk.Allow + 0.5)); c.Add(new("Forca larg qendrës", Cm(rk.E), $"≤ {Cm(rk.Kern)} cm", rk.E <= rk.Kern));
             if (rk.Worst is { } w)
             {
-                c.Add(new($"Shpimi te {Spot(w)}" + $" me {Cm(RaftH)} cm", Num.F(rk.Punch, "0.00"), "≤ 1.00", rk.Punch <= 1, true, rk.Punch <= 1 ? "" : "Me stafa shpimi llogaritet te fleta K-TH; ose rrit trashësinë."));
+                c.Add(new($"Shpimi te {Spot(w)}" + $" me {Cm(RaftH)} cm", Num.Ratio(rk.Punch), "≤ 1.00", rk.Punch <= 1, true, rk.Punch <= 1 ? "" : "Me stafa shpimi llogaritet te fleta K-TH; ose rrit trashësinë."));
                 if (rk.Punch > 1) c.Add(new("… kalon me trashësi", Cm(rk.NeedH), "cm", true));
             }
             k.Add(new("Pllakë mbi susta: " + Kn1(r.SoilKs / 1000) + " MN/m³", true)); k.Add(new("Kolonat dhe muret: nyje të përbashkëta", true)); k.Add(new("Njihet si themel, jo si soletë kati", true)); return;
@@ -361,7 +361,7 @@ public sealed partial class PlanEditor
         {
             var pads = l.Select(g => g.Pad!).ToList(); if (pads.All(f => f.Strip)) Load(pads.All(f => f.Midas), pads.Max(f => f.N), "kN/m"); else Load(pads.All(f => f.Midas), pads.Where(f => !f.Strip).Sum(f => f.N));
             c.Add(new(Most("Presioni"), Kn1(pads.Max(f => f.Sigma)), $"≤ {Kn1(pads[0].Allow)} kPa", pads.All(f => f.Sigma <= f.Allow + 0.5)));
-            if (pads.Any(f => f.Punch > 0)) c.Add(new(Most("Shpimi"), Num.F(pads.Max(f => f.Punch), "0.00"), "≤ 1.00", pads.All(f => f.Punch <= 1))); if (pads.Any(f => f.Shear > 0)) c.Add(new(Most("Prerja"), Num.F(pads.Max(f => f.Shear), "0.00"), "≤ 1.00", pads.All(f => f.Shear <= 1)));
+            if (pads.Any(f => f.Punch > 0)) c.Add(new(Most("Shpimi"), Num.Ratio(pads.Max(f => f.Punch)), "≤ 1.00", pads.All(f => f.Punch <= 1))); if (pads.Any(f => f.Shear > 0)) c.Add(new(Most("Prerja"), Num.Ratio(pads.Max(f => f.Shear)), "≤ 1.00", pads.All(f => f.Shear <= 1)));
             foreach (var g in pads.Where(f => !f.Ok && f.Why.Length > 0).GroupBy(f => f.Why)) c.Add(new(many ? $"{g.Count()} {(g.Count() == 1 ? "themel nuk kalon" : "themele nuk kalojnë")}" : "Nuk kalon", "", "", false, false, char.ToUpper(g.Key[0]) + g.Key[1..]));
             if (pads.All(f => f.Ok)) c.Add(new("Themelet nuk mbivendosen", "po", "", true));
             if (FoundMode == FoundMode.Pads) c.Add(new("Trarë lidhës (sizmikë)", ties > 0 ? $"{Cm(PadNew.TieB)}×{Cm(PadNew.TieH)}" : WithTies ? "kur vihet fqinji" : "pa ta", "", WithTies, true, WithTies ? "" : "EC8 5.8.2: themelet e veçuara lidhen me trarë në dy drejtime."));
@@ -370,7 +370,7 @@ public sealed partial class PlanEditor
         if (l.Count > 0 && l[0].Cap is not null)
         {
             var caps = l.Select(g => g.Cap!).ToList(); var w = caps.OrderByDescending(x => (x.N + x.G) / Math.Max(1, x.Capacity)).First(); double sp = caps.Where(x => x.Piles.Count > 1).Select(x => x.Spacing).DefaultIfEmpty(0).Min();
-            Load(caps.All(x => x.Midas), caps.Sum(x => x.N)); c.Add(new(many ? "Me peshën, koka më e ngarkuar" : FoundMode == FoundMode.PileGrid ? "Forca me radierin" : "Forca me peshën e kokës", Kn1(w.N + w.G), $"≤ {Kn1(w.Capacity)} kN", w.N + w.G <= w.Capacity + 0.5));
+            Load(caps.All(x => x.Midas), caps.Sum(x => x.N)); c.Add(new(many ? "Me peshën, koka më e ngarkuar" : FoundMode == FoundMode.PileGrid ? "Forca me radierin" : "Forca me peshën e kokës", Kn1(w.N + w.G), $"≤ {Kn1(w.Capacity)} kN", w.N + w.G <= w.Capacity + 0.5)); if (caps.Max(x => x.Most) is > 0 and var top) c.Add(new("Pilota më e ngarkuar", Kn1(top), $"≤ {Kn1(PileNew.Capacity)} kN", top <= PileNew.Capacity + 0.5));
             if (sp > 0) c.Add(new("Largësia mes pilotave", Cm(sp), $"≥ {Cm(r.PileSpacing * w.D)} cm", sp >= r.PileSpacing * w.D - 1, sp >= 2.5 * w.D)); if (FoundMode != FoundMode.PileGrid) { c.Add(new("Skaji i kokës", Cm(r.CapEdgeMin), $"≥ {Cm(r.CapEdgeMin)} cm", true)); if (caps.Any(x => x.Piles.Count > 1 && x.Theta < 89)) c.Add(new("Këndi i shtyllave të betonit", $"{Num.F(caps.Where(x => x.Piles.Count > 1).Min(x => x.Theta), "0")}°", $"≥ {Num.F(r.CapThetaMin, "0")}°", caps.Where(x => x.Piles.Count > 1).Min(x => x.Theta) >= r.CapThetaMin - 0.5)); }
             foreach (var g in caps.Where(x => !x.Ok && x.Why.Length > 0).GroupBy(x => x.Why)) c.Add(new(many ? $"{g.Count()} {(g.Count() == 1 ? "kokë nuk kalon" : "koka nuk kalojnë")}" : "Nuk kalon", "", "", false, false, char.ToUpper(g.Key[0]) + g.Key[1..]));
             if (caps.Any(x => x.Core)) c.Add(new("Tërmeti te kafazi", "pas analizës", "", false, true, "Pilotat e kafazit dalin këtu nga ngarkesat; momentin e tërmetit u jep analiza me pilotat brenda. Dërgo përsëri te MIDAS dhe shiko Rezultatet."));

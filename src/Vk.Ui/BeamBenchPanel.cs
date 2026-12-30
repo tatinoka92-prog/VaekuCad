@@ -52,7 +52,7 @@ sealed class BeamBenchPanel : BenchPanel
 
     void Head(BeamBench b)
     {
-        Head(b.SpanMark, b.SpanText(b.Span), b.Check(b.Span), b.Steel(b.Span).PerM3, b.Sp.Req.Known ? "" : EditView.NoForcesText);
+        Head(b.SpanMark, b.SpanText(b.Span), b.Check(b.Span), b.Steel(b.Span).PerM3, b.Sp.Req.Est ? "pa forca nga analiza: vlerësim nga ngarkesat vertikale, pa tërmet" : b.Sp.Req.Known ? "" : EditView.NoForcesText);
     }
     /// <summary>Kuota e zgjedhur: ana dhe fshirja.</summary>
     void NoteCard(BeamBench b, BeamDim n)

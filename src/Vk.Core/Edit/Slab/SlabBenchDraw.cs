@@ -56,6 +56,8 @@ public sealed partial class SlabBench
         foreach (var s in slabs) foreach (var o in s.Holes) { if (slabs.Any(q => !ReferenceEquals(q, s) && Geo.Inside(q.Outer, Geo.Centroid(o)) && !q.Holes.Any(h => Geo.Inside(h, Geo.Centroid(o))))) continue; Edge(o, Layers.ConcEdge); if (o.Count == 4) foreach (int i in new[] { 0, 1 }) if (WallBench.Clip(m.At(o[i]), m.At(o[i + 2]), 0, 0, w, h) is { } x) d.Add(new Line(x.A, x.B, Layers.Soft)); }
         foreach (var b in Fl.Beams.Where(b => In(b.Poly))) { Fill(b.Poly, Layers.Beam); Edge(b.Poly, Layers.ConcEdge); }
         foreach (var s in Fl.Slabs.Where(s => In(s.Outer))) Edge(s.Outer, Layers.ConcEdge); foreach (var c in Fl.Cuts.Where(c => In(c.Poly))) { Fill(c.Poly, Layers.Cut); Edge(c.Poly, Layers.ConcEdge); }
+        // pilotat nën pllakën e themelit: mbështetjet e saj
+        foreach (var q in Fl.Piles) { var c = m.At(q.C); double rr = q.D / 2 * k; if (c.X + rr < 0 || c.Y + rr < 0 || c.X - rr > w || c.Y - rr > h) continue; d.Add(new Circle(c, rr, Layers.Hidden)); d.L(c - new P2(rr * 0.5, 0), c + new P2(rr * 0.5, 0), Layers.Hidden); d.L(c - new P2(0, rr * 0.5), c + new P2(0, rr * 0.5), Layers.Hidden); }
         // soleta e hapur: kufiri me vijë të ndërprerë blu, kur kati ka edhe të tjera
         if (Fl.Slabs.Count > 1) Edge(S.Outer, Layers.LiveDash, 0.4);
         // ---- akset, me emrat te buza e pamjes

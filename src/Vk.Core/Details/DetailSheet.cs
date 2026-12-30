@@ -215,8 +215,8 @@ public static class DetailSheet
     /// <summary>Vetëm themelet që ka projekti: pllaka, të veçuarat, shiritat, trarët lidhës, pilotat, kokat. Pa themele ende: ato të pllakës.</summary>
     static IEnumerable<string> Found(VkProject p)
     {
-        bool Any(Func<Element, bool> f) => p.Elements.Any(f); bool pads = Any(Footings.IsPad), strips = Any(Footings.IsStrip), caps = Any(PileDesign.IsCap), raft = Any(e => PlanSheet.KindOf(e) == SlabKind.Raft) || !pads && !strips && !caps, piles = Any(PileDesign.IsPile);
-        if (raft) foreach (var id in new[] { "F-01", "F-02", "F-06", "F-07", "F-10", "F-08" }) yield return id; if (pads) yield return "F-03"; if (strips) yield return "F-04"; if (Any(Footings.IsTie)) yield return "F-05"; if (raft) yield return "K-02";
+        bool Any(Func<Element, bool> f) => p.Elements.Any(f); bool pads = Any(Footings.IsPad), strips = Any(Footings.IsStrip), caps = Any(PileDesign.IsCap), raft = Any(PlanSheet.IsRaft) || !pads && !strips && !caps, piles = Any(PileDesign.IsPile);
+        if (raft) foreach (var id in new[] { "F-01", "F-02", "F-06", "F-07", "F-10", "F-08" }) yield return id; if (pads) yield return "F-03"; if (strips) yield return "F-04"; if (Any(Footings.IsTie)) yield return "F-05"; if (raft || caps) yield return "K-02";
         if (piles && raft) yield return "P-01"; if (caps) yield return "P-04"; if (piles) { yield return "P-02"; yield return "P-03"; }
     }
     /// <summary>Shton një fletë gati; kthen faqen e re.</summary>

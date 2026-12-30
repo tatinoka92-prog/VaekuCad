@@ -347,9 +347,9 @@ public static class Checker
             ec.Ids.AddRange(cd.Ids);
             if (cd.Piles.Count > 1)
                 ec.Lines.Add(new("Këndi i shtyllës", "EC2 6.5 (Blévot)", $"{cd.ThetaMin:0}°", $"≥ {r.CapThetaMin:0}°", cd.ThetaMin >= r.CapThetaMin - 0.05, "rrit h"));
-            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.F(cd.NodeRatio, "0.00"), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix));
+            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.Ratio(cd.NodeRatio), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix));
             if (cd.Piles.Count > 1 && cd.Columns.Count > 0)
-                ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.F(cd.VRatio, "0.00"), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
+                ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.Ratio(cd.VRatio), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
             if (cd.PileCapacity > 0)
                 ec.Lines.Add(new("Aftësia e pilotës", "EC7 7.6.2", $"{cd.PileN:0} kN", $"≤ {cd.PileCapacity:0} kN", cd.PileN <= cd.PileCapacity + 0.5, "shto pilota ose zgjati"));
             if (cd.Fail && ec.Lines.All(l => l.Ok))
@@ -389,13 +389,13 @@ public static class Checker
                 }
                 ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat"));
                 if (fd.Turn.Length > 0) ec.Lines.Add(new("Përmbysja", "EC7 6.5.4", fd.Turn, "e ≤ B/3 (tërmeti 0.45·B)", false, "rrit përmasat ose lidhe me trarë"));
-                ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.F(fd.VRatio, "0.00"), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
+                ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.Ratio(fd.VRatio), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
                 if (!fd.IsStrip)
                 {
-                    ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.F(fd.PunchRatio, "0.00"), "≤ 1.00", fd.PunchRatio <= 1, "rrit h"));
+                    ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.Ratio(fd.PunchRatio), "≤ 1.00", fd.PunchRatio <= 1, "rrit h"));
                     ec.Lines.Add(new($"Fitilat Ø{fd.StarterDia:0} në shtypje", "EC2 8.4.4", $"{Num.Cm(fd.StarterAvail)} cm", $"≥ {Num.Cm(fd.StarterLb)} cm",
                                      fd.StarterAvail >= fd.StarterLb - 0.5, "rrit h"));
-                    if (fd.AnchorRatio > 0) ec.Lines.Add(new("Ankorimi i shufrave poshtë", "EC2 9.8.2.2", Num.F(fd.AnchorRatio, "0.00"), "≤ 1.00", fd.AnchorRatio <= 1.005, "Ø më i vogël ose më dendur"));
+                    if (fd.AnchorRatio > 0) ec.Lines.Add(new("Ankorimi i shufrave poshtë", "EC2 9.8.2.2", Num.Ratio(fd.AnchorRatio), "≤ 1.00", fd.AnchorRatio <= 1.005, "Ø më i vogël ose më dendur"));
                     if (fd.Slide is { } sl) ec.Lines.Add(new("Rrëshqitja", "EC7 6.5.3, EC8-5 5.4.1.1", $"H = {sl.H:0} kN ({sl.Combo})", $"≤ {sl.Hold:0} kN" + (fd.SlideOver >= 0.5 && fd.Tied ? $" + {fd.SlideOver:0} kN te trarët lidhës" : ""), !fd.Slides, "lidhe me trarë ose rrit përmasat"));
                 }
                 if (fd.Fail && ec.Lines.All(l => l.Ok))

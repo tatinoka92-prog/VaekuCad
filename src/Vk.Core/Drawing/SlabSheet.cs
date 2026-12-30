@@ -50,13 +50,14 @@ public static class SlabSheet
         var res = new List<Sheet>();
         if (designs.Count == 0) return res;
         foreach (var fd in designs) Number(fd, OwnExtras(fd, r));
+        designs = designs.Select(fd => fd.Cropped()).ToList();
         opt ??= SheetOptions.Auto;
         // katet me të njëjtën zgjedhje me dorë vendosen bashkë (planet në të njëjtin vend, i njëjti format); zakonisht të gjitha
         // kati shumë më i vogël se të tjerët (kulla e shkallës, tarraca mbi ashensor) del më vete, me akset e tij: fletë e vogël, jo bosh
         double Size(SlabFloorDesign fd) { var b = PlanSheet.FloorBox(fd.Fl); return b.W * b.H; }
         // çdo kullë me kornizën, akset dhe katet e veta
         var big = designs.GroupBy(fd => fd.Fl.Tower).ToDictionary(g => g.Key, g => g.Max(Size));
-        bool Small(SlabFloorDesign fd) => Size(fd) < 0.45 * big[fd.Fl.Tower];
+        bool Small(SlabFloorDesign fd) => fd.Patch || Size(fd) < 0.45 * big[fd.Fl.Tower];
         foreach (var g in designs.GroupBy(fd => (Pick: opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd)), Own: Small(fd) ? Owner(fd) : "", fd.Fl.Tower)).OrderBy(g => designs.IndexOf(g.First())))
         {
             var fds = g.ToList(); bool crop = g.Key.Own.Length > 0; var ps = p.Scope(g.Key.Tower);
@@ -133,7 +134,7 @@ public static class SlabSheet
     /// </summary>
     public static List<Sheet>? One(VkProject p, Urim r, SlabFloorDesign fd, Common cm, SheetOptions opt, Func<bool, string> nextCode)
     {
-        r = r.For(p.Info); p = p.Scope(fd.Fl.Tower);
+        r = r.For(p.Info); p = p.Scope(fd.Fl.Tower); fd = fd.Cropped();
         bool split = OwnExtras(fd, r);
         if (split != cm.Extras is not null) return null;      // shtesat hynë ose dolën nga fleta e tyre: ndërtimi i plotë
         Number(fd, split);
@@ -711,14 +712,14 @@ public static class SlabSheet
         ? $"NË KUOTËN {Num.Level(fl.Z)} m ({fl.Levels[0].Name})"
         : $"TIP NË KUOTAT {Num.Level(fl.Levels[0].Elev)} ÷ {Num.Level(fl.Levels[^1].Elev)} m ({fl.Levels[0].Name} ÷ {fl.Levels[^1].Name})";
 
-    static string What(SlabFloorDesign fd) => fd.Raft ? "ARMIMI I RADIERIT" : "ARMIMI I SOLETËS";
+    static string What(SlabFloorDesign fd) => fd.Patch ? fd.Fl.SmallName.EndsWith("kafazit") ? "ARMIMI I PLLAKËS SË KAFAZIT" : "ARMIMI I PLLAKËS SË THEMELIT" : fd.Raft ? "ARMIMI I RADIERIT" : "ARMIMI I SOLETËS";
 
     static string LayerName(SlabLayer l) => l == SlabLayer.Bottom ? "RRJETA E POSHTME" : "RRJETA E SIPËRME";
 
     const string ExtrasName = "SHTESAT E POSHTME";
 
     /// <summary>Kati me traveta ku soleta e plotë është vetëm një rrip i vogël: X dhe Y të një shtrese në të njëjtin plan (jo një fletë për tri pozicione).</summary>
-    static bool OnePlan(SlabFloorDesign fd, SlabLayer layer, Urim r) =>
+    static bool OnePlan(SlabFloorDesign fd, SlabLayer layer, Urim r) => fd.Patch ||
         !fd.Raft && r.SlabOnePlan > 0 && fd.Fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind)) && fd.Sets.Any(s => s.Layer == layer && s.DirX) && fd.Sets.Any(s => s.Layer == layer && !s.DirX)
         && fd.Sets.Count(s => s.Layer == layer) <= r.SlabOnePlan;
 
@@ -1270,6 +1271,8 @@ public static class SlabSheet
         var scales = PlanSheet.Scales.Where(s => s >= r.PlanScale).ToList();
         if (scales.Count == 0) scales.Add(r.PlanScale);
         if (pk.View is int vs) scales = new List<int> { vs };
+        // pllaka e vogël: katër pamjet bashkë në një A2, sa më të mëdha
+        bool patch = designs.All(d => d.Patch); if (patch && pk.View is null) scales = new List<int> { 25, 50 }.Concat(scales).ToList();
         if (fix is not null) scales = new List<int> { fix.Scale };
         // grupet e fletës: dy pamje (X, Y) të së njëjtës shtresë, ose një
         List<List<ViewSpec>> Groups(int n) => n == 1 ? specs.Select(s => new List<ViewSpec> { s }).ToList()
@@ -1280,7 +1283,7 @@ public static class SlabSheet
         var arrs = new List<Arr> { new(1, 1) };
         if (specs.Count > 1) arrs.AddRange(new Arr[] { new(1, 2), new(2, 1) });
         if (perFloor > 2 && !designs.Any(d => d.Raft)) arrs.AddRange(new Arr[] { new(2, 2), new(1, 4), new(4, 1) });
-        if (fix is not null) arrs = new List<Arr> { fix.N };
+        if (fix is not null) arrs = new List<Arr> { fix.N }; var all = arrs;
         var empty = Blocks.BarTable(new BarSchedule(), "TABELA E HEKURIT", "kat").Extents;
         var one = new BarSchedule(); one.Rows.Add(new BarRow(1, 8, "drejt", BarRole.Long, 1000, 1, 1, new List<P2> { new(0, 0), new(0, 1000) }));
         double tableW = Blocks.BarTable(one, "TABELA E HEKURIT", "kat").Extents.W;
@@ -1298,8 +1301,8 @@ public static class SlabSheet
             var u = fix?.U ?? Box.Empty;
             if (fix is null) foreach (var v in made) u.Add(v.Extents);
             // provat: A2 dhe A1 krahasohen sipas letrës gjithsej (në barazim formati më i vogël); A0 vetëm kur s'nxë në to
-            var tries = new List<Try>();
-            var stages = fix is not null ? new[] { new[] { fix.F } } : pk.Format is { } ff ? new[] { new[] { ff } } : new[] { new[] { Formats.A2H, Formats.A1 }, new[] { Formats.A0 } };
+            var tries = new List<Try>(); bool whole = patch && sc < 100 && fix is null && pk.View is null;
+            var stages = fix is not null ? new[] { new[] { fix.F } } : pk.Format is { } ff ? new[] { new[] { ff } } : whole ? new[] { new[] { Formats.A3, Formats.A2H } } : new[] { new[] { Formats.A2H, Formats.A1 }, new[] { Formats.A0 } }; if (whole) arrs = specs.Count > 2 ? new() { new(2, 2), new(4, 1), new(3, 1) } : specs.Count == 2 ? new() { new(1, 2), new(2, 1) } : new() { new(1, 1) }; else if (patch && fix is null) arrs = all;
             foreach (var stage in stages)
             {
                 foreach (var f in stage) foreach (var n in arrs) foreach (bool bl in fix is not null ? new[] { fix.Below } : new[] { false, true }) if (fix is not { Under: true } && (bl ? PlanBelow(f, n) : Plan(f, n)) is { } t) tries.Add(t);
@@ -1456,7 +1459,7 @@ public static class SlabSheet
                 sh.Owners.Add(Owner(g0.D));
                 sh.Notes.AddRange(Notes(p, pl.G, r));
                 foreach (var wn in pl.G.SelectMany(v => v.D.Warnings).Distinct()) sh.Warnings.Add(wn);
-                if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në {(pk.Format ?? Formats.A0).Name} në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
+                if (sc != r.PlanScale && pk.View is null && !patch) sh.Warnings.Add($"Plani nuk nxë në {(pk.Format ?? Formats.A0).Name} në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
                 res.Add((sh, g0.D.Raft));
             }
 

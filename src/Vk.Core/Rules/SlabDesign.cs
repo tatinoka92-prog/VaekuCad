@@ -289,7 +289,16 @@ public sealed class RaftChair
 /// <summary>Armimi i soletave të një kati (ose kati tip): panelet dhe pozicionet e shufrave.</summary>
 public sealed class SlabFloorDesign
 {
-    public PlanSheet.Floor Fl { get; init; } = null!;
+    public PlanSheet.Floor Fl { get => _fl; init => _fl = value; }
+    PlanSheet.Floor _fl = null!;
+    /// <summary>Pllaka e vogël e themelit te një kat me koka ose themele të veçuara (kafazi mbi pilota): fleta e saj vizaton vetëm zonën e vet.</summary>
+    public bool Patch { get; private set; }
+    /// <summary>I njëjti armim me planin e prerë te pllaka; vetë projektimi kur radieri zë katin.</summary>
+    internal SlabFloorDesign Cropped()
+    {
+        if (Patch || !Raft || !Fl.SmallRaft) return this; var mine = Fl.Slabs.Where(s => s.Kind is SlabKind.Raft or SlabKind.Pit).ToList();
+        var c = (SlabFloorDesign)MemberwiseClone(); c._fl = Fl.Only(mine); c.Patch = true; return c;
+    }
     /// <summary>Betoni i llogaritjes: klasa më e ulët e soletave të katit, sepse shufrat kalojnë nga një panel te tjetri.</summary>
     public string Concrete { get; init; } = "";
     public List<SlabPanelDesign> Panels { get; } = new();

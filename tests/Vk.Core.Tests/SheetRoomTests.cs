@@ -71,6 +71,22 @@ public class SheetRoomTests
         Assert.Equal(2, views.Count(s => Marks(s).Count == 2)); Assert.All(sheets, s => { Neat(s); Assert.Empty(s.Warnings); });
     }
 
+    /// <summary>Kokat me dy pilota nuk rrinë më një për fletë gjysmë bosh: dy të tilla hyjnë në të njëjtin A2, me tabelat në fund.</summary>
+    [Fact]
+    public void Two_caps_with_two_piles_share_one_A2()
+    {
+        var p = new VkProject(); p.Levels.Add(new Level { Name = "THEMELI", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3200 }); int id = 0; var r = new Urim();
+        for (int i = 0; i < 2; i++)
+        {
+            double x = i * 8000, h = 1000 + 200 * i; string n = $"{id++}";
+            p.Elements.Add(new Element { Id = "k" + n, Cat = Cat.Column, Mark = $"K{i + 1}", Type = "K40x40", B = 400, H = 400, P1 = new(x, 0, 0), P2 = new(x, 0, 3200) });
+            p.Elements.Add(new Element { Id = "c" + n, Cat = Cat.Foundation, Type = $"KOKË 2P h{h / 10:0}", B = h, Outline = new() { new(x - 1350, -450, 0), new(x + 1350, -450, 0), new(x + 1350, 450, 0), new(x - 1350, 450, 0) } });
+            foreach (double dx in new[] { -900.0, 900 }) p.Elements.Add(new Element { Id = $"p{n}{dx}", Cat = Cat.Foundation, Mark = "PL1", Type = "PILOTA D60", B = 600, H = 600, P1 = new(x + dx, 0, -h - 18000), P2 = new(x + dx, 0, -h + 100) });
+        }
+        var log = new List<string>(); Pipeline.Detail(p, r, log); var caps = Pipeline.SlabSheets(p, r, log, 1, 1, null, "K-TH").Where(s => s.Title.StartsWith("KOK")).ToList();
+        var one = Assert.Single(caps); Assert.Equal(Formats.A2H, one.Format); Assert.Equal(2, one.Owners.Count); Neat(one); Assert.Single(Texts(one), t => t.StartsWith("TABELA E HEKURIT")); Assert.Single(Texts(one), t => t.StartsWith("KONTROLLI I KOKAVE"));
+    }
+
     [Fact]
     public void The_lone_raft_detail_goes_to_the_blank_place_of_a_raft_plan()
     {

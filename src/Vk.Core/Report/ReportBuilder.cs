@@ -140,7 +140,7 @@ public sealed partial class ReportBuilder
     static string SlabName(SlabKind k) => k switch { SlabKind.Ramp => "rampë", SlabKind.Pool => "pllaka e pishinës", SlabKind.HollowCore => "panele alveolare", SlabKind.Predalle => "predalla", SlabKind.Deck => "soletë kompozite mbi llamarinë", SlabKind.Waffle => "soletë kasetonë", SlabKind.Voided => "soletë me boshllëqe", _ => k.ToString().Contains("Joist", StringComparison.Ordinal) || k.ToString().Contains("Rib", StringComparison.Ordinal) ? "soletë me traveta" : "soletë monolite" };
     string FoundText()
     {
-        var l = new List<string>(); var k = _p.Elements.Where(e => e.Cat is Cat.Foundation or Cat.Slab).Select(PlanSheet.KindOf).ToHashSet(); int piles = Model.Piles; if (k.Contains(SlabKind.Raft)) { var t = _p.Elements.Where(e => PlanSheet.KindOf(e) == SlabKind.Raft).Select(e => e.B).Distinct().OrderByDescending(x => x).ToList(); l.Add($"pllakë themeli me trashësi {string.Join(" / ", t.Select(Cm))} cm"); }
+        var l = new List<string>(); var k = _p.Elements.Where(e => e.Cat is Cat.Foundation or Cat.Slab && !PileDesign.IsPile(e)).Select(PlanSheet.KindOf).ToHashSet(); int piles = Model.Piles; if (k.Contains(SlabKind.Raft)) { var t = _p.Elements.Where(PlanSheet.IsRaft).Select(e => e.B).Distinct().OrderByDescending(x => x).ToList(); l.Add($"pllakë themeli me trashësi {string.Join(" / ", t.Select(Cm))} cm"); }
         if (k.Contains(SlabKind.Footing)) l.Add("themele të veçuara dhe shirit"); if (piles > 0) l.Add($"{piles} pilota{(k.Contains(SlabKind.Cap) ? " me koka mbi pilota" : "")}"); return l.Count == 0 ? "" : $"Themeli: {string.Join(", ", l)}.";
     }
 

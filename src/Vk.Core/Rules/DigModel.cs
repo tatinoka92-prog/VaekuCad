@@ -212,7 +212,7 @@ public sealed class Dig
         // disa themele të veçuara: një gropë për të gjitha
         var outer = loops.Where(l => Geo.Area(l) > 0).ToList(); if (outer.Count == 0) outer = loops;
         double all = outer.Sum(l => Math.Abs(Geo.Area(l))); var big = outer.MaxBy(l => Math.Abs(Geo.Area(l)))!;
-        var poly = Math.Abs(Geo.Area(big)) > 0.8 * all ? big : Hull(outer.SelectMany(l => l));
+        var poly = Math.Abs(Geo.Area(big)) > 0.8 * all ? big : Box(Hull(outer.SelectMany(l => l)), p.Grids.Where(g => g.C is null && (g.B - g.A).Len > 1).Select(g => (g.B - g.A).Unit));
         poly = Smooth(Geo.Clean(poly, 5)); if (Geo.Area(poly) < 0) poly.Reverse();
         poly = Smooth(Geo.Clean(Geo.Offset(poly, -sp), 5));
         double bottom = f.Min(e => e.Outline[0].Z - e.B) - r.DigLean;
@@ -245,6 +245,19 @@ public sealed class Dig
         return p;
         bool Try(List<P2> q, out double gain, double loss = 0) { gain = Geo.Area(q) - Geo.Area(p); return q.Count >= 3 && gain >= Math.Min(-1, loss * Geo.Area(p)) && !Edit.PlanEdit.SelfCuts(q) && gain < 0.05 * Geo.Area(p) + 5e6; }
         static P2? Meet(P2 a, P2 b, P2 c, P2 d) { var u = b - a; var v = d - c; double k = u.Cross(v); if (Math.Abs(k) < 1e-6 * u.Len * v.Len) return null; double t = (c - a).Cross(v) / k; double s = (c - a).Cross(u) / k; return t >= 1 - 1e-9 && s >= 1 - 1e-9 ? a + u * t : null; }
+    }
+
+    /// <summary>
+    /// Themele të veçuara dhe koka pilotash jo në një vijë: mbështjellja do të kishte anë pak të thyera, kurse gërmimi hapet drejt. Drejtkëndëshi (më parë
+    /// sipas akseve) merret kur shton më pak se 15% gërmim; objektet në L ose me hark mbeten me mbështjelljen.
+    /// </summary>
+    internal static List<P2> Box(List<P2> hull, IEnumerable<P2> dirs)
+    {
+        if (hull.Count < 5) return hull; double area = Math.Abs(Geo.Area(hull));
+        List<P2> Of(P2 u) { var v = u.Perp; double a = hull.Min(q => q.Dot(u)), b = hull.Max(q => q.Dot(u)), c = hull.Min(q => q.Dot(v)), d = hull.Max(q => q.Dot(v)); return new() { u * a + v * c, u * b + v * c, u * b + v * d, u * a + v * d }; }
+        var axes = dirs.Select(Of).OrderBy(b => Math.Abs(Geo.Area(b))).FirstOrDefault(); if (axes is not null && Math.Abs(Geo.Area(axes)) <= 1.15 * area) return axes;
+        var own = Enumerable.Range(0, hull.Count).Select(i => hull[(i + 1) % hull.Count] - hull[i]).Where(e => e.Len > 1000).Select(e => Of(e.Unit)).OrderBy(b => Math.Abs(Geo.Area(b))).FirstOrDefault();
+        return own is not null && Math.Abs(Geo.Area(own)) <= 1.10 * area ? own : hull;
     }
 
     internal static List<P2> Hull(IEnumerable<P2> pts)

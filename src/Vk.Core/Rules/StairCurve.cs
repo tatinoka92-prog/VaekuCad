@@ -188,7 +188,7 @@ public static class StairCurve
         // përdredhja: tubi me mure t_ef = A/u (EC2 6.3.2), θ = 45°; këmbët e stafave te dy skajet dhe betoni me prerjen bashkë
         double tb = f.B, tef = Math.Max(tb * f.T / (2 * (tb + f.T)), 2 * (cd.Cover + cd.DiaD + Math.Max(cd.DiaB, cd.DiaT) / 2)), ak = Math.Max(1, (tb - tef) * (f.T - tef)), leg = fo.TEd * 1e6 / (2 * ak * r.Fyd) * 1000, nu1 = 0.6 * (1 - r.Fck / 250), tmax = 2 * nu1 * r.Fcd * ak * tef * 0.5 / 1e6, vmax = nu1 * r.Fcd * 0.9 * cd.D * 0.5, use = fo.TEd / tmax + fo.VEd / vmax;
         ch.Add(new($"Përdredhja: këmbët e stafave (TEd = {Num.F(fo.TEd, "0.0")} kNm)", "EC2 6.3.2", $"{cd.AsProvD:0} mm²/m", $"≥ {leg:0} mm²/m", cd.AsProvD >= leg - 1, "dendëso stafat"));
-        ch.Add(new("Përdredhja + prerja: TEd/TRd,max + VEd/VRd,max", "EC2 6.3.2(4)", Num.F(use, "0.00"), "≤ 1", use <= 1.0005, "rrit t"));
+        ch.Add(new("Përdredhja + prerja: TEd/TRd,max + VEd/VRd,max", "EC2 6.3.2(4)", Num.Ratio(use), "≤ 1", use <= 1.0005, "rrit t"));
         ch.Add(new("Ulja nga elementët e fundmë", "EC2 7.4.1(4), 7.4.3", $"{Num.F(fo.Deflection, "0.0")} mm", $"≤ L/250 = {Num.F(lim, "0.0")} mm", fo.Deflection <= lim + 0.05, "rrit t me 1–2 cm ose hekurin"));
         ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4.4", $"{Num.Cm(cd.Line.Knee.Got)} cm", $"≥ {Num.Cm(cd.Line.Knee.Need)} cm", cd.Line.Knee.Got >= cd.Line.Knee.Need - 5, "zgjat pushimin ose zgjidh Ø më të vogël me hap më të dendur"));
         foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Missing))

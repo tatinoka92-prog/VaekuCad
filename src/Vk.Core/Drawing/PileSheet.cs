@@ -626,15 +626,18 @@ public static class PileSheet
         var sch = Schedule(part.SelectMany(cd => cd.Bars.Select(b => (b, cd.Same))));
         var table = Blocks.BarTable(sch, "TABELA E HEKURIT – KOKAT " + string.Join(", ", part.Select(x => x.Mark)), "kokë");
         var sum = Blocks.SummaryTable(sch);
+        var check = CheckTable(part);
+        // dy koka njëra nën tjetrën: tabelat krah njëra-tjetrës në fund, që të dyja të hyjnë në të njëjtën fletë
+        var low = items.Concat(new[] { Beside(Gap, table, sum, check) }).ToList();
         items.Add(Stack(Gap, table, sum));
-        items.Add(CheckTable(part));
+        items.Add(check);
         var notes = CapNotes(p, r, part, refOf);
         var warns = part.SelectMany(x => x.Warnings.Select(w => $"{x.Mark}: {w}")).ToList();
         string title = part.Count == 1 ? $"KOKA MBI PILOTA {part[0].Mark}" + (part[0].Same > 1 ? $" (×{part[0].Same})" : "") + " – ARMIMI"
                                        : $"KOKAT MBI PILOTA {part[0].Mark}÷{part[^1].Mark} – ARMIMI";
         return new Content(items, notes, title, $"1:{sc}", warns)
         {
-            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(),
+            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(), Alt = new() { low },
         };
     }
 

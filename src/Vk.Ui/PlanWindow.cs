@@ -381,7 +381,7 @@ public sealed partial class PlanWindow : Window
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
         _solids = null; if (!OnSheet) _codes.Clear(); Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta" && !OnSheet) Sheet(true); if (OnPo) DrawPo();
-        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); TabsRow(false); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start(); LiveCenters();
+        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat" || _stage == 0 && _galKind != Rib()) FillGallery(); RefreshRight(); StepsRow(); TabsRow(false); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start(); LiveCenters();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });

@@ -317,7 +317,7 @@ public static partial class Components
         const string k = Foundations;
         foreach (var fl in PlanSheet.Floors(p, r).Where(f => f.Lowest))
             foreach (var (s, mark) in Named(fl.Slabs.Where(s => s.Kind == SlabKind.Raft)))
-                res.Add(SlabItem(p, k, fl, s, RaftOwner, SlabSheet.Owner(fl), checks, mark));
+                res.Add(SlabItem(p, k, fl, s, RaftOwner, SlabSheet.Owner(fl), checks, mark is "Themel" or "Radieri" && fl.SmallRaft ? fl.SmallName : mark));
         ComponentItem It(string group, string mark, string dk, string id, IEnumerable<string> ids, int copies, string sec, string sub, string bars, string level, bool manual, bool fail)
         {
             var set = ids.ToHashSet();
@@ -546,7 +546,7 @@ public static partial class Components
         if (el is null) { log.Add("Themeli nuk u gjet."); return new(); }
         var floors = PlanSheet.Floors(p, r);
         bool raft = floors.Any(f => f.Lowest && f.Slabs.Any(s => s.Kind == SlabKind.Raft));
-        if (raft && PlanSheet.KindOf(el) == SlabKind.Raft && !Footings.IsPad(el) && !Footings.IsStrip(el)) return SlabFloorSheets(p, r, elementId, opt, log);
+        if (raft && PlanSheet.IsRaft(el) && !Footings.IsPad(el) && !Footings.IsStrip(el)) return SlabFloorSheets(p, r, elementId, opt, log);
         if (opt.Arranged("K-TH"))
         {
             string? own = PitDesign.Run(p, r).FirstOrDefault(x => x.Id == elementId || x.Ids.Contains(elementId))?.Mark;
