@@ -340,6 +340,15 @@ public class FromScratchTests
         var (ok, text) = Do(s, step.Replace("\"A\"", $"\"{c[0].Id}\"").Replace("\"B\"", $"\"{c[1].Id}\"")); Assert.True(ok, text); Assert.Equal(told, text.Contains("bie fiks mbi"));
     }
 
+    /// <summary>Konsola 65 cm armohet me U: këmbët janë bashkë më të gjata se pjesa përgjatë, kontrolli duhet ta shohë hekurin.</summary>
+    [Fact]
+    public void AShortCantileverWithUBarsIsNotCalledBare()
+    {
+        var p = Frame(new[] { 0.0, 3450 }, 2, 2); p.Elements.Add(new Element { Id = "t", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(-650, 0, 3450), P2 = new P3(0, 0, 3450) });
+        var s = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()); Assert.NotEmpty(s.P.Elements.Single(e => e.Id == "t").Rebar);
+        Assert.All(s.Checks.Where(k => k.Ids.Contains("t")), k => Assert.True(k.HasRebar, $"{k.Mark} {k.Where}: {string.Join("; ", k.Lines.Select(l => $"{l.Name} {l.Value}"))}"));
+    }
+
     /// <summary>Copa e traut që nuk prek asgjë: kontrolli thotë se nuk e mban asgjë, jo se i mungon hekuri.</summary>
     [Fact]
     public void ABeamThatTouchesNothingSaysSo()
@@ -453,6 +462,21 @@ public class FromScratchTests
         // nëntoka dhe katet lart hiqen njëkohësisht: kolona që kalonte katin bosh nuk mbetet me fundin te maja e saj
         var b = new PlanSession(Frame(new[] { -3000.0, 0, 4050, 7470, 10890 }, 2, 2), new PlanFile(), null, Urim.Default.Copy()); Must(b, "{\"do\":\"level_add\",\"above\":\"KATI 0\",\"h\":280,\"count\":1,\"empty\":true}", "KATI 0"); Must(b, "{\"do\":\"levels\",\"above\":1,\"below\":0}", "KATI 0");
         Assert.NotEmpty(b.Live.Of(Cat.Column)); Assert.All(b.Live.Of(Cat.Column), e => Assert.True(Math.Abs(e.P2.Z - e.P1.Z) > 1000, $"{e.Id} {e.P1.Z:0}÷{e.P2.Z:0}"));
+    }
+
+    /// <summary>Kolona që nis nën soletë, sepse ajo poshtë saj u shkurtua: kur hiqen katet, nuk mbetet pa lartësi dhe nuk ngrihet mbi katin e fundit.</summary>
+    [Theory]
+    [InlineData("KATI 6400", "KATI 9600")]
+    [InlineData("KATI 9600", "KATI 12800")]
+    [InlineData("KATI 9600")]
+    [InlineData("KATI 6400")]
+    public void AColumnThatStartsBelowTheFloorFollowsWhenFloorsAreRemoved(params string[] gone)
+    {
+        var s = new PlanSession(Frame(new[] { 0.0, 3200, 6400, 9600, 12800 }, 2, 2), new PlanFile(), null, Urim.Default.Copy());
+        var low = PlanScript.Run(s, JsonNode.Parse("[{\"do\":\"height\",\"ids\":[\"c300\"],\"h\":232}]")!.AsArray(), "KATI 6400", false); Assert.True(low.Ok, low.Text); Assert.Equal(8720, s.Live.Elements.Single(e => e.Id == "c400").P1.Z, 0);
+        Must(s, string.Join(",", gone.Select(g => $"{{\"do\":\"level_delete\",\"name\":\"{g}\",\"close\":true}}")), "KATI 0"); double top = s.Live.Levels.Max(l => l.Elev); Assert.Equal(5 - gone.Length, s.Live.Levels.Count);
+        var here = s.Live.Of(Cat.Column).Where(e => e.P1.X < 1 && e.P1.Y < 1).OrderBy(e => e.P1.Z).ToList(); Assert.All(here, e => Assert.True(e.P2.Z - e.P1.Z > 100, $"{e.Id} {e.P1.Z:0}÷{e.P2.Z:0}"));
+        Assert.Equal(0, here[0].P1.Z, 0); Assert.Equal(top, here[^1].P2.Z, 0); for (int i = 1; i < here.Count; i++) Assert.Equal(here[i - 1].P2.Z, here[i].P1.Z, 0);
     }
 
     [Fact]

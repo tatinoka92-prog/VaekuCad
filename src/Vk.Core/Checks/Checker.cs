@@ -1186,6 +1186,7 @@ public static class Checker
     // =============================================================== trarët
 
     static readonly string[] Imj = { "I", "M", "J" };
+    static CheckLine TooShort(double gap) => new("Drita e traut", "", $"{gap / 10:0} cm", $"≥ {BeamEnds.MinClear / 10:0} cm", false, "copa midis dy mbështetjeve nuk armohet si tra: fshije, ose zgjate murin a kolonën deri te trau tjetër");
     static CheckLine NoSupport() => new("Mbështetja e traut", "", "asnjë kolonë, mur ose tra", "", false, "zgjate deri te elementi që e mban, ose fshije");
 
     static ElementCheck Beam(VkProject p, Element e, Urim r)
@@ -1213,7 +1214,7 @@ public static class Checker
         {
             if (BeamEnds.Clear(p, e) is < BeamEnds.MinClear and { } gap)
             {
-                ec.Lines.Add(new("Drita e traut", "", $"{gap / 10:0} cm", $"≥ {BeamEnds.MinClear / 10:0} cm", false, "copa midis dy mbështetjeve nuk armohet si tra: fshije, ose zgjate murin a kolonën deri te trau tjetër"));
+                ec.Lines.Add(TooShort(gap));
                 return ec;
             }
             if (BeamEnds.Loose(p, e))
@@ -1364,9 +1365,12 @@ public static class Checker
         var all = ln.Rebar.ToList();
         var stirr = all.Where(x => x.Shape is "stafe" or "C" or "kapak" or "rreth" or "spirale").ToList();
         var lng = all.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
+        // trau që nuk e mban asgjë nuk kalon, sado hekur të ketë
+        bool loose = ln.Supports.All(s => s.Kind is SupportKind.None or SupportKind.Knee) && BeamEnds.Loose(p, sp.El); if (loose) ec.Lines.Add(NoSupport());
         if (lng.Count == 0)
         {
-            if (ln.Supports.All(s => s.Kind is SupportKind.None or SupportKind.Knee) && BeamEnds.Loose(p, sp.El)) { ec.Lines.Add(NoSupport()); return ec; }
+            if (loose) return ec;
+            if (sp.Left is not null && sp.Right is not null && sp.Face1 - sp.Face0 < BeamEnds.MinClear) { ec.Lines.Add(TooShort(Math.Max(0, sp.Face1 - sp.Face0))); return ec; }
             double need = Math.Max(asMin, ec.AsReq);
             ec.Lines.Add(new("Hekuri gjatësor", "EC2 9.2.1.1 / MIDAS", "mungon", $"As ≥ {need:0} mm² sipër dhe poshtë", false,
                 $"duhet sipër/poshtë As ≥ {need:0} mm² (p.sh. {Bars(need, r.BeamDia)})"));
@@ -2262,9 +2266,14 @@ public static class Checker
     static double AlongAxis(RebarSet x, P2 u)
     {
         double tot = x.CurveLength; if (tot < 1) return 0;
-        double s = 0;
-        for (int i = 1; i < x.Curve.Count; i++) s += Math.Abs((x.Curve[i] - x.Curve[i - 1]).XY.Dot(u));
-        return s / tot;
+        double s = 0, on = 0, off = 0;
+        for (int i = 1; i < x.Curve.Count; i++)
+        {
+            var d = x.Curve[i] - x.Curve[i - 1]; double l = Math.Abs(d.XY.Dot(u)); s += l;
+            if (l >= 0.7 * d.Len) on = Math.Max(on, l); else off = Math.Max(off, d.Len);
+        }
+        // shufra e shkurtër me dy këmbë (konsola 60–70 cm): këmbët bashkë janë më të gjata se pjesa përgjatë, por ajo mbetet gjatësore
+        return on > off ? Math.Max(0.5, s / tot) : s / tot;
     }
 
     /// <summary>Kuota z ku shufra (e zhvendosur me o) pret rrafshin pingul me aksin në largësinë x.</summary>

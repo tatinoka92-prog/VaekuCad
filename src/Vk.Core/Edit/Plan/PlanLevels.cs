@@ -128,12 +128,17 @@ public static partial class PlanLevels
             if (e.Role.Length > 0) { if (Gone(hi)) drop.Add(e); continue; }                       // pilota nën themelin e fshirë
             bool one = lo is not null && (hi is null || c.Next(lo) == hi || hi == lo);            // vetëm një kat i lartë
             // edhe ajo që kalonte disa kate, kur nuk mbetet asnjë prej tyre: fundi dhe maja do binin në të njëjtën kuotë
-            bool flat = !one && lo is not null && hi is not null && Math.Abs(c.Map(hi.Elev) - c.Map(lo.Elev)) < 1;
+            // (kolona që nis mes dy kateve, sepse ajo poshtë saj u shkurtua, matet nga fundi i vet)
+            bool stands = e.Cat is Cat.Column or Cat.Wall; double zb = Math.Min(e.P1.Z, e.P2.Z), zt = e.Cat == Cat.Wall ? PlanLevel.Top(e) : Math.Max(e.P1.Z, e.P2.Z);
+            bool flat = !one && (lo is not null && hi is not null ? Math.Abs(c.Map(hi.Elev) - c.Map(lo.Elev)) < 1 : stands && zt > zb + 1 && Math.Abs(c.Map(zt) - c.Map(zb)) < 1);
             if (Gone(lo) && one || flat) { drop.Add(e); continue; }
+            // kolona e shkurtuar nën soletën që hiqet bashkë me gjithçka mbi të (parapeti i ulët mbi soletë mbetet)
+            if (stands && lo is not null && hi is null && c.Next(lo) is { } up && zt - lo.Elev > (up.Elev - lo.Elev) / 2 && zt < up.Elev && c.Old.SkipWhile(l => l != up).All(l => Gone(l))) { drop.Add(e); continue; }
             // maja dhe gjithçka mbi të u fshi: mbaron te kati i fundit që mbetet, ose hiqet kur mbi fundin e vet nuk mbetet asnjë
-            if (lo is null || hi is null || !Gone(hi) || c.Old.SkipWhile(l => l != hi).Any(l => !Gone(l))) continue;
+            if (lo is null && !stands || hi is null || !Gone(hi) || c.Old.SkipWhile(l => l != hi).Any(l => !Gone(l))) continue;
             // edhe kur fundi i vet ngrihet te po ai kat, sepse u hoqën njëkohësisht nëntoka dhe katet lart
-            if (c.Old.TakeWhile(l => l != hi).SkipWhile(l => l != lo).Skip(1).LastOrDefault(l => !Gone(l)) is { } last && newOf[last].Elev - c.Map(lo.Elev) > 1) cut[e] = last; else drop.Add(e);
+            double from = lo?.Elev ?? zb;
+            if (c.Old.LastOrDefault(l => l.Elev > from + 1 && l.Elev < hi.Elev && !Gone(l)) is { } last && newOf[last].Elev - c.Map(from) > 1) cut[e] = last; else drop.Add(e);
         }
 
         // ---- katet e reja: struktura e një kati tjetër, dhe kolonat e muret e katit poshtë ndalen te soleta e re
