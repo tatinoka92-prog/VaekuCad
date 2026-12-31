@@ -145,7 +145,7 @@ public sealed partial class PlanEditor
     {
         if (UnderFind(_raw, _tol, SnapMode.Face) is not { } f || DrawingOf(f.U) is not { } d) { Message = "Kliko mbi konturin e një kolone të sfondit"; return; }
         var hit = d.Paths[f.Path]; if (Closed(hit, f.U) is null) { Message = "Kjo vijë nuk është kontur i mbyllur 15 deri 300 cm: merre me \"Merr vijën\""; return; }
-        var lines = new List<PlanLine>(); var at = Lv.Els.Where(e => e.Cat == Cat.Column).Select(e => Geo.Centroid(e.Poly)).ToList();
+        var lines = new List<PlanLine>(); bool own = OwnStorey(out _); var at = Lv.Els.Where(e => e.Cat == Cat.Column && !(own && e.Below)).Select(e => Geo.Centroid(e.Poly)).ToList();
         foreach (var (p, c, box) in d.Paths.Where(p => p.L == hit.L).Select(p => (P: p, C: Closed(p, f.U))).Where(x => x.C is not null).Select(x => (x.P, x.C!.Value.C, x.C.Value.B)).OrderByDescending(x => x.B.W * x.B.H))
         {
             // i njëjti kontur dy herë (vija dhe mbushja), ose kolonë që është vendosur

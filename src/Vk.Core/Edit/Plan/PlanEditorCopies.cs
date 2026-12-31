@@ -124,7 +124,7 @@ public sealed partial class PlanEditor
     {
         Cancel(); if (Tool != PlanTool.Column) Tool = PlanTool.Column;
         // kolona kthehet si rrjeta e vet; këndi te paneli shtohet mbi të
-        double turn = ColAngle; var ops = FreeCrossings().Select(c => { ColAngle = turn + c.Deg; var o = AddOp(c.At); ColAngle = turn; return o; }).OfType<PlanOp>().Where(o => o.New is { Count: > 0 }).ToList(); if (ops.Count == 0) { Message = "Çdo kryqëzim aksesh ka kolonën e vet"; Changed?.Invoke(); return 0; }
+        double turn = ColAngle; var ops = FreeCrossings().Select(c => { ColAngle = turn + c.Deg; var o = AddOp(c.At); ColAngle = turn; return o; }).OfType<PlanOp>().Where(o => o.New is { Count: > 0 }).ToList(); if (ops.Count == 0) { Message = FreeCrossings().Count > 0 && LineNote.Length > 0 ? $"Kolona: {LineNote}" : "Çdo kryqëzim aksesh ka kolonën e vet"; Changed?.Invoke(); return 0; }
         var ids = S.NewIds(ops.Sum(o => o.New!.Count)); int k = 0; foreach (var o in ops) { int c = o.New!.Count; o.New = ids.GetRange(k, c); k += c; o.With = o != ops[0]; }
         ops[0].Text = ops.Count == 1 ? ops[0].Text : $"+ {ops.Count} kolona {ColShapes.TypeOf(ColBox.B, ColRound ? 0 : ColBox.H, ColOutline)[2..].Replace('x', '×')} te kryqëzimet e akseve";
         bool ok = Do(ops); if (ok) Message = ops[0].Text; Update(); return ok ? ops.Count : 0;

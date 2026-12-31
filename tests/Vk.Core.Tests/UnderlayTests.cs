@@ -176,6 +176,21 @@ public class UnderlayEditorTests
         e.SetTool(PlanTool.Back); e.UnderMode = UnderMode.Columns; e.Click(On(e.OneUnder!, 100, 150), Tol); Assert.Contains("janë vendosur", e.Message); e.S.Undo(); Assert.Empty(e.S.Live.Elements);
     }
 
+    /// <summary>"Merr kolonat" kat pas kati: te plani i KATIT 1 kolonat që mbarojnë aty janë të katit poshtë, të rejat vihen mbi to.</summary>
+    [Fact]
+    public void Columns_taken_floor_by_floor_stand_on_each_plan()
+    {
+        var d = new UnderDrawing { Name = "k.dxf", Layers = { "KOLONA" } }; foreach (int x in new[] { 0, 5000 }) d.Paths.Add(new() { L = 0, C = true, P = new[] { x - 200, -150, x + 200, -150, x + 200, 150, x - 200, 150 }.Select(v => v * 10).ToArray() });
+        var p = new VkProject { Levels = { new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3000 }, new Level { Name = "KATI 2", Elev = 6000 } } }; var e = new PlanEditor(new PlanSession(p, new PlanFile(), null, new Urim()), p.Levels[0]) { All = false };
+        e.SetTool(PlanTool.Back); e.AddUnder(d, all: true);
+        for (int k = 0; k < 2; k++)
+        {
+            e.Open(e.S.Live.Levels[k]); e.SetTool(PlanTool.Back); e.UnderMode = UnderMode.Columns; e.Click(On(e.S.Notes.Unders[0], 200, 0), Tol); Assert.Equal("2 kolona nga shtresa KOLONA", e.Message);
+            Assert.Equal(2, e.S.Live.Of(Cat.Column).Count(c => Math.Abs(c.P1.Z - 3000 * k) < 1));
+        }
+        Assert.Equal(4, e.S.Live.Of(Cat.Column).Count());
+    }
+
     [Fact]
     public void A_second_file_of_the_same_building_falls_on_the_first()
     {

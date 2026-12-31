@@ -829,10 +829,12 @@ public sealed partial class PlanEditor
     }
 
     static double DistSeg(P2 a, P2 b, P2 q) { var d = b - a; double t = d.Len < 1 ? 0 : Math.Clamp((q - a).Dot(d) / d.Dot(d), 0, 1); return (a + d * t - q).Len; }
+    /// <summary>"Vetëm ky kat" është kati mbi këtë kuotë: kolona ose muri që mbaron këtu (Below) i përket katit poshtë. Vetëm te plani i fundit nuk ka kat tjetër.</summary>
+    bool OwnStorey(out List<Level> lv) { lv = S.Live.LevelsOf(Level.Tower); return !All && lv.IndexOf(Level) is >= 0 and var k && k + 1 < lv.Count; }
+
     List<(double Z0, double Z1)> Storeys1(P2 q, (P2 A, P2 B)? to)
     {
-        // "vetëm ky kat" është kati mbi këtë kuotë: kolona ose muri që mbaron këtu (Below) i përket katit poshtë dhe nuk e jep katin; vetëm te plani i fundit nuk ka kat tjetër
-        var lv = S.Live.LevelsOf(Level.Tower); int k = lv.IndexOf(Level); bool own = !All && k >= 0 && k + 1 < lv.Count;
+        bool own = OwnStorey(out var lv); int k = lv.IndexOf(Level);
         var near = Lv.Els.Where(e => e.Cat == Cat.Column && !(own && e.Below)).OrderBy(e => (e.A - q).Len).ToList();
         // muri që lidhet me një mur tjetër merr katet e tij, që kafazi të ngjitet njësoj
         if (to is { } s && Lv.Els.Where(e => e.Cat == Cat.Wall && !e.Below).Select(e => (E: e, D: Math.Min(DistSeg(e.A, e.B, s.A), DistSeg(e.A, e.B, s.B)))).Where(x => x.D < x.E.E.B / 2 + 40).OrderBy(x => x.D).Select(x => x.E).FirstOrDefault() is { } wall) near = new() { wall };

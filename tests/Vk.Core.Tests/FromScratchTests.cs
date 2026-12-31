@@ -241,6 +241,15 @@ public class FromScratchTests
         up.All = true; up.Click(new P2(5600, 0), 10); Assert.Equal(n + 2, s.Live.Of(Cat.Column).Count()); Assert.Contains("vetëm KATI 1", up.Message);      // kjo mbaron te KATI 1
     }
 
+    /// <summary>"Te kryqëzimet e lira" te një plan ku kolonat mbarojnë: me "gjithë katet" thotë pse nuk vendos gjë, me "vetëm ky kat" i vazhdon lart.</summary>
+    [Fact]
+    public void ColumnsAtTheCrossingsContinueUpwardsOnlyInThisStorey()
+    {
+        var s = New("5 5", "5", above: 2); var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; ed.SetTool(PlanTool.Column); Assert.Equal(6, ed.ColumnsAtCrossings());
+        var up = new PlanEditor(s, PlanScript.LevelOf(s.Live, "KATI 1")!); up.SetTool(PlanTool.Column); Assert.Equal(0, up.ColumnsAtCrossings()); Assert.Contains("vetëm KATI 1", up.Message);
+        up.All = false; Assert.Equal(6, up.ColumnsAtCrossings()); Assert.Equal(12, s.Live.Of(Cat.Column).Count()); Assert.Empty(SamePlace.Find(s.Live, Cat.Column));
+    }
+
     /// <summary>Vizatimi kat pas kati, "vetëm ky kat": kolona dhe muri i planit të KATIT 1 qëndrojnë mbi KATIN 1, jo në katin poshtë ku janë ato të vizatuara më parë.</summary>
     [Fact]
     public void FloorByFloorTheNewStoreyIsTheOneAboveThePlan()
