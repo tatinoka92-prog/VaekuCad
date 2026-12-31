@@ -166,7 +166,7 @@ public sealed partial class PlanEditor
     public int BeamsOnAxes()
     {
         Cancel(); if (Tool != PlanTool.Beam) Tool = PlanTool.Beam; bool split = Split; Split = true; List<PlanOp> ops; try { ops = FreeSpans().SelectMany(x => LineOps(x.A, x.B)).ToList(); } finally { Split = split; }
-        LineNote = ""; var add = ops.Where(o => o.Kind == PlanKinds.AddBeam).ToList(); if (add.Count == 0) { Message = "Mes kolonave të akseve ka tashmë trarë"; Changed?.Invoke(); return 0; }
+        LineNote = ""; var add = ops.Where(o => o.Kind == PlanKinds.AddBeam).ToList(); if (add.Count == 0) { Message = Lv.Els.Count(e => e.Cat is Cat.Column or Cat.Wall) < 2 ? "Trarët shkojnë nga kolona te kolona: vër më parë kolonat te kryqëzimet e akseve" : "Mes kolonave të akseve ka tashmë trarë"; Changed?.Invoke(); return 0; }
         // rreshti i listës mban emrin e të gjithëve: trarët e parët, qoshet pas tyre
         ops = add.Concat(ops.Where(o => o.Kind != PlanKinds.AddBeam)).ToList(); var ids = S.NewIds(add.Sum(o => o.New!.Count)); int k = 0; foreach (var o in add) { int c = o.New!.Count; o.New = ids.GetRange(k, c); k += c; }
         foreach (var o in ops) o.With = o != ops[0]; int floors = Levels().Count(), here = add.Sum(o => o.Z!.Count(z => Math.Abs(z[0] - BeamTop(Level, (o.Poly![0] + o.Poly[^1]) / 2)) < 1));

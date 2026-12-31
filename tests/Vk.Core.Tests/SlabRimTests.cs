@@ -41,4 +41,13 @@ public class SlabRimTests
         // shufrat rreth hapjes mbeten
         Assert.Contains(c.Run().Sets, s => s.Role == SlabSet.Trim);
     }
+
+    /// <summary>Strehë pa hapje përtej traut të skajit: 35 cm armohet, 15 cm thotë çfarë mungon, jo vetëm "mungon rrjeta".</summary>
+    [Fact]
+    public void A_strip_beyond_the_edge_beam_is_reinforced_from_30_cm()
+    {
+        SlabCase Eave(double w) => SlabCase.Room(5000, 5000).Slab(200, 0, 0, 0, 5000, 0, 5000, 5000, 0, 5000).Slab(200, 0, 0, -150 - w, 5000, -150 - w, 5000, 0, 0, 0);
+        var c = Eave(350); Assert.Equal(2, c.Run().Panels.Count); var ck = Check(c); Assert.NotEqual(Status.NoRebar, ck.Status); Assert.DoesNotContain(ck.Lines, l => l.Value == "mungon");
+        var bad = Check(Eave(150)); var line = Assert.Single(bad.Lines); Assert.False(line.Ok); Assert.Equal("Gjerësia jashtë trarëve", line.Name); Assert.Contains("fshije", line.Fix);
+    }
 }

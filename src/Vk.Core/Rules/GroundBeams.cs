@@ -86,13 +86,18 @@ public static class GroundBeams
                 bool held = p.Elements.Any(e => e.Cat is Cat.Column && Math.Max(e.P1.Z, e.P2.Z) >= z0 - 100 && Base(e).Z < z0 - 100 && Columns.DistToSeg(Base(e).XY, a, b.P2.XY) <= b.B / 2 + 300
                                                 || e.Cat is Cat.Wall && Base(e).Z < z0 - 100 && Base(e).Z + e.H >= z0 - 100
                                                    && new[] { a, b.P2.XY, (a + b.P2.XY) / 2 }.Any(q => Columns.DistToSeg(q, e.P1.XY, e.P2.XY) <= e.B / 2 + 300));
-                if (held) continue;
+                // mbi një kat tjetër (kolona e poshtme e zhvendosur ose e fshirë) është tra kati që s'mbështetet mirë, jo tra themeli mbi tokë
+                held = held || Footings.Held(p, b, 1500) || p.Elements.Any(e => e != b && e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && e.Outline.Max(q => q.Z) < z0 - 1000
+                                                                            && Geo.Inside(e.Outline.Select(q => q.XY).ToList(), (a + b.P2.XY) / 2));
+                if (held) { if (b.Role == Role) { b.Role = ""; b.Ground = null; } continue; }
                 g = new GroundBeam { H = b.H };
             }
             b.Role = Role;
             if (b.Ground is { } o) { o.H = g.H; o.Bf = g.Bf; o.Hf = g.Hf; o.Off = g.Off; o.Flange = g.Flange; }
             else b.Ground = g;
         }
+        // roli pa të dhënat e veta (p.sh. një kopje te një kat tjetër, ose kati poshtë u fshi): tra i zakonshëm
+        foreach (var b in p.Of(Cat.Beam)) if (b.Role == Role && b.Ground is null) b.Role = "";
     }
 
     /// <summary>Daljet e pllakës majtas dhe djathtas aksit të traut (mesatarja në tri vende), ose null kur pllaka nuk është krah.</summary>

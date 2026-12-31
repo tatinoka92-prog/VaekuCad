@@ -374,6 +374,7 @@ public static class Walls
             foreach (var v in br) if (u.Count == 0 || v - u[^1] > 5) u.Add(v);
             // gjendja e çdo intervali: 0 bosh, 1 plot, 2 hapje (me z-në e boshllëkut)
             var cells = new List<(double U0, double U1, int State, double Z0, double Z1, string Kind, double T, double C, List<Element> Els)>();
+            var fills = new List<(List<(double A, double B)> Filled, double Fl, double Lo, double Hi, string? Hole)>();
             for (int i = 0; i + 1 < u.Count; i++)
             {
                 double um = (u[i] + u[i + 1]) / 2;
@@ -383,18 +384,29 @@ public static class Walls
                 var holes = ops.Where(o => o.U0 - 1 <= um && um <= o.U1 + 1).ToList();
                 var filled = Subtract(Union(iv), holes.Select(h => (Math.Max(h.Z0, b0), Math.Min(h.Z1, b1))).Where(q => q.Item2 > q.Item1).ToList());
                 double fl = filled.Sum(q => q.B - q.A);
-                int state = fl >= 0.9 * bh ? 1 : fl <= 0.1 * bh ? 0 : 2;
-                double mz0 = b0, mz1 = b1; string kind = "derë";
-                if (state == 2)
-                {
-                    var miss = Subtract(new List<(double A, double B)> { (b0, b1) }, filled.Select(q => (q.A, q.B)).ToList());
-                    var big = miss.OrderByDescending(q => q.B - q.A).First();
-                    mz0 = big.A; mz1 = big.B;
-                    kind = holes.FirstOrDefault().Kind ?? (mz0 - b0 < 50 ? "derë" : "dritare");
-                }
                 double t = cov.Count > 0 ? cov.Max(x => x.T) : 0, c = cov.Count > 0 ? cov.Average(x => x.C) : ln.C;
-                cells.Add((u[i], u[i + 1], state, mz0, mz1, kind, t, c, cov.Select(x => x.E).ToList()));
+                cells.Add((u[i], u[i + 1], fl <= 0.1 * bh ? 0 : 1, b0, b1, "derë", t, c, cov.Select(x => x.E).ToList()));
+                fills.Add((filled, fl, iv.Count > 0 ? iv[0].A : b0, iv.Count > 0 ? iv.Max(q => q.B) : b1, holes.FirstOrDefault().Kind));
             }
+            // muri që në gjithë gjatësinë mbaron nën kat ose nis mbi të (maja −30 cm, fundi i katit sipër −30 cm) është mur i plotë, jo hapje
+            var reach = new List<(double Z0, double Z1)>();
+            for (int i = 0; i < cells.Count;)
+            {
+                int e = i + 1; if (cells[i].State == 0) { reach.Add((b0, b1)); i++; continue; }
+                while (e < cells.Count && cells[e].State != 0) e++;
+                double lo = fills.Skip(i).Take(e - i).Min(x => x.Lo), hi = fills.Skip(i).Take(e - i).Max(x => x.Hi); bool less = hi - lo < 0.9 * bh;
+                double z0 = less ? lo : b0, z1 = less ? hi : b1;
+                for (; i < e; i++)
+                {
+                    reach.Add((z0, z1)); if (fills[i].Fl >= 0.9 * (z1 - z0)) continue;
+                    var big = Subtract(new List<(double A, double B)> { (z0, z1) }, fills[i].Filled.Select(q => (q.A, q.B)).ToList()).OrderByDescending(q => q.B - q.A).First();
+                    cells[i] = cells[i] with { State = 2, Z0 = big.A, Z1 = big.B, Kind = fills[i].Hole ?? (big.A - z0 < 50 ? "derë" : "dritare") };
+                }
+            }
+            // ku muri vazhdon te kati tjetër (mes tyre vetëm trau ose soleta, deri 90 cm), copa shkon deri te kati; përndryshe mbaron ku mbaron betoni
+            bool Over(Panel x, double ua, double ub) => Math.Min(x.Ub, ub) - Math.Max(x.Ua, ua) > 100;
+            double Top(double z, double ua, double ub) => b1 - z <= 900 && ln.Panels.Any(x => x.Z1 > b1 + 300 && x.Z0 <= b1 + 300 && Over(x, ua, ub)) ? b1 : z;
+            double Foot(double z, double ua, double ub) => z - b0 <= 900 && ln.Panels.Any(x => x.Z0 < b0 - 300 && x.Z1 >= b0 - 300 && Over(x, ua, ub)) ? b0 : z;
             // bashko intervalet në copa (boshllëqet e ndajnë murin)
             int j = 0;
             while (j < cells.Count)
@@ -415,10 +427,12 @@ public static class Walls
                         opl[^1] = opl[^1] with { U1 = c.U1 };
                     else opl.Add(new WallOpening(c.U0, c.U1, c.Z0, c.Z1, c.Kind));
                 }
-                var els = run.SelectMany(x => x.Els).Distinct().ToList();
+                // hekuri i katit i takon murit që e mbush katin, jo atij të katit fqinj që hyn vetëm pak në të
+                var els = run.SelectMany(x => x.Els).Distinct().OrderBy(q => ps.Where(x => ReferenceEquals(x.E, q)).Max(x => Math.Min(x.Z1, b1) - Math.Max(x.Z0, b0)) >= 0.6 * bh ? 0 : 1).ToList();
                 var solid = run.Where(x => x.State == 1).ToList();
                 double tt = run.Max(x => x.T), cc = (solid.Count > 0 ? solid : run).Average(x => x.C);
-                res.Add(new Piece(b0, b1, run[0].U0, run[^1].U1, tt, cc, opl, els));
+                var (r0, r1) = reach[s0]; double ua0 = run[0].U0, ub0 = run[^1].U1;
+                res.Add(new Piece(Foot(r0, ua0, ub0), Top(r1, ua0, ub0), ua0, ub0, tt, cc, opl, els));
             }
         }
         return res;

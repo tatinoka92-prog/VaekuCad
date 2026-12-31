@@ -303,6 +303,8 @@ Kodi: `Edit/Plan/PlanEditorSpans.cs`.
 - Kolona dhe muri shkojnë nga ai kat deri te i pari sipër tij, me lartësinë e **atij** kati; zbritjet nga kati (p.sh. maja −15 cm) mbeten të njëjta. Dera mbetet në vendin e vet.
 - Trau dhe soleta vihen në kuotën e katit. Shkalla shpërndahet në lartësinë e re; ngjitja e re e shkallareve tregohet te pasojat.
 - Ku ka tashmë element në atë vend, kopja nuk vihet dhe thuhet cili është; me "zëvendëso" ai i vjetri hiqet.
+- Themeli nuk preket: trau ose soleta e katit nuk kopjohet as nuk e zëvendëson traun, pllakën ose kokën e themelit poshtë saj.
+- Soletë e vizatuar ose e kopjuar mbi një tjetër në të njëjtën kuotë: te pasojat del menjëherë me të kuqe sa m² mbulohen dy herë.
 - Mbi katin e fundit kolonat dhe muret nuk kopjohen. Te kullat dalin vetëm katet e asaj kulle dhe të përbashkëtat.
 
 **Lartësia** (karta te kolona dhe muri): **Maja** dhe **Fundi** në cm nga kati i vet (+ ngrihet, − ulet), ose **Lartësia** si vlerë.

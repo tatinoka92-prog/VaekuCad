@@ -480,9 +480,10 @@ public sealed class RebarSet
             // U dhe L në plan (kapëset e mureve, L e qosheve) dhe horizontalet e thyera janë shufra të hapura, jo stafa
             if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L" or "kthese" or "hark")) return BarRole.Stirrup;
             if (zr > 3 * xy) return BarRole.Long;
-            // fitili me këmbë të gjatë (themel i hollë): pjesa më e gjatë është vertikale dhe është shumica e shufrës
+            // fitili me këmbë të gjatë (themel i hollë) dhe shufra e kolonës së shkurtër me këmbë e kapak: pjesa më e gjatë është vertikale dhe është
+            // shumica e shufrës
             var m = Curve.Zip(Curve.Skip(1)).Select(g => g.Second - g.First).OrderByDescending(v => v.Len).First();
-            return Curve.Count == 3 && Math.Abs(m.Z) > 3 * m.XY.Len && m.Len > 0.5 * CurveLength ? BarRole.Long : BarRole.Other;
+            return Curve.Count is 3 or 4 && Math.Abs(m.Z) > 3 * m.XY.Len && m.Len > 0.5 * CurveLength ? BarRole.Long : BarRole.Other;
         }
     }
 }

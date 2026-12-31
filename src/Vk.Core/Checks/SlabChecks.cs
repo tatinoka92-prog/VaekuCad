@@ -151,8 +151,9 @@ public static class SlabChecks
     }
 
     /// <summary>Soleta nga e cila shkalla ose kafazi ka lënë vetëm një buzë nën 30 cm pranë trarëve: nuk ka panel për të armuar; null kur ka.</summary>
-    static CheckLine? Rim(PlanSheet.Floor fl, PlanSheet.SlabEl s) => s.Kind == SlabKind.Solid && s.Holes.Count > 0 && PlanSheet.ClearWidth(fl, fl.Supports, s) < 300
-        ? new("Buza rreth hapjes", "EC2 9.3.1.4", "vetëm buzë", "nën 30 cm: derdhet me traun, pa rrjetë më vete", true) : null;
+    static CheckLine? Rim(PlanSheet.Floor fl, PlanSheet.SlabEl s) => s.Kind != SlabKind.Solid || PlanSheet.ClearWidth(fl, fl.Supports, s) is var w && w >= 300 ? null
+        : s.Holes.Count > 0 ? new("Buza rreth hapjes", "EC2 9.3.1.4", "vetëm buzë", "nën 30 cm: derdhet me traun, pa rrjetë më vete", true)
+        : new("Gjerësia jashtë trarëve", "EC2 9.3.1.4", w < 1 ? "0 cm" : $"nën {w / 10 + 10:0} cm", "≥ 30 cm që të ketë rrjetën e vet", false, w < 1 ? "soleta është e tëra mbi trarët: fshije" : "zgjeroje, ose fshije dhe zgjero traun");
 
     /// <summary>Kontrolli i soletave dhe radierit që armon programi; <paramref name="ids"/> = vetëm planet me këto elemente.</summary>
     /// <param name="designs">Projektimet e gatshme të të gjitha planeve (<see cref="All"/>); null = llogariten këtu.</param>
@@ -185,10 +186,10 @@ public static class SlabChecks
         foreach (var e in mine.Values.Where(e => !done.Contains(e.Id) && (ids is null || ids.Contains(e.Id))))
         {
             var ec = Checker.Panel(p, e, r, e.Cat == Cat.Foundation);
-            if (ec.Status == Status.NoRebar && e.Cat == Cat.Slab && e.Holes.Count > 0
+            if (ec.Status == Status.NoRebar && e.Cat == Cat.Slab
                 && (floors ??= PlanSheet.Floors(p, r)).SelectMany(fl => fl.Slabs.Where(s => Same(p, fl, s).Contains(e.Id)).Select(s => Rim(fl, s))).FirstOrDefault(l => l is not null) is { } l)
             {
-                ec.HasRebar = true; ec.Lines.Clear(); ec.Lines.Add(l);
+                ec.HasRebar = l.Ok; ec.Lines.Clear(); ec.Lines.Add(l);
             }
             yield return ec;
         }

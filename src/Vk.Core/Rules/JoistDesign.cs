@@ -21,7 +21,7 @@ public sealed class JoistDir
     /// <summary>Faqet e mbështetjeve të brinjës përfaqësuese (më e gjata te panelet jo-drejtkëndëshe).</summary>
     public P2[] Face { get; } = new P2[2];
     /// <summary>Drejtimi i parë (X në tekste) ose i dyti (Y).</summary>
-    public bool First { get; init; } = true;
+    public bool First { get; internal set; } = true;
     /// <summary>Te të kryqëzuarat: shtresa e dytë (shufrat mbi ato të drejtimit të parë).</summary>
     public bool Second { get; init; }
     /// <summary>Konsola e një cepi të panelit (<see cref="JoistPanel.Zones"/>), jo brinja përfaqësuese.</summary>
@@ -107,7 +107,7 @@ public sealed class JoistPanel
     public P2 C { get; init; }
     public double Part01 { get; init; } = 1;
     public bool Contains(P2 q) => Area is null ? Box.Inflate(5).Contains(q) : Area.Contains(q);
-    public bool Cross { get; init; }
+    public bool Cross { get; internal set; }
     public double I { get; init; }
     public double Bw { get; init; }
     public double H { get; init; }
@@ -197,6 +197,9 @@ public static partial class JoistDesign
             string name = fl.Levels.Count > 1 ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels.FirstOrDefault()?.Name ?? Num.Level(fl.Z);
             var jf = new JoistFloor { Fl = fl, Name = name, Same = fl.Copies };
             for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist).With(pns[i].S.Concrete), fl, obstacles, pns[i], i));
+            // rripi ku nuk hyn asnjë brinjë derdhet i plotë bashkë me traun
+            foreach (var pn in jf.Panels.Where(x => x.Dirs.Count == 0)) log?.Add($"KUJDES: {name}, te {GridRef.Label(p, pn.C)} soleta me traveta ka një rrip ku nuk hyn asnjë brinjë: derdhet i plotë me hekurin e soletës anash.");
+            if (jf.Panels.RemoveAll(x => x.Dirs.Count == 0) > 0 && jf.Panels.Count == 0) continue;
             foreach (var g in jf.Panels.GroupBy(x => x.S.Id).Where(g => g.Count() > 1))
             {
                 int nr = 0;
@@ -420,6 +423,8 @@ public static partial class JoistDesign
             dr.DistRibs = cross || dr.Tip >= 0 ? 0 : DistRibs(ln);
             jp.Dirs.Add(dr);
         }
+        // rripi i ngushtë (p.sh. 60 cm mes traut dhe hapjes së shkallës) mban brinjë vetëm në një drejtim: llogaritet dhe armohet si njëdrejtimësh
+        if (cross && jp.Dirs.Count == 1) { jp.Cross = cross = false; var d = jp.Dirs[0]; d.First = Math.Abs(d.W.X) >= Math.Abs(d.W.Y); d.DistRibs = d.Tip >= 0 ? 0 : DistRibs(d.Ln); }
         if (free)
         {
             foreach (var z in Zones(pn, lines, cross, h, step)) if (z is null) jp.Loose = true; else jp.Zones.Add(z);

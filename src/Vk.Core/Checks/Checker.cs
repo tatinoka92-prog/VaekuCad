@@ -355,7 +355,7 @@ public static class Checker
                 Provided = string.Join(" + ", cd.Bands.GroupBy(b => b.Kind).Select(g => $"{g.Count()}×{g.First().N}Ø{g.First().Dia:0}")
                                               .Append($"rrjetë Ø{cd.MeshDia:0}/{Num.Cm5(cd.MeshS)}")),
             };
-            ec.Ids.AddRange(cd.Ids);
+            ec.Ids.AddRange(cd.Ids); if (cd.Ids.Any(i => p.Elements.FirstOrDefault(x => x.Id == i) is { } cap && Alone(p, cap))) ec.Lines.Add(NoColumn());
             if (cd.Piles.Count > 1)
                 ec.Lines.Add(new("Këndi i shtyllës", "EC2 6.5 (Blévot)", $"{cd.ThetaMin:0}°", $"≥ {r.CapThetaMin:0}°", cd.ThetaMin >= r.CapThetaMin - 0.05, "rrit h"));
             ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.Ratio(cd.NodeRatio), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix) { Use = cd.NodeRatio, UseBy = "nyjet" });
@@ -389,7 +389,7 @@ public static class Checker
                     Provided = fd.IsStrip ? $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} + {fd.LongN}Ø{fd.LongDia:0}"
                              : $"Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} u, Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} v" + (fd.TopDia > 0 ? $", sipër Ø{fd.TopDia:0}" : ""),
                 };
-                ec.Ids.Add(id);
+                ec.Ids.Add(id); if (Alone(p, el)) ec.Lines.Add(NoColumn()); else if (NoPiles(p, el)) ec.Lines.Add(PilesLost());
                 ec.AsReq = fd.IsStrip ? fd.AsReqV : Math.Max(fd.AsReqU, fd.AsReqV);
                 if (!fd.IsStrip && fd.AsReqU > 0)
                 {
@@ -1439,7 +1439,7 @@ public static class Checker
             if (w.Wk > 0)
             {
                 string face = w.Up ? "sipër" : "poshtë"; double need = Crack.BeamSteel(Math.Abs(w.M), sp.B, sp.H, w.Dia > 0 ? w.Dia : mainD, cover, rr, r.BeamCrack); bool holds = w.Wk <= r.BeamCrack + 5e-3;
-                ec.Lines.Add(new("Plasaritja e traut", "EC2 7.3.4", $"{face}, {(w.S < sp.Mid ? $"{(w.S - sp.Face0) / 1000:0.00} m nga faqja majtas" : $"{(sp.Face1 - w.S) / 1000:0.00} m nga faqja djathtas")}: wk = {(double.IsFinite(w.Wk) ? Num.F(w.Wk, "0.00") : "∞")} mm (M = {Math.Abs(w.M):0} kNm)", $"≤ {Num.F(r.BeamCrack, "0.0#")} mm", holds, $"{face}: " + Deficit(Math.Max(0, need - w.As), mainD) + ", ose Ø më të vogël"));
+                ec.Lines.Add(new("Plasaritja e traut", "EC2 7.3.4", $"{face}, {(w.S < sp.Mid ? $"{(w.S - sp.Face0) / 1000:0.00} m nga faqja majtas" : $"{(sp.Face1 - w.S) / 1000:0.00} m nga faqja djathtas")}: {(double.IsFinite(w.Wk) ? $"wk = {Num.F(w.Wk, "0.00")} mm" : "asnjë shufër nuk arrin aty")} (M = {Math.Abs(w.M):0} kNm)", $"≤ {Num.F(r.BeamCrack, "0.0#")} mm", holds, $"{face}: " + Deficit(Math.Max(0, need - w.As), mainD) + ", ose Ø më të vogël"));
                 if (!holds) ec.Bars(need / Math.Max(w.As, 1), $"plasaritja {face}");
             }
         }
@@ -1601,7 +1601,8 @@ public static class Checker
         if (!drawn && q is { Known: true, Shear: > 0 })
         {
             int legs = perPlace.Count > 0 ? perPlace.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key : 2;
-            double smax = Math.Max(cg, ng);
+            // një stafë e vetme në një hapësirë fare të shkurtër mban gjithë gjatësinë e saj (hapi mes stafave nuk ekziston)
+            double smax = Math.Max(cg, ng) > 0 ? Math.Max(cg, ng) : xsS.Count > 0 ? Math.Max(sp.Ln, 50) : 1e9;
             double asw = legs * Urim.Area(dst) / Math.Max(smax, 1) * 1000;
             if (q.F is { } sf)
             {
@@ -1955,6 +1956,21 @@ public static class Checker
 
     // =============================================================== soletat dhe themelet
 
+    /// <summary>Themeli mbi të cilin nuk qëndron asnjë kolonë a mur (kolona u fshi ose u zhvendos).</summary>
+    static bool Alone(VkProject p, Element e)
+    {
+        if (e.Outline.Count < 3) return false; var face = e.Outline.Select(q => q.XY).ToList(); double top = e.Outline.Max(q => q.Z);
+        return !p.Elements.Any(o => o.Cat is Cat.Column or Cat.Wall && o.Role.Length == 0 && Math.Abs(Math.Min(o.P1.Z, o.P2.Z) - top) <= 600
+            && Enumerable.Range(0, o.Cat == Cat.Wall ? 11 : 1).Any(i => { var q = o.P1.XY + (o.P2.XY - o.P1.XY) * (i / 10.0); return Geo.Inside(face, q) || Geo.DistToPoly(face, q) <= o.B / 2; }));
+    }
+
+    /// <summary>Koka që nuk ka më asnjë pilotë poshtë, në një projekt me pilota (u zhvendos ose pilota u fshi).</summary>
+    static bool NoPiles(VkProject p, Element e) => !PileDesign.IsCap(e) && CapName.IsMatch(e.Type) && p.Elements.Any(PileDesign.IsPile);
+    static readonly System.Text.RegularExpressions.Regex CapName = new(@"KOK[EË]\b|PILE\s*CAP", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static CheckLine PilesLost() => new("Pilotat nën kokë", "", "mungojnë", "", false, "ktheje kokën mbi pilotat e saj, vër pilota nën të ose fshije (pa pilota llogaritet si themel mbi tokë)");
+
+    static CheckLine NoColumn() => new("Kolona ose muri mbi themelin", "", "mungon", "", false, "vër kolonën mbi të ose fshije themelin");
+
     internal static ElementCheck Panel(VkProject p, Element e, Urim r, bool foundation)
     {
         r = r.Of(e); double zt = e.Outline.Count > 0 ? e.Outline[0].Z : e.P1.Z;
@@ -1982,6 +1998,14 @@ public static class Checker
         });
         if (grp.Count == 0)
         {
+            if (!foundation && Vk.Core.Edit.SlabTypes.NotDesigned(Drawing.PlanSheet.KindOf(e)) is { } why)
+            {
+                ec.Lines.Add(new("Armimi i kësaj solete", "", "nuk llogaritet nga programi", "", false, why)); return ec;
+            }
+            // themeli i mbetur vetëm: kolona u fshi ose u zhvendos
+            if (foundation && Alone(p, e)) { ec.Lines.Add(NoColumn()); return ec; }
+            // koka pa pilotat e saj: nuk njihet si kokë dhe nuk armohet
+            if (foundation && NoPiles(p, e)) { ec.Lines.Add(PilesLost()); return ec; }
             ec.Lines.Add(new("Rrjeta e poshtme X/Y" + (foundation ? " dhe e sipërme" : ""), "EC2 9.3.1.1", "mungon", $"As ≥ {asMin:0} mm²/m", false,
                 $"duhet rrjetë ≥ {Mesh(asMin, sMain)} në X dhe Y{(foundation ? ", poshtë dhe sipër" : " poshtë")}"));
             return ec;

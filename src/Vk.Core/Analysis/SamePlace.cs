@@ -26,8 +26,8 @@ public static class SamePlace
     /// <summary>Dy trarë me hark midis të njëjtave skaje (një rrethi i plotë) nuk janë i njëjti tra.</summary>
     static (double, double) Bend(Element e) => e.Path is { Count: > 2 } q ? (Num.Round(q[q.Count / 2].X, 50), Num.Round(q[q.Count / 2].Y, 50)) : default;
 
-    /// <summary>Soletat e së njëjtës kuotë që mbulojnë njëra-tjetrën (vrimat nuk numërohen), me sipërfaqen e përbashkët (mm²).</summary>
-    public static List<(Element A, Element B, double Common)> Slabs(VkProject p)
+    /// <summary>Soletat e së njëjtës kuotë që mbulojnë njëra-tjetrën (vrimat nuk numërohen), me sipërfaqen e përbashkët (mm²). <paramref name="only"/>: vetëm çiftet me një prej këtyre.</summary>
+    public static List<(Element A, Element B, double Common)> Slabs(VkProject p, IReadOnlySet<string>? only = null)
     {
         const double Zone = 50, Least = 1e6; var res = new List<(Element, Element, double)>();
         var l = p.Of(Cat.Slab).Where(e => e.Outline.Count > 2 && e.Role.Length == 0).Select(e => (E: e, Z: e.Outline.Max(q => q.Z), Box: Geo.BoundsOf(e.Outline.Select(q => q.XY)))).ToList();
@@ -36,7 +36,7 @@ public static class SamePlace
         for (int i = 0; i < l.Count; i++)
             for (int j = i + 1; j < l.Count; j++)
             {
-                if (Math.Abs(l[i].Z - l[j].Z) > Zone) continue; var (a, b) = (l[i].Box, l[j].Box);
+                if (Math.Abs(l[i].Z - l[j].Z) > Zone || only is not null && !only.Contains(l[i].E.Id) && !only.Contains(l[j].E.Id)) continue; var (a, b) = (l[i].Box, l[j].Box);
                 double w = Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX), h = Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY); if (w <= 0 || h <= 0 || w * h < Least) continue;
                 var (u, v) = (Of(l[i].E), Of(l[j].E)); double both = Region2.Area(Region2.And(new[] { u }, new[] { v })); if (both < Least) continue;
                 if (both >= 0.2 * Math.Min(Whole(l[i].E), Whole(l[j].E))) res.Add((l[i].E, l[j].E, both));

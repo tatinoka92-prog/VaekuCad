@@ -205,8 +205,9 @@ public static class BeamDetailer
                     if (Math.Max(0.5 * top, top - k0) is var need && x is { Critical: true } && bot < need - 1 && need > over[i] + 1) { over[i] = need; if (Bars(need, diaBot) > 2 * PerRow(s, diaBot)) full = true; else { floor[i] = need; any = true; } }
                 var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList();
                 if (own.Count > 0) leg = Math.Max(leg, BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok).Select(a => Num.Up(a.Need - a.Have, 50)).DefaultIfEmpty(0).Max());
-                // ankorimi poshtë: këmba s'zgjatet mbi pllakë, ndaj më shumë shufra (kur forca dihet) ose Ø më i vogël
-                foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99) { grip = true; hold[i] = Math.Max(hold[i], (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1)); } }
+                // ankorimi poshtë: këmba s'zgjatet mbi pllakë, ndaj më shumë shufra (kur forca dihet) ose Ø më i vogël; vetëm sa nxënë dy shtresa, se te një
+                // hapësirë fare e shkurtër shufra ka pak milimetra dhe "duhet / ka" del qindra herë
+                foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99 && (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1) is var more && Bars(more, diaBot) <= 2 * PerRow(s, diaBot)) { grip = true; hold[i] = Math.Max(hold[i], more); } }
             }
             var big = new[] { 20, 25 }.Where(d => d > main).ToList();
             if (Has(Tight))

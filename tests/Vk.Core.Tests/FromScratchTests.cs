@@ -180,6 +180,233 @@ public class FromScratchTests
 
     // ------------------------------------------------------------------------------------------------ soleta dy herë
 
+    /// <summary>"Kopjo në kate" te THEMELI: trau dhe soleta e katit nuk bien mbi trarët lidhës a radierin, as me "zëvendëso".</summary>
+    [Theory]
+    [InlineData(FoundMode.Pads, false)]
+    [InlineData(FoundMode.Pads, true)]
+    [InlineData(FoundMode.Raft, false)]
+    [InlineData(FoundMode.Raft, true)]
+    public void CopyingToTheFoundationKeepsTheFoundation(FoundMode found, bool replace)
+    {
+        var s = New("6", "6", above: 1); Must(s, Cols(2, 2, 600)); Must(s, Axes); Must(s, "{\"do\":\"fill_slab\",\"whole\":true,\"h\":20}");
+        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = true }; ed.OpenFound(); ed.SetTool(PlanTool.Found); ed.FoundMode = found; ed.WithTies = true; ed.Key("Enter");
+        var low = s.Live.Levels.MinBy(l => l.Elev)!; bool Low(Element e) => (e.Outline.Count > 2 ? e.Outline.Max(q => q.Z) : Math.Max(e.P1.Z, e.P2.Z)) is var z && Math.Abs(z - low.Elev) < 700;
+        var before = s.Live.Elements.Where(Low).Select(e => e.Id).OrderBy(x => x).ToList(); Assert.NotEmpty(before); if (found == FoundMode.Pads) Assert.Equal(4, s.Live.Of(Cat.Beam).Count(e => e.Role.Length > 0));
+        var ids = PlanLevel.Of(s.Live, PlanScript.LevelOf(s.Live, "PERDHE")!).Els.Where(e => !e.Below && e.Cat == (found == FoundMode.Pads ? Cat.Beam : Cat.Slab)).Select(e => $"\"{e.Id}\"").ToList(); Assert.NotEmpty(ids);
+        var (ok, text) = Do(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[{string.Join(",", ids)}],\"to\":[\"{low.Name}\"],\"replace\":{(replace ? "true" : "false")}}}");
+        Assert.False(ok, text); Assert.Contains("aty është themeli", text); Assert.Equal(before, s.Live.Elements.Where(Low).Select(e => e.Id).OrderBy(x => x)); Assert.Empty(SamePlace.Warnings(s.Live));
+    }
+
+    [Fact]
+    public void AColumnWithASingleLevelSaysThatTheFloorIsMissing()
+    {
+        var s = New(above: 0); foreach (var l in s.Live.Levels.Select(l => l.Name).Where(x => x != "PERDHE").ToList()) Must(s, $"{{\"do\":\"level_delete\",\"name\":\"{l}\"}}"); Assert.Single(s.Live.Levels);
+        var ed = new PlanEditor(s, s.Live.Levels[0]) { All = true }; int n = s.Live.Elements.Count;
+        Assert.False(ed.Add(PlanTool.Column, new[] { new P2(5000, 5000) })); Assert.Contains("nuk ka kat sipër", ed.Message); Assert.Equal(n, s.Live.Elements.Count);
+        ed.SetTool(PlanTool.Column); ed.Click(new P2(5000, 5000), 100); Assert.Contains("nuk ka kat sipër", ed.Message); Assert.Equal(n, s.Live.Elements.Count);
+    }
+
+    [Fact]
+    public void ASlabCopiedOverAnotherSaysSoAtOnce()
+    {
+        var s = New("6 6", "6", above: 0); Must(s, Cols(3, 2, 600)); Must(s, Axes); Must(s, "{\"do\":\"fill_slab\",\"x\":300,\"y\":300,\"h\":20}");
+        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; string id = Assert.Single(ed.Lv.Els, e => e.Cat == Cat.Slab && !e.Below).Id;
+        ed.Select(new[] { id }); Assert.True(ed.By(new P2(6000, 0), PlanTool.Copy)); Assert.DoesNotContain(ed.Last!.Effects, e => e.What.StartsWith("mbulon"));
+        ed.Undo(); ed.Select(new[] { id }); Assert.True(ed.By(new P2(3000, 0), PlanTool.Copy)); Assert.Contains(ed.Last!.Effects, e => e.What.StartsWith("mbulon") && e.Impact == Impact.Bad && e.Value.EndsWith("m²"));
+    }
+
+    /// <summary>Qendra e një kolone L bie jashtë betonit të saj: kopja te një kat që e ka tashmë e njeh prapë si të njëjtin vend.</summary>
+    [Theory]
+    [InlineData("l")]
+    [InlineData("t")]
+    [InlineData("plus")]
+    [InlineData("round")]
+    [InlineData("rect")]
+    public void AShapedColumnIsNotCopiedOverItself(string shape)
+    {
+        var s = New(above: 2); Must(s, $"{{\"do\":\"add_column\",\"shape\":\"{shape}\",\"b\":65,\"h\":65,\"x\":0,\"y\":0}}"); int n = s.Live.Of(Cat.Column).Count(); Assert.True(n > 2);
+        string id = s.Live.Of(Cat.Column).MinBy(e => e.P1.Z)!.Id, low = s.Live.Levels.MinBy(l => l.Elev)!.Name;
+        var (ok, text) = Do(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[\"{id}\"],\"to\":[\"KATI 1\"]}}", low); Assert.False(ok, text); Assert.Contains("ka tashmë kolonë", text);
+        Must(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[\"{id}\"],\"to\":[\"KATI 1\"],\"replace\":true}}", low); Assert.Equal(n, s.Live.Of(Cat.Column).Count()); Assert.Empty(SamePlace.Find(s.Live, Cat.Column));
+    }
+
+    /// <summary>Kopja e një trau themeli që nuk ka më kolona mbi vete është tra i zakonshëm: llogaritja nuk ndalet.</summary>
+    [Fact]
+    public void AGroundBeamCopiedAwayFromItsColumnsIsAPlainBeam()
+    {
+        var s = New(above: 1); Must(s, Cols(3, 3)); Must(s, Axes); Must(s, Axes, s.Live.Levels.MinBy(l => l.Elev)!.Name); var log = new List<string>(); Pipeline.Detail(s.Live, s.Rules, log);
+        var g = s.Live.Of(Cat.Beam).First(e => e.Role == GroundBeams.Role); Assert.NotNull(g.Ground); string low = s.Live.Levels.MinBy(l => l.Elev)!.Name;
+        Must(s, $"{{\"do\":\"copy\",\"ids\":[\"{g.Id}\"],\"dx\":170,\"dy\":140}}", low); Assert.All(s.Live.Of(Cat.Beam).Where(e => e.Role == GroundBeams.Role), e => Assert.NotNull(e.Ground));
+        foreach (var st in SelfTest.Run(s.Live, s.Rules, log)) Assert.True(st.Ok, $"{st.Stage} {st.Error}");
+    }
+
+    /// <summary>Kolona dhe muri që kalojnë disa kate bosh fshihen bashkë me to: asnjë element me lartësi zero, dhe kati i ri nuk i dyfishon.</summary>
+    /// <summary>Lloji që programi nuk e armon e thotë menjëherë te ndryshimi dhe te kontrolli; të tjerat armohen.</summary>
+    [Theory]
+    [InlineData("solid", false)] [InlineData("cross", false)] [InlineData("joists", false)] [InlineData("waffle", true)] [InlineData("voided", true)] [InlineData("hollow", true)] [InlineData("predalle", true)] [InlineData("deck", true)]
+    public void ASlabTypeThatIsNotDesignedSaysSo(string type, bool told)
+    {
+        var s = New(above: 0); Must(s, Cols(3, 3)); Must(s, Axes); Must(s, "{\"do\":\"fill_slab\",\"whole\":true,\"h\":25}"); var slab = Assert.Single(s.Live.Of(Cat.Slab), e => Math.Abs(e.Outline.Max(q => q.Z)) < 1);
+        var (ok, text) = Do(s, $"{{\"do\":\"slab\",\"ids\":[\"{slab.Id}\"],\"type\":\"{type}\",\"h\":25}}"); Assert.True(ok, text); Assert.Equal(told, text.Contains("nuk armohet nga programi"));
+        var c = PlanSession.Build(s.Live, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks.Where(x => x.Cat == Cat.Slab).ToList(); Assert.NotEmpty(c);
+        Assert.Equal(told, c.Any(x => x.Lines.Any(l => l.Value == "nuk llogaritet nga programi" && l.Fix.Length > 20))); Assert.Equal(!told, c.All(x => x.HasRebar));
+    }
+
+    /// <summary>Themeli që mbetet pa kolonë e thotë, në vend të "mungon rrjeta".</summary>
+    [Fact]
+    public void APadWithoutItsColumnAsksForTheColumn()
+    {
+        var s = New(above: 0); Must(s, Cols(2, 2)); Must(s, Axes); var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "THEMELI")!); ed.SetTool(PlanTool.Found); ed.FoundMode = FoundMode.Pads; ed.Move(new P2(-90000, -90000), 50); ed.Place(); Assert.NotEmpty(s.Live.Of(Cat.Foundation));
+        var col = s.Live.Of(Cat.Column).First(); var p = PlanEdit.GeoClone(s.Live); p.Elements.RemoveAll(e => e.Cat == Cat.Column && (e.P1.XY - col.P1.XY).Len < 1);
+        var c = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks; Assert.True(c.Any(x => x.Cat == Cat.Foundation && x.Lines.Any(l => l.Name == "Kolona ose muri mbi themelin")), string.Join(" | ", c.Where(x => x.Cat == Cat.Foundation).Select(x => $"{x.Mark} {x.Section} {x.Where} {x.Status}")) + string.Join(" / ", p.Of(Cat.Foundation).Select(e => $"{e.Id} {e.Type} {e.Role}")));
+        Assert.DoesNotContain(c, x => x.Cat == Cat.Foundation && x.Lines.Any(l => l.Name.StartsWith("Rrjeta e poshtme")));
+    }
+
+    /// <summary>Kolona e shkurtër mbi themelin që mbaron te përdhesja: shufrat me këmbë dhe kapak janë gjatësoret e saj.</summary>
+    [Theory]
+    [InlineData("round", 30, 30)] [InlineData("rect", 30, 60)]
+    public void AShortColumnKeepsItsBars(string shape, int b, int h)
+    {
+        var s = New(above: 0, ground: 850); foreach (var (x, y) in new[] { (0, 0), (500, 0), (0, 500), (500, 500) }) Must(s, $"{{\"do\":\"add_column\",\"shape\":\"{shape}\",\"b\":{b},\"h\":{h},\"x\":{x},\"y\":{y}}}"); Must(s, Axes);
+        var c = PlanSession.Build(s.Live, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks.Where(x => x.Cat == Cat.Column).ToList(); Assert.NotEmpty(c); Assert.All(c, x => Assert.True(x.HasRebar, x.Mark));
+    }
+
+    /// <summary>Trau i pjerrët që hyn në ballkon nuk ia heq ballkonit hekurin.</summary>
+    [Theory]
+    [InlineData(5.0)] [InlineData(5.6)] [InlineData(5.7)] [InlineData(5.8)]
+    public void ASkewedBeamAcrossABalconyKeepsItsBars(double m)
+    {
+        var p = new VkProject { Levels = { new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3000 } } }; int k = 0;
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) p.Elements.Add(new Element { Id = $"k{k++}", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = new P3(i * 5000, j * 5000, 0), P2 = new P3(i * 5000, j * 5000, 3000) });
+        void Beam(double x1, double y1, double x2, double y2) => p.Elements.Add(new Element { Id = $"t{k++}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(x1, y1, 3000), P2 = new P3(x2, y2, 3000) });
+        Beam(0, 0, 5000, 0); Beam(5000, 0, 10000, 0); Beam(0, 5000, 5000, 5000); Beam(m * 1000 - 1900, 5950, m * 1000 + 1900, 5000); for (int i = 0; i < 3; i++) Beam(i * 5000, 0, i * 5000, 5000);
+        void Slab(string id, double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = id, Cat = Cat.Slab, Type = "Soletë 16", B = 160, Outline = { new P3(x0, y0, 3000), new P3(x1, y0, 3000), new P3(x1, y1, 3000), new P3(x0, y1, 3000) } });
+        Slab("s", -150, -150, 10150, 5150); Slab("b", -150, 5150, 10150, 6150);
+        var s = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()); Assert.All(s.Checks.Where(c => c.Ids.Contains("b")), c => Assert.True(c.HasRebar, "ballkoni pa hekur"));
+        Assert.Contains(s.Checks, c => c.Ids.Contains("b"));
+    }
+
+    /// <summary>Muri me majë nën kat ose me fund të ulur (nën tra, −30 cm) është mur i plotë, jo hapje: armohet në çdo kat.</summary>
+    [Theory]
+    [InlineData("KATI 1", "base", -30)] [InlineData("KATI 1", "base", -50)] [InlineData("KATI 1", "base", 40)] [InlineData("PERDHE", "top", -30)] [InlineData("PERDHE", "top", -50)] [InlineData("PERDHE", "top", -90)]
+    [InlineData("KATI 1", "top", -60)] [InlineData("KATI 2", "top", -60)] [InlineData("PERDHE", "top", -150)] [InlineData("KATI 2", "base", 100)]
+    public void AWallThatStopsShortOfTheFloorIsReinforced(string level, string end, int cm)
+    {
+        var s = New(above: 3); Must(s, Cols(3, 2)); Must(s, "{\"do\":\"add_wall\",\"b\":25,\"points\":[[500,100],[500,400]]}"); Must(s, Axes);
+        var lv = s.Live.Levels.First(l => l.Name == level); string id = s.Live.Of(Cat.Wall).First(w => Math.Abs(w.P1.Z - lv.Elev) < 1).Id; var before = s.Live.Of(Cat.Wall).Count();
+        var r = PlanScript.Run(s, JsonNode.Parse($"[{{\"do\":\"height\",\"ids\":[\"{id}\"],\"{end}\":{cm}}}]")!.AsArray(), level, false); Assert.True(r.Item1, r.Item2);
+        var t = PlanSession.Build(s.Live, new PlanFile(), s.Rules, new ManualFile()); Assert.Equal(before, t.P.Of(Cat.Wall).Count());
+        foreach (var w in t.P.Of(Cat.Wall))
+        {
+            Assert.True(w.Rebar.Count > 0, $"muri {w.P1.Z:0}…{w.P1.Z + w.H:0} pa hekur");
+            // hekuri nuk del jashtë betonit të mureve të vijës: poshtë te këmba, sipër deri te kati i fundit
+            Assert.All(w.Rebar.SelectMany(x => x.Curve), q => Assert.InRange(q.Z, s.Live.Levels.Min(l => l.Elev) - 1500, s.Live.Levels.Max(l => l.Elev) + 1500));
+        }
+    }
+
+    /// <summary>Koka e zhvendosur pa pilotën: kontrolli thotë që mungon pilota, jo vetëm rrjeta.</summary>
+    [Fact]
+    public void ACapWithoutItsPilesAsksForThePiles()
+    {
+        var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = 0 }, new Level { Name = "PERDHE", Elev = 3000 } } };
+        p.Elements.Add(new Element { Id = "k", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = new P3(0, 0, 0), P2 = new P3(0, 0, 3000) });
+        p.Elements.Add(new Element { Id = "f", Cat = Cat.Foundation, Type = "KOKË 1P h80", B = 800, Outline = { new P3(-450, -450, 0), new P3(450, -450, 0), new P3(450, 450, 0), new P3(-450, 450, 0) } });
+        p.Elements.Add(new Element { Id = "pl", Cat = Cat.Foundation, Type = "PILOTA D60", B = 600, H = 600, P1 = new P3(5000, 0, -18800), P2 = new P3(5000, 0, -800) });
+        var s = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()); var c = s.Checks.First(x => x.Ids.Contains("f"));
+        Assert.Contains(c.Lines, l => l.Name == "Pilotat nën kokë" && !l.Ok); Assert.DoesNotContain(c.Lines, l => l.Name.StartsWith("Rrjeta"));
+    }
+
+    /// <summary>Kolonat e poshtme të zhvendosura vetëm në katin e tyre: trau mbi to mbetet tra kati, dhe asnjë tra i kateve nuk bëhet lidhës themeli.</summary>
+    [Fact]
+    public void MovingTheColumnsOfOneStoreyKeepsTheFloorBeams()
+    {
+        var p = Frame(new[] { -3000.0, 0, 3000, 6000 }, 3, 2); foreach (var c in p.Of(Cat.Column).Where(c => c.P1.Z == -3000).ToList()) Pad(p, "f" + c.Id, c.P1.XY, -3000);
+        foreach (var c in p.Of(Cat.Column).Where(c => c.P1.Z == 0 && c.P1.Y == 0)) { c.P1 = c.P1 with { Y = 1100 }; c.P2 = c.P2 with { Y = 1100 }; }
+        PileDesign.Normalize(p); Assert.All(p.Of(Cat.Beam).Where(b => b.P1.Z > -3000), b => Assert.Equal("", b.Role));
+    }
+
+    /// <summary>Bodrum vetëm nën gjysmën e ndërtesës: themelet e sipërme kanë lidhësit e tyre, por trarët e katit nëntokë në të njëjtën lartësi mbeten trarë kati.</summary>
+    [Fact]
+    public void ABasementUnderHalfTheBuildingKeepsItsFloorBeams()
+    {
+        var p = Stepped();
+        PileDesign.Normalize(p); Assert.Equal(new[] { "t1", "t2", "t3", "t4", "t5" }, p.Elements.Where(Footings.IsTie).Select(e => e.Id).Order());
+        Assert.All(p.Of(Cat.Beam).Where(b => !b.Id.StartsWith("t")), b => Assert.Equal("", b.Role));
+    }
+
+    /// <summary>Lista e ndryshimeve të kateve jep të njëjtin model kur projekti rihapet, edhe me themele e lidhës (roli i tyre nuk ruhet në skedar).</summary>
+    [Theory]
+    [InlineData("{\"do\":\"level_add\",\"above\":\"KATI -3000\",\"h\":280}")]
+    [InlineData("{\"do\":\"level_add\",\"below\":\"KATI -3000\",\"h\":280}")]
+    [InlineData("{\"do\":\"levels\",\"above\":4,\"below\":3}")]
+    [InlineData("{\"do\":\"level_delete\",\"name\":\"KATI -3000\"}")]
+    public void ChangingTheFloorsReopensTheSame(string step)
+    {
+        var p = Stepped(); var s = new PlanSession(p, new PlanFile(), null, Urim.Default.Copy()); s.Floors(); Must(s, step, "KATI 0"); var z = new PlanSession(s.Source, s.File.Clone(), null, s.Rules);
+        static IEnumerable<string> Of(VkProject q) => q.Elements.Select(e => $"{e.Id} {e.Cat} {e.P1.Z:0} {e.P2.Z:0}").Order();
+        Assert.Equal(Of(s.Live), Of(z.Live)); Assert.True(s.Live.Elements.Count != p.Elements.Count, "asgjë nuk ndryshoi");
+    }
+
+    /// <summary>Dy kate nën tokë nën gjysmën e majtë; djathtas themele në −2.90 me lidhësit e tyre t1 ÷ t5.</summary>
+    static VkProject Stepped()
+    {
+        var p = Frame(new[] { -6000.0, -3000, 0, 3000 }, 2, 2); foreach (var c in p.Of(Cat.Column).Where(c => c.P1.Z == -6000).ToList()) Pad(p, "f" + c.Id, c.P1.XY, -6000);
+        foreach (int j in new[] { 0, 1 }) foreach (int i in new[] { 0, 1 }) { var at = new P2(12000 + 5000 * i, 5000 * j); Pad(p, $"u{i}{j}", at, -2900); p.Elements.Add(new Element { Id = $"cu{i}{j}", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = new P3(at.X, at.Y, -2900), P2 = new P3(at.X, at.Y, 0) }); }
+        void Tie(string id, P2 a, P2 b) => p.Elements.Add(new Element { Id = id, Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(a.X, a.Y, -2900), P2 = new P3(b.X, b.Y, -2900) });
+        Tie("t1", new P2(12000, 0), new P2(17000, 0)); Tie("t2", new P2(12000, 0), new P2(12000, 5000)); Tie("t3", new P2(14500, 0), new P2(14500, 5000)); Tie("t4", new P2(12000, 5000), new P2(17000, 5000)); Tie("t5", new P2(5000, 0), new P2(12000, 0));
+        return p;
+    }
+
+    static void Pad(VkProject p, string id, P2 c, double z) =>
+        p.Elements.Add(new Element { Id = id, Cat = Cat.Foundation, Type = "THEMEL 180x180", B = 500, Outline = { new P3(c.X - 900, c.Y - 900, z), new P3(c.X + 900, c.Y - 900, z), new P3(c.X + 900, c.Y + 900, z), new P3(c.X - 900, c.Y + 900, z) } });
+
+    /// <summary>Kornizë 5 × 5 m: kolona në çdo kryqëzim dhe trarë në çdo kat mbi të parin.</summary>
+    static VkProject Frame(double[] z, int nx, int ny)
+    {
+        var p = new VkProject(); foreach (double v in z) p.Levels.Add(new Level { Name = $"KATI {v:0}", Elev = v });
+        for (int k = 1; k < z.Length; k++)
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < ny; j++)
+                {
+                    p.Elements.Add(new Element { Id = $"c{k}{i}{j}", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = new P3(5000 * i, 5000 * j, z[k - 1]), P2 = new P3(5000 * i, 5000 * j, z[k]) });
+                    if (i + 1 < nx) p.Elements.Add(new Element { Id = $"x{k}{i}{j}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(5000 * i, 5000 * j, z[k]), P2 = new P3(5000 * i + 5000, 5000 * j, z[k]) });
+                    if (j + 1 < ny) p.Elements.Add(new Element { Id = $"y{k}{i}{j}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(5000 * i, 5000 * j, z[k]), P2 = new P3(5000 * i, 5000 * j + 5000, z[k]) });
+                }
+        return p;
+    }
+
+    /// <summary>Mur 70 cm pranë kolonës nën të njëjtin tra: hekuri i ankorimit nuk rritet pa fund dhe armimi mbaron.</summary>
+    [Fact]
+    public void ABeamOverAWallNearTheColumnIsFinished()
+    {
+        var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = -2900 }, new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3550 } } };
+        p.Elements.Add(new Element { Id = "k", Cat = Cat.Column, Type = "K 35x55", B = 350, H = 550, P1 = new P3(0, 5000, -400), P2 = new P3(0, 5000, 3550) });
+        p.Elements.Add(new Element { Id = "k2", Cat = Cat.Column, Type = "K 35x55", B = 350, H = 550, P1 = new P3(0, 15000, -2900), P2 = new P3(0, 15000, 0) });
+        for (int i = 0; i < 3; i++) p.Elements.Add(new Element { Id = $"t{i}", Cat = Cat.Beam, Type = "T 25x60", B = 250, H = 600, P1 = new P3(0, i * 5000, 0), P2 = new P3(0, i * 5000 + 5000, 0) });
+        p.Elements.Add(new Element { Id = "m", Cat = Cat.Wall, Type = "MUR 25", B = 250, H = 2900, P1 = new P3(-50, 5700, -2900), P2 = new P3(-2200, 5700, -2900) });
+        var run = Task.Run(() => PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile())); Assert.True(run.Wait(TimeSpan.FromSeconds(60)), "armimi i traut nuk mbaron");
+        Assert.All(run.Result.P.Of(Cat.Beam), e => Assert.InRange(e.Rebar.Sum(x => Math.Max(1, x.Count)), 1, 300));
+    }
+
+    [Fact]
+    public void RemovingManyFloorsLeavesNothingWithoutHeight()
+    {
+        // elementi që kalon disa kate mbaron te kati i fundit që mbetet; ai që ishte i gjithi më lart hiqet
+        foreach (int keep in new[] { 1, 2, 3, 4 })
+        {
+            var t = New(above: 4); Must(t, Cols(3, 3)); Must(t, Axes); Must(t, "{\"do\":\"add_wall\",\"b\":25,\"points\":[[100,1000],[400,1000]]}");
+            foreach (var l in new[] { "KATI 2", "PERDHE" }) Must(t, $"{{\"do\":\"level_add\",\"above\":\"{l}\",\"h\":320,\"count\":2,\"empty\":true}}");
+            Must(t, $"{{\"do\":\"levels\",\"above\":{keep},\"below\":0}}"); double top = t.Live.Levels.Max(l => l.Elev); Assert.Equal(keep + 1, t.Live.Levels.Count);
+            foreach (var e in t.Live.Elements.Where(e => e.Cat is Cat.Column or Cat.Wall)) { Assert.True(PlanLevel.Top(e) <= top + 1, $"{keep}: {e.Id} {PlanLevel.Top(e):0} > {top:0}"); Assert.True(PlanLevel.Top(e) - e.P1.Z > 1000, e.Id); }
+            Assert.Equal(9, t.Live.Of(Cat.Column).Count(e => Math.Abs(PlanLevel.Top(e) - top) < 1)); Assert.Single(t.Live.Of(Cat.Wall), e => Math.Abs(PlanLevel.Top(e) - top) < 1);
+        }
+        var s = New(above: 3); Must(s, Cols(3, 3)); Must(s, Axes); Must(s, "{\"do\":\"add_wall\",\"b\":25,\"points\":[[100,1000],[400,1000]]}");
+        Must(s, "{\"do\":\"level_add\",\"above\":\"PERDHE\",\"h\":320,\"count\":2,\"empty\":true}"); Assert.Contains(s.Live.Of(Cat.Column), e => e.P2.Z - e.P1.Z > 9000);
+        Must(s, "{\"do\":\"levels\",\"above\":1,\"below\":0}"); Assert.Equal(2, s.Live.Levels.Count);
+        Assert.All(s.Live.Of(Cat.Column), e => Assert.True(Math.Abs(e.P2.Z - e.P1.Z) > 1000, e.Id)); Assert.All(s.Live.Of(Cat.Wall), e => Assert.True(e.H > 1000, e.Id));
+        Must(s, "{\"do\":\"level_add\",\"above\":\"TARRACA\",\"h\":320,\"count\":1}"); foreach (var c in new[] { Cat.Column, Cat.Wall, Cat.Beam }) Assert.Empty(SamePlace.Find(s.Live, c));
+    }
+
     [Fact]
     public void CopyingToAFloorDoesNotPutASecondSlab()
     {
@@ -239,6 +466,22 @@ public class FromScratchTests
         var up = new PlanEditor(s, PlanScript.LevelOf(s.Live, "KATI 1")!) { All = false }; up.SetTool(PlanTool.Column); up.Click(new P2(5000, 0), 100);      // kati tjetër në të njëjtin aks: ka vend
         Assert.Empty(SamePlace.Find(s.Live, Cat.Column)); Assert.True(s.Live.Of(Cat.Column).Count() == n + 2, up.Message);
         up.All = true; up.Click(new P2(5600, 0), 10); Assert.Equal(n + 2, s.Live.Of(Cat.Column).Count()); Assert.Contains("vetëm KATI 1", up.Message);      // kjo mbaron te KATI 1
+    }
+
+    /// <summary>Hapja e shkallës pranë traut lë një rrip të ngushtë travetash: një drejtim brinjësh ose asnjë. Kontrolli dhe fletët dalin gjithmonë.</summary>
+    [Theory]
+    [InlineData("cross")]
+    [InlineData("joists")]
+    public void ANarrowStripOfJoistsBesideAnOpeningIsDesigned(string kind)
+    {
+        foreach (int w in new[] { 15, 30, 45, 60, 62, 75, 100, 130 }) foreach (bool turned in new[] { false, true })
+        {
+            var s = New(above: 0); Must(s, Cols(3, 3)); Must(s, Axes); Must(s, "{\"do\":\"fill_slab\",\"whole\":true,\"h\":20}"); string id = PlanLevel.Of(s.Live, PlanScript.LevelOf(s.Live, "PERDHE")!).Els.Single(e => e.Cat == Cat.Slab && !e.Below).Id;
+            string hole = turned ? $"\"x\":120,\"y\":{25 + w},\"x2\":380,\"y2\":485" : $"\"x\":{25 + w},\"y\":120,\"x2\":485,\"y2\":380";
+            Must(s, $"{{\"do\":\"slab\",\"ids\":[\"{id}\"],\"type\":\"{kind}\",\"h\":30}}"); Must(s, $"{{\"do\":\"opening\",{hole}}}");
+            var log = new List<string>(); foreach (var st in SelfTest.Run(s.Live, s.Rules, log)) Assert.True(st.Ok, $"{kind} {w} {turned}: {st.Stage} {st.Error}");
+            foreach (var pn in JoistDesign.Run(s.Live, s.Rules).SelectMany(f => f.Panels)) { Assert.NotEmpty(pn.Dirs); Assert.Equal(pn.Cross, pn.Dirs.Count == 2); }
+        }
     }
 
     /// <summary>"Te kryqëzimet e lira" te një plan ku kolonat mbarojnë: me "gjithë katet" thotë pse nuk vendos gjë, me "vetëm ky kat" i vazhdon lart.</summary>

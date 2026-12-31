@@ -376,6 +376,7 @@ public sealed partial class PlanWindow
         };
         c.Children.Add(cb);
         c.Children.Add(Ui.Row(Joisty(shown) ? "Lartësia h" : "Trashësia h", Line(Num0("sekB", h, v => set(shown, v, joist), 80, 1500), Unit("cm")), null, LabelW)); more?.Invoke(c);
+        if (SlabTypes.NotDesigned(shown) is { } why) c.Children.Add(Wrap("Nuk armohet nga programi: " + why + "."));
         if (!Joisty(shown)) return;
         c = Card("Travetat");
         var r = _s.Rules.WithJoist(joist); var j = joist?.Copy() ?? new JoistSpec();

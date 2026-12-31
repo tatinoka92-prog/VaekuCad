@@ -2689,8 +2689,8 @@ public static partial class PlanSheet
     {
         var res = Areas(fl, obstacles, ramps, marks, x => only is null || x.Id == only, 250);
         if (marks) return res;
-        // soleta që nuk ka mbetur veç si rrip pranë hapjes së shkallës (30–50 cm): rripi më i gjerë armohet si panel më vete
-        var strips = fl.Slabs.Where(x => x.Kind == SlabKind.Solid && x.Holes.Count > 0 && (only is null || x.Id == only) && !res.Any(q => ReferenceEquals(q.P.S, x)))
+        // soleta që nuk është veç një rrip 30–50 cm (pranë hapjes së shkallës, strehë ose dalje përtej traut): rripi më i gjerë armohet si panel më vete
+        var strips = fl.Slabs.Where(x => x.Kind == SlabKind.Solid && (only is null || x.Id == only) && !res.Any(q => ReferenceEquals(q.P.S, x)))
                        .Select(x => Areas(fl, obstacles, false, false, y => ReferenceEquals(x, y), RimHalf).OrderByDescending(q => q.P.R).Take(1)).SelectMany(q => q).ToList();
         if (strips.Count == 0) return res;
         var at = fl.Slabs.Select((x, i) => (x, i)).ToList(); int No(SlabEl s) => at.First(q => ReferenceEquals(q.x, s)).i;
@@ -2757,6 +2757,8 @@ public static partial class PlanSheet
                         var pole = new P2(bb.MinX + (top.Average(c => c.I) + 0.5) * g, bb.MinY + (top.Average(c => c.J) + 0.5) * g);
                         if (!comp.Any(c => Math.Abs(bb.MinX + (c.I + 0.5) * g - pole.X) < g && Math.Abs(bb.MinY + (c.J + 0.5) * g - pole.Y) < g))
                             pole = new P2(bb.MinX + (best.I + 0.5) * g, bb.MinY + (best.J + 0.5) * g);
+                        // mesi bie brenda një trau të pjerrët që e pret rripin: merret qeliza më e afërt me të, përndryshe fusha do të humbiste
+                        if (obstacles.Any(o => Geo.Inside(o, pole))) { var mid = pole; pole = top.Select(c => new P2(bb.MinX + (c.I + 0.5) * g, bb.MinY + (c.J + 0.5) * g)).OrderBy(q => (q - mid).Len).First(); }
                         var dir = PanelDir(pole, s, obstacles);
                         double L(P2 dd) => ClearAlong(pole, dd, fl, obstacles) is { } x ? (x.B - x.A).Len : 0;
                         double l1 = L(dir), l2 = L(dir.Perp);

@@ -117,6 +117,8 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   | BUBBLE, U-BOOT, COBIAX | e zbrazët |
   | TRAVET, ST 30, BLLOK, LATERO, POLIST/EPS | traveta (njëdrejtimëshe me NJË DREJTIM / ONE-WAY) |
 
+  Alveolarja, e zbrazëta, predala, llamarina dhe kasetonët vizatohen dhe ngarkohen, por **programi nuk i armon**: e thonë paneli kur zgjidhet lloji dhe kontrolli, me arsyen.
+
 ---
 
 ### Etiketat, shkrimet dhe kuotat lëvizin me maus (dritarja e planit: KAP → Shënimet)

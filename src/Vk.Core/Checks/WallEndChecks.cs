@@ -135,7 +135,8 @@ internal sealed class WallEndChecks
             if (soil.MAcross > 0)
             {
                 double ah = Urim.Area(pl.HorDia(at0)) * 1000 / pl.HStep(at0), nh = WallDesign.AsBending(soil.MAcross, at0.T - pl.CoverOut - pl.Dl - pl.BodyDia(at0, e) - pl.HorDia(at0) / 2.0, r);
-                yield return new("Shtytja e dheut anash: horizontalet", "EC2 6.1", $"{ah:0} mm²/m në çdo faqe", $"≥ {nh:0} mm²/m (pa soletë {a.S.Across.Max(x => x.L) / 1000:0.0} m, MEd = {soil.MAcross:0} kNm/m)", ah >= nh * 0.98, "dendëso horizontalet ose rrit Ø e tyre");
+                yield return new("Shtytja e dheut anash: horizontalet", "EC2 6.1", $"{ah:0} mm²/m në çdo faqe", (double.IsInfinity(nh) ? "nuk mbahet me këtë trashësi" : $"≥ {nh:0} mm²/m") + $" (pa soletë {a.S.Across.Max(x => x.L) / 1000:0.0} m, MEd = {soil.MAcross:0} kNm/m)", ah >= nh * 0.98,
+                    double.IsInfinity(nh) ? "zmadho trashësinë e murit ose jepi mbështetje lart (soletë, tra, kundërfort)" : "dendëso horizontalet ose rrit Ø e tyre");
             }
         }
         if (a.S.Kind == WallKind.Basement) yield break;

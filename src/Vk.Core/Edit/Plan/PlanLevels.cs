@@ -121,13 +121,18 @@ public static partial class PlanLevels
         var at = p.Elements.Select(e => Place(e, ChainOf(p.TowerOf(e)?.Name ?? ""))).ToList();
 
         // ---- katet e fshira
-        var drop = new HashSet<Element>();
+        var drop = new HashSet<Element>(); var cut = new Dictionary<Element, Level>();
         foreach (var (e, c, own, lo, hi) in at)
         {
             if (own is not null) { if (Gone(own) || e.Cat == Cat.Stair && Gone(hi) && c.Next(hi!) is null) drop.Add(e); continue; }
             if (e.Role.Length > 0) { if (Gone(hi)) drop.Add(e); continue; }                       // pilota nën themelin e fshirë
             bool one = lo is not null && (hi is null || c.Next(lo) == hi || hi == lo);            // vetëm një kat i lartë
-            if (Gone(lo) && one || Gone(hi) && c.Next(hi!) is null && one) drop.Add(e);
+            // edhe ajo që kalonte disa kate, kur nuk mbetet asnjë prej tyre: fundi dhe maja do binin në të njëjtën kuotë
+            bool flat = !one && lo is not null && hi is not null && Math.Abs(c.Map(hi.Elev) - c.Map(lo.Elev)) < 1;
+            if (Gone(lo) && one || flat) { drop.Add(e); continue; }
+            // maja dhe gjithçka mbi të u fshi: mbaron te kati i fundit që mbetet, ose hiqet kur mbi fundin e vet nuk mbetet asnjë
+            if (lo is null || hi is null || !Gone(hi) || c.Old.SkipWhile(l => l != hi).Any(l => !Gone(l))) continue;
+            if (c.Old.TakeWhile(l => l != hi).SkipWhile(l => l != lo).Skip(1).LastOrDefault(l => !Gone(l)) is { } last) cut[e] = last; else drop.Add(e);
         }
 
         // ---- katet e reja: struktura e një kati tjetër, dhe kolonat e muret e katit poshtë ndalen te soleta e re
@@ -185,9 +190,10 @@ public static partial class PlanLevels
                 Level lo = x.Lo!, hi = x.Hi!; double b0 = lo.Elev + x.C.Shift(lo), k = (st.Elev - b0) / (hi.Elev - lo.Elev);
                 Lift(e, z => x.C.Of(z) is { } l ? l == hi ? z + st.Elev - hi.Elev : x.C.Map(z) : b0 + (z - lo.Elev) * k);
             }
+            else if (cut.TryGetValue(e, out var last)) Lift(e, z => z > last.Elev && x.C.Of(z) != last ? last.Elev + x.C.Shift(last) + (x.C.Of(z) == x.Hi ? z - x.Hi!.Elev : 0) : x.C.Map(z));
             else Lift(e, x.C.Map);
             if (rename.TryGetValue(e.BaseLevel, out var bn)) e.BaseLevel = bn;
-            if (stop.TryGetValue(e, out var s2)) e.TopLevel = e.TopLevel.Length > 0 ? s2.Name : ""; else if (rename.TryGetValue(e.TopLevel, out var tn)) e.TopLevel = tn;
+            if (stop.TryGetValue(e, out var s2)) e.TopLevel = e.TopLevel.Length > 0 ? s2.Name : ""; else if (cut.TryGetValue(e, out var s3)) e.TopLevel = e.TopLevel.Length > 0 ? newOf[s3].Name : ""; else if (rename.TryGetValue(e.TopLevel, out var tn)) e.TopLevel = tn;
             moved = Math.Abs(was.Item1 - e.P1.Z) > 0.5 || Math.Abs(was.Item2 - e.P2.Z) > 0.5 || Math.Abs(was.H - e.H) > 0.5 || e.Outline.Count > 0 && (Math.Abs(was.Oz - e.Outline[0].Z) > 0.5 || Math.Abs(was.On - e.Outline[^1].Z) > 0.5);
             if (!moved) continue;
             res.Changed.Add(e.Id);

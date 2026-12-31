@@ -55,6 +55,8 @@ public static partial class PlanLevels
                 }
                 var q = PlanEdit.Fresh(src, id); q.Mark = src.Cat is Cat.Slab or Cat.Stair ? src.Mark : ""; Lift(q, f);
                 if (q.BaseLevel.Length > 0) q.BaseLevel = t.Name; if (q.TopLevel.Length > 0 && th is not null) q.TopLevel = th.Name;
+                // themeli nuk zëvendësohet kurrë nga një kopje e katit, as me "zëvendëso"
+                if (p.Elements.FirstOrDefault(o => Below(q, o)) is { } fo) { Say(t.Name, $"aty është themeli: {Kind(src)} nuk kopjohet mbi të", name(fo), Impact.Warn); continue; }
                 var on = p.Elements.Where(o => !gone.Contains(o) && Over(p, q, o)).ToList();
                 if (on.Count > 0 && !op.Over) { Say(t.Name, $"ka tashmë {Kind(src)} në atë vend", name(on[0]), Impact.Warn); continue; }
                 foreach (var o in on) { gone.Add(o); Say(t.Name, $"zëvendësohet {name(o)}", "", Impact.Info); }
@@ -70,6 +72,15 @@ public static partial class PlanLevels
 
     static string Kind(Element e) => e.Cat switch { Cat.Column => "kolonë", Cat.Beam => "tra", Cat.Wall => "mur", Cat.Slab => "soletë", Cat.Stair => "shkallë", _ => "element" };
 
+    /// <summary>A bie trau ose soleta e një kati (q) mbi trarin lidhës, trarin e themelit ose radierin (o): i njëjti beton do të numërohej dy herë.</summary>
+    static bool Below(Element q, Element o)
+    {
+        if (q.Role.Length > 0) return false;
+        if (q.Cat == Cat.Beam) return o.Cat == Cat.Beam && o.Role.Length > 0 && Math.Abs(Math.Max(q.P1.Z, q.P2.Z) - Math.Max(o.P1.Z, o.P2.Z)) < 300 && Along(q, o);
+        if (q.Cat != Cat.Slab || o.Cat != Cat.Foundation && !PlanSheet.IsRaft(o) || q.Outline.Count < 3 || o.Outline.Count < 3 || Math.Abs(q.Outline.Max(v => v.Z) - o.Outline.Max(v => v.Z)) > 300) return false;
+        var a = q.Outline.Select(v => v.XY).ToList(); return StairPlan.Common(a, o.Outline.Select(v => v.XY).ToList()) > 0.3 * Math.Abs(Geo.Area(a));
+    }
+
     /// <summary>A zë elementi ekzistues o vendin e të riut q.</summary>
     static bool Over(VkProject p, Element q, Element o)
     {
@@ -81,7 +92,10 @@ public static partial class PlanLevels
             {
                 double a0 = Lo(q), a1 = PlanLevel.Top(q), b0 = Lo(o), b1 = o.Cat == Cat.Wall ? Beams.WallTop(p, o) : o.P2.Z;
                 if (Math.Min(a1, b1) - Math.Max(a0, b0) < 0.3 * Math.Min(a1 - a0, b1 - b0)) return false;
-                return q.Cat == Cat.Column ? Geo.Inside(PlanEl.Outline(o), q.P1.XY) || Geo.Inside(PlanEl.Outline(q), o.P1.XY) : Along(q, o);
+                if (q.Cat == Cat.Wall) return Along(q, o);
+                // qendra e kolonës L, T ose + bie jashtë betonit të saj: vlen sa mbulohen
+                var u = PlanEl.Outline(q); var v = PlanEl.Outline(o);
+                return Geo.Inside(v, q.P1.XY) || Geo.Inside(u, o.P1.XY) || u.Count > 2 && v.Count > 2 && StairPlan.Common(u, v) > 0.3 * Math.Min(Math.Abs(Geo.Area(u)), Math.Abs(Geo.Area(v)));
             }
             case Cat.Beam: return Math.Abs(Math.Max(q.P1.Z, q.P2.Z) - Math.Max(o.P1.Z, o.P2.Z)) < 300 && Along(q, o);
             case Cat.Slab or Cat.Stair:
@@ -91,13 +105,14 @@ public static partial class PlanLevels
                 return StairPlan.Common(a, b) > 0.3 * Math.Min(Math.Abs(Geo.Area(a)), Math.Abs(Geo.Area(b)));
             default: return false;
         }
-        static bool Along(Element q, Element o)
-        {
-            var a = q.P1.XY; double len = (q.P2.XY - a).Len; if (len < 1) return false; var u = (q.P2.XY - a) / len;
-            if (Math.Abs(u.Cross((o.P2.XY - o.P1.XY).Unit)) > 0.05 || Math.Abs(((o.P1.XY + o.P2.XY) / 2 - a).Dot(u.Perp)) > Math.Max(q.B, o.B) / 2) return false;
-            double t0 = (o.P1.XY - a).Dot(u), t1 = (o.P2.XY - a).Dot(u); if (t0 > t1) (t0, t1) = (t1, t0);
-            return Math.Min(len, t1) - Math.Max(0, t0) > 0.3 * Math.Min(len, t1 - t0);
-        }
+    }
+
+    static bool Along(Element q, Element o)
+    {
+        var a = q.P1.XY; double len = (q.P2.XY - a).Len; if (len < 1) return false; var u = (q.P2.XY - a) / len;
+        if (Math.Abs(u.Cross((o.P2.XY - o.P1.XY).Unit)) > 0.05 || Math.Abs(((o.P1.XY + o.P2.XY) / 2 - a).Dot(u.Perp)) > Math.Max(q.B, o.B) / 2) return false;
+        double t0 = (o.P1.XY - a).Dot(u), t1 = (o.P2.XY - a).Dot(u); if (t0 > t1) (t0, t1) = (t1, t0);
+        return Math.Min(len, t1) - Math.Max(0, t0) > 0.3 * Math.Min(len, t1 - t0);
     }
 
     // ================================================================================================ lartësia

@@ -56,6 +56,8 @@ public static partial class PlanEdit
     public static PlanResult Apply(VkProject p, PlanOp op, Func<Element, string>? name = null)
     {
         var x = new Ctx(p, op, name ?? DefaultName);
+        // katet, kopjet dhe kullat lexojnë rolin e elementit (themel, pilotë, lidhës): gjendet nga gjeometria këtu, që lista e ruajtur të japë të njëjtin model kur rihapet
+        if (op.Kind is PlanKinds.Levels or PlanKinds.CopyTo or PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) Rules.PileDesign.Normalize(p);
         if (op.Kind is PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) { PlanTowers.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Loads) { PlanLoads.Apply(p, op, x.Res); return x.Res; }
@@ -130,6 +132,10 @@ public static partial class PlanEdit
         PlanOpenings.Keep(p, walls, x.Res, x.Name);
         if (shafts is not null && x.Res.Ok) StairPlan.Holes(p, shafts, find(op.Ids.Concat(op.New ?? new()).Concat(x.Res.Changed).Concat(shafts.SelectMany(s => s.Key.Split(',')))), x.Res, x.Name);
         if (pits is { } pb && x.Res.Ok) PitPiles(x, pb.Pits, pb.Heads);
+        // soleta e lëvizur ose e kopjuar mbi një tjetër: thuhet menjëherë, jo vetëm te rezultatet
+        if (x.Res.Ok && op.Kind is PlanKinds.Move or PlanKinds.Stretch or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.AddSlab or PlanKinds.Outline or PlanKinds.Edge or PlanKinds.Vertex
+            && p.Elements.Where(e => e.Cat == Cat.Slab && x.Res.Changed.Contains(e.Id)).Select(e => e.Id).ToHashSet() is { Count: > 0 } moved)
+            foreach (var (a, b, both) in Analysis.SamePlace.Slabs(p, moved)) x.Say(moved.Contains(b.Id) ? b : a, $"mbulon {x.Name(moved.Contains(b.Id) ? a : b)}: betoni dhe hekuri aty do numëroheshin dy herë", $"{Num.F(both / 1e6, "0.0")} m²", Impact.Bad);
         return x.Res;
     }
 
@@ -677,6 +683,7 @@ public static partial class PlanEdit
             var k1 = PlanSheet.KindOf(e);
             if (e.Joist is { } js) js.Turns = turns; else if (turns is not null && PlanSheet.IsJoist(k1)) e.Joist = new JoistSpec { Turns = turns };
             x.Say(e, k0 == k1 ? "lloji i soletës" : $"{SlabTypes.Name(k0)} → {SlabTypes.Name(k1)}", $"h = {Cm(b0)} → {Cm(e.B)} cm");
+            if (SlabTypes.NotDesigned(k1) is { } why) x.Say(e, "nuk armohet nga programi", why, Impact.Warn);
             x.Res.Changed.Add(e.Id);
         }
         if (x.Res.Changed.Count == 0) x.Res.Error = "lloji ndryshon vetëm te soletat";
@@ -954,6 +961,17 @@ public static class SlabTypes
     {
         SlabKind.Raft => "Radier", SlabKind.Ramp => "Rampë", SlabKind.Pool => "Pishinë", SlabKind.Pit => "Gropë ashensori", SlabKind.Other => "Soletë në kuotë tjetër",
         SlabKind.Cap => "Kokë pilotash", SlabKind.Footing => "Themel", _ => "Soletë",
+    };
+
+    /// <summary>Pse programi nuk e armon këtë lloj, dhe ç'bëhet; null = armohet (plotë, traveta).</summary>
+    public static string? NotDesigned(SlabKind k) => k switch
+    {
+        SlabKind.Waffle => "programi vizaton kasetat, por nuk i armon: zgjidh \"Traveta të kryqëzuara\" me të njëjtat përmasa",
+        SlabKind.Voided => "sipas sistemit të prodhuesit (sferat, rrjetat, zona e plotë te kolonat)",
+        SlabKind.HollowCore => "paneli zgjidhet nga tabela e prodhuesit (drita, g + q), sipër vjen shtresa e betonit me rrjetë",
+        SlabKind.Predalle => "hekuri poshtë vjen brenda predalës: sipas prodhuesit, ose zgjidh \"Monolite\" që ta llogaritë programi",
+        SlabKind.Deck => "llamarina dhe rrjeta sipër zgjidhen nga katalogu i prodhuesit",
+        _ => null,
     };
 
     public static string TypeOf(SlabKind k, double h) => k == SlabKind.Raft ? $"Radier {Num.F(h / 10, "0.#")}" : $"{All.FirstOrDefault(x => x.Kind == k).Type ?? "Soletë"} {Num.F(h / 10, "0.#")}";

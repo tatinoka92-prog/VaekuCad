@@ -221,14 +221,35 @@ public static class Footings
         double zTop = Math.Max(zLow, found.Max(ZTopOf));
         var rafts = p.Elements.Where(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && x.Role.Length == 0 && PlanSheet.KindOf(x) == SlabKind.Raft)
                      .Select(x => x.Outline.Select(q => q.XY).ToList()).ToList();
-        foreach (var b in p.Of(Cat.Beam).Where(b => b.Role.Length == 0))
+        // me themele në disa kuota (bodrum vetëm nën një pjesë) trarët e katit në të njëjtën lartësi me themelet e sipërme mbeten trarë kati:
+        // mbi themelin më të ulët është lidhës vetëm ai që fillon ose mbaron te një themel i asaj kuote, ose te një lidhës i tillë
+        double zBase = Math.Max(zLow, found.Min(ZTopOf)); var open = new List<Element>(); var ties = new List<Element>();
+        foreach (var b in p.Of(Cat.Beam).Where(b => b.Role.Length == 0 || IsTie(b)))
         {
-            double z = Math.Max(b.P1.Z, b.P2.Z);
+            double z = Math.Max(b.P1.Z, b.P2.Z); b.Role = "";
             if (z > zTop + 100) continue;
             var mid = (b.P1.XY + b.P2.XY) / 2;
             if (rafts.Any(rf => Geo.Inside(rf, mid))) continue;
-            b.Role = "lidhës";
+            if (z <= zBase + 100 || found.Any(f => Math.Abs(ZTopOf(f) - z) <= 1500 && Ends(b).Any(q => Reaches(f, q)))) { b.Role = "lidhës"; ties.Add(b); }
+            else open.Add(b);
         }
+        for (bool more = open.Count > 0; more;)
+        {
+            more = false;
+            foreach (var b in open.Where(b => !Held(p, b) && ties.Any(t => Math.Abs(Math.Max(t.P1.Z, t.P2.Z) - Math.Max(b.P1.Z, b.P2.Z)) <= 200 && Ends(b).Any(q => Reaches(t, q)))).ToList())
+            { b.Role = "lidhës"; ties.Add(b); open.Remove(b); more = true; }
+        }
+        static P2[] Ends(Element b) => new[] { b.P1.XY, b.P2.XY };
+        static bool Reaches(Element f, P2 q) => f.Outline.Count >= 3 ? Geo.Inside(f.Outline.Select(o => o.XY).ToList(), q) || Geo.DistToPoly(f.Outline.Select(o => o.XY).ToList(), q) <= 300
+                                                                     : Analysis.Columns.DistToSeg(q, f.P1.XY, f.P2.XY) <= f.B / 2 + 300;
+    }
+
+    /// <summary>Trau mbahet nga poshtë: një kolonë ose mur i katit poshtë arrin te ai (edhe pak larg aksit, kur kolona e poshtme është zhvendosur).</summary>
+    internal static bool Held(VkProject p, Element b, double off = 300)
+    {
+        double z0 = Math.Max(b.P1.Z, b.P2.Z) - b.H; P2 a = b.P1.XY, c = b.P2.XY;
+        return p.Elements.Any(e => e.Role.Length == 0 && (e.Cat is Cat.Column && Math.Max(e.P1.Z, e.P2.Z) >= z0 - 100 && Base(e).Z < z0 - 1000 && Analysis.Columns.DistToSeg(Base(e).XY, a, c) <= b.B / 2 + off
+                                   || e.Cat is Cat.Wall && Base(e).Z < z0 - 1000 && Base(e).Z + e.H >= z0 - 100 && new[] { a, c, (a + c) / 2 }.Any(q => Analysis.Columns.DistToSeg(q, e.P1.XY, e.P2.XY) <= e.B / 2 + 300)));
     }
 
     static double ZTopOf(Element x) => x.Outline.Count > 0 ? x.Outline.Max(q => q.Z) : Math.Max(x.P1.Z, x.P2.Z);
