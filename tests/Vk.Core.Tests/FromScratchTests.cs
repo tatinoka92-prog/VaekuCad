@@ -329,6 +329,26 @@ public class FromScratchTests
         if (tooShort) Assert.Contains(m, x => x.Contains("vetëm")); Assert.DoesNotContain(m, x => x.Contains("tra pa mbështetje"));
     }
 
+    /// <summary>Kolona e lëvizur ose e rrotulluar fiks mbi një tjetër thuhet menjëherë, si te soletat.</summary>
+    [Theory]
+    [InlineData("{\"do\":\"move\",\"ids\":[\"A\"],\"dx\":500,\"dy\":0,\"follow\":false}", true)]
+    [InlineData("{\"do\":\"rotate\",\"ids\":[\"A\",\"B\"],\"angle\":180}", false)]
+    [InlineData("{\"do\":\"move\",\"ids\":[\"A\"],\"dx\":30,\"dy\":0,\"follow\":false}", false)]
+    public void AColumnMovedOntoAnotherIsToldAtOnce(string step, bool told)
+    {
+        var s = New(above: 0); Must(s, Cols(2, 1)); var c = PlanLevel.Of(s.Live, PlanScript.LevelOf(s.Live, "PERDHE")!).Els.Where(e => e.Cat == Cat.Column && !e.Below).OrderBy(e => e.E.P1.X).ToList(); Assert.Equal(2, c.Count);
+        var (ok, text) = Do(s, step.Replace("\"A\"", $"\"{c[0].Id}\"").Replace("\"B\"", $"\"{c[1].Id}\"")); Assert.True(ok, text); Assert.Equal(told, text.Contains("bie fiks mbi"));
+    }
+
+    /// <summary>Copa e traut që nuk prek asgjë: kontrolli thotë se nuk e mban asgjë, jo se i mungon hekuri.</summary>
+    [Fact]
+    public void ABeamThatTouchesNothingSaysSo()
+    {
+        var p = Frame(new[] { 0.0, 3450 }, 2, 2); p.Elements.Add(new Element { Id = "t", Cat = Cat.Beam, Type = "T 25x45", B = 250, H = 450, P1 = new P3(2000, 2500, 3450), P2 = new P3(2700, 2500, 3450) });
+        var c = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks; var t = c.Single(k => k.Ids.Contains("t")); Assert.True(t.Lines.Any(l => l.Name == "Mbështetja e traut" && !l.Ok), string.Join("; ", t.Lines.Select(l => $"{l.Name} {l.Value}")) + $" {t.HasRebar}");
+        Assert.DoesNotContain(c.Where(k => !k.Ids.Contains("t")).SelectMany(k => k.Lines), l => l.Name == "Mbështetja e traut");
+    }
+
     /// <summary>Cepi i murit që bie brenda një muri tjetër: kontrolli thotë sa mbetet i lirë dhe çfarë të bëjë, jo thjesht "rrjeta mungon".</summary>
     [Theory]
     [InlineData(1980, 7600, 16)] [InlineData(2150, 7600, 1)]
@@ -430,6 +450,9 @@ public class FromScratchTests
         Must(s, "{\"do\":\"levels\",\"above\":1,\"below\":0}"); Assert.Equal(2, s.Live.Levels.Count);
         Assert.All(s.Live.Of(Cat.Column), e => Assert.True(Math.Abs(e.P2.Z - e.P1.Z) > 1000, e.Id)); Assert.All(s.Live.Of(Cat.Wall), e => Assert.True(e.H > 1000, e.Id));
         Must(s, "{\"do\":\"level_add\",\"above\":\"TARRACA\",\"h\":320,\"count\":1}"); foreach (var c in new[] { Cat.Column, Cat.Wall, Cat.Beam }) Assert.Empty(SamePlace.Find(s.Live, c));
+        // nëntoka dhe katet lart hiqen njëkohësisht: kolona që kalonte katin bosh nuk mbetet me fundin te maja e saj
+        var b = new PlanSession(Frame(new[] { -3000.0, 0, 4050, 7470, 10890 }, 2, 2), new PlanFile(), null, Urim.Default.Copy()); Must(b, "{\"do\":\"level_add\",\"above\":\"KATI 0\",\"h\":280,\"count\":1,\"empty\":true}", "KATI 0"); Must(b, "{\"do\":\"levels\",\"above\":1,\"below\":0}", "KATI 0");
+        Assert.NotEmpty(b.Live.Of(Cat.Column)); Assert.All(b.Live.Of(Cat.Column), e => Assert.True(Math.Abs(e.P2.Z - e.P1.Z) > 1000, $"{e.Id} {e.P1.Z:0}÷{e.P2.Z:0}"));
     }
 
     [Fact]

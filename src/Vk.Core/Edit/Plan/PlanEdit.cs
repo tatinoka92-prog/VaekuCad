@@ -136,6 +136,17 @@ public static partial class PlanEdit
         if (x.Res.Ok && op.Kind is PlanKinds.Move or PlanKinds.Stretch or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.AddSlab or PlanKinds.Outline or PlanKinds.Edge or PlanKinds.Vertex
             && p.Elements.Where(e => e.Cat == Cat.Slab && x.Res.Changed.Contains(e.Id)).Select(e => e.Id).ToHashSet() is { Count: > 0 } moved)
             foreach (var (a, b, both) in Analysis.SamePlace.Slabs(p, moved)) x.Say(moved.Contains(b.Id) ? b : a, $"mbulon {x.Name(moved.Contains(b.Id) ? a : b)}: betoni dhe hekuri aty do numëroheshin dy herë", $"{Num.F(both / 1e6, "0.0")} m²", Impact.Bad);
+        // po ashtu kolona, trau ose muri që bie fiks mbi një tjetër
+        if (x.Res.Ok && op.Kind is PlanKinds.Move or PlanKinds.Stretch or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Copy or PlanKinds.CopyTo)
+        {
+            var ch = x.Res.Changed.ToHashSet();
+            foreach (var cat in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Beam or Cat.Wall && ch.Contains(e.Id)).Select(e => e.Cat).Distinct().ToList())
+                if (Analysis.SamePlace.Find(p, cat).Where(g => g.Any(e => ch.Contains(e.Id))).ToList() is { Count: > 0 } same)
+                {
+                    var g = same[0]; var e = g.Last(q => ch.Contains(q.Id)); int more = same.Sum(q => q.Count - 1) - 1;
+                    x.Say(e, $"bie fiks mbi {x.Name(g.First(q => q != e))}: betoni dhe hekuri do numëroheshin dy herë", more > 0 ? $"dhe {more} të tjera" : "", Impact.Bad);
+                }
+        }
         return x.Res;
     }
 

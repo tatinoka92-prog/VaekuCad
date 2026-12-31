@@ -1186,6 +1186,7 @@ public static class Checker
     // =============================================================== trarët
 
     static readonly string[] Imj = { "I", "M", "J" };
+    static CheckLine NoSupport() => new("Mbështetja e traut", "", "asnjë kolonë, mur ose tra", "", false, "zgjate deri te elementi që e mban, ose fshije");
 
     static ElementCheck Beam(VkProject p, Element e, Urim r)
     {
@@ -1213,6 +1214,11 @@ public static class Checker
             if (BeamEnds.Clear(p, e) is < BeamEnds.MinClear and { } gap)
             {
                 ec.Lines.Add(new("Drita e traut", "", $"{gap / 10:0} cm", $"≥ {BeamEnds.MinClear / 10:0} cm", false, "copa midis dy mbështetjeve nuk armohet si tra: fshije, ose zgjate murin a kolonën deri te trau tjetër"));
+                return ec;
+            }
+            if (BeamEnds.Loose(p, e))
+            {
+                ec.Lines.Add(NoSupport());
                 return ec;
             }
             double need = Math.Max(asMin, ec.AsReq);
@@ -1360,6 +1366,7 @@ public static class Checker
         var lng = all.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
         if (lng.Count == 0)
         {
+            if (ln.Supports.All(s => s.Kind is SupportKind.None or SupportKind.Knee) && BeamEnds.Loose(p, sp.El)) { ec.Lines.Add(NoSupport()); return ec; }
             double need = Math.Max(asMin, ec.AsReq);
             ec.Lines.Add(new("Hekuri gjatësor", "EC2 9.2.1.1 / MIDAS", "mungon", $"As ≥ {need:0} mm² sipër dhe poshtë", false,
                 $"duhet sipër/poshtë As ≥ {need:0} mm² (p.sh. {Bars(need, r.BeamDia)})"));

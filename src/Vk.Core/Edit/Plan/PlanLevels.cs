@@ -132,7 +132,8 @@ public static partial class PlanLevels
             if (Gone(lo) && one || flat) { drop.Add(e); continue; }
             // maja dhe gjithçka mbi të u fshi: mbaron te kati i fundit që mbetet, ose hiqet kur mbi fundin e vet nuk mbetet asnjë
             if (lo is null || hi is null || !Gone(hi) || c.Old.SkipWhile(l => l != hi).Any(l => !Gone(l))) continue;
-            if (c.Old.TakeWhile(l => l != hi).SkipWhile(l => l != lo).Skip(1).LastOrDefault(l => !Gone(l)) is { } last) cut[e] = last; else drop.Add(e);
+            // edhe kur fundi i vet ngrihet te po ai kat, sepse u hoqën njëkohësisht nëntoka dhe katet lart
+            if (c.Old.TakeWhile(l => l != hi).SkipWhile(l => l != lo).Skip(1).LastOrDefault(l => !Gone(l)) is { } last && newOf[last].Elev - c.Map(lo.Elev) > 1) cut[e] = last; else drop.Add(e);
         }
 
         // ---- katet e reja: struktura e një kati tjetër, dhe kolonat e muret e katit poshtë ndalen te soleta e re

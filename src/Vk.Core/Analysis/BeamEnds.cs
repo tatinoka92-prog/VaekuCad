@@ -49,14 +49,22 @@ public static class BeamEnds
     /// <summary>Drita e traut jashtë kolonave, mureve dhe trarëve ku mbërrin; null kur njëri skaj nuk mbahet nga asgjë.</summary>
     internal static double? Clear(VkProject p, Element e)
     {
-        P2 a = e.P1.XY, b = e.P2.XY; double len = (b - a).Len, z = Math.Max(e.P1.Z, e.P2.Z); if (len < 1) return null;
+        var on = On(p, e, 0); return on.Count > 0 && on[0] && on[^1] ? (e.P2.XY - e.P1.XY).Len * on.Count(x => !x) / on.Count : null;
+    }
+
+    /// <summary>Trau nuk prek asnjë kolonë, mur ose tra (me 5 cm tolerancë).</summary>
+    internal static bool Loose(VkProject p, Element e) => On(p, e, 50) is { Count: > 0 } on && !on.Contains(true);
+
+    /// <summary>Përgjatë traut: ku ndodhet brenda një kolone, muri a trau tjetër.</summary>
+    static List<bool> On(VkProject p, Element e, double tol)
+    {
+        P2 a = e.P1.XY, b = e.P2.XY; double len = (b - a).Len, z = Math.Max(e.P1.Z, e.P2.Z); if (len < 1) return new();
         var u = (b - a).Unit; const int N = 80;
         var near = p.Of(Cat.Beam).Where(o => o != e && Math.Abs(Math.Max(o.P1.Z, o.P2.Z) - z) < 300 && (o.P2.XY - o.P1.XY).Len > 1 && Math.Abs((o.P2.XY - o.P1.XY).Unit.Dot(u)) < 0.9).ToList();
-        bool Held(P2 q) => near.Any(o => Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2) || p.Elements.Any(o => o.Cat == Cat.Wall
-            ? o.P1.Z - 300 <= z && z <= o.P1.Z + o.H + 300 && Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2
-            : o.Cat == Cat.Column && Math.Min(o.P1.Z, o.P2.Z) - 300 <= z && z <= Math.Max(o.P1.Z, o.P2.Z) + 300 && (o.P1.XY - q).Len <= Math.Min(o.B, o.H > 0 ? o.H : o.B) / 2);
-        var on = Enumerable.Range(0, N).Select(i => Held(a + (b - a) * ((i + 0.5) / N))).ToList();
-        return on[0] && on[^1] ? len * on.Count(x => !x) / N : null;
+        bool Held(P2 q) => near.Any(o => Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2 + tol) || p.Elements.Any(o => o.Cat == Cat.Wall
+            ? o.P1.Z - 300 <= z && z <= o.P1.Z + o.H + 300 && Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2 + tol
+            : o.Cat == Cat.Column && Math.Min(o.P1.Z, o.P2.Z) - 300 <= z && z <= Math.Max(o.P1.Z, o.P2.Z) + 300 && (o.P1.XY - q).Len <= Math.Min(o.B, o.H > 0 ? o.H : o.B) / 2 + tol);
+        return Enumerable.Range(0, N).Select(i => Held(a + (b - a) * ((i + 0.5) / N))).ToList();
     }
 
     static bool InSolid(VkProject p, P2 q, double z) => p.Elements.Any(e => e.Cat is Cat.Wall or Cat.Column && (e.Cat == Cat.Wall
