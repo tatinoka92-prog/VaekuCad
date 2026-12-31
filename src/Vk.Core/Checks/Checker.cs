@@ -1976,7 +1976,6 @@ public static class Checker
             && Enumerable.Range(0, o.Cat == Cat.Wall ? 11 : 1).Any(i => { var q = o.P1.XY + (o.P2.XY - o.P1.XY) * (i / 10.0); return Geo.Inside(face, q) || Geo.DistToPoly(face, q) <= o.B / 2; }));
     }
 
-    /// <summary>Koka që nuk ka më asnjë pilotë poshtë, në një projekt me pilota (u zhvendos ose pilota u fshi).</summary>
     /// <summary>Sa gjatësi muri mbetet jashtë mureve të tjerë të të njëjtit kat, dhe cili e mbulon më shumë; null kur nuk e mbulon asnjë.</summary>
     static (double Free, Element Other)? FreeWall(VkProject p, Element e)
     {
@@ -1992,6 +1991,7 @@ public static class Checker
         return by.Count == 0 ? null : (len * free / (N * M), by.MaxBy(x => x.Value).Key);
     }
 
+    /// <summary>Koka që nuk ka më asnjë pilotë poshtë, në një projekt me pilota (u zhvendos ose pilota u fshi).</summary>
     static bool NoPiles(VkProject p, Element e) => !PileDesign.IsCap(e) && CapName.IsMatch(e.Type) && p.Elements.Any(PileDesign.IsPile);
     static readonly System.Text.RegularExpressions.Regex CapName = new(@"KOK[EË]\b|PILE\s*CAP", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static CheckLine PilesLost() => new("Pilotat nën kokë", "", "mungojnë", "", false, "ktheje kokën mbi pilotat e saj, vër pilota nën të ose fshije (pa pilota llogaritet si themel mbi tokë)");

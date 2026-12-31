@@ -625,7 +625,7 @@ public sealed partial class PlanEditor
             case PlanTool.Column:
                 foreach (var (a, b) in Storeys(q)) zs.Add(new[] { a, b });
                 if (zs.Count == 0) { LineNote = "nuk ka kat sipër: shtoje te \"Katet…\""; return null; }
-                if ( (zs = NoColumn(zs, ColCenter(q), ColBox.B, ColRound ? 0 : ColBox.H)).Count == 0)
+                if ((zs = NoColumn(zs, ColCenter(q), ColBox.B, ColRound ? 0 : ColBox.H)).Count == 0)
                 {
                     // kolona mbaron te kjo kuotë dhe klikimi me "gjithë katet" merr katet e saj: për ta vazhduar lart duhet kati i këtij plani
                     var up = S.Live.LevelsOf(Level.Tower); bool ends = All && up.IndexOf(Level) is >= 0 and var i && i + 1 < up.Count && !S.Live.Of(Cat.Column).Any(e => Math.Min(e.P1.Z, e.P2.Z) > Level.Elev - 300 && (e.P1.XY - ColCenter(q)).Len < 300);
