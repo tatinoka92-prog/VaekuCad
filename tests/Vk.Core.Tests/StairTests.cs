@@ -187,4 +187,16 @@ public class StairTests
             Assert.All(b.Path, q => Assert.True(q.X <= 9 * 280 + land - 25));             if (land > 1000) Assert.True(row.Ok); if (land < 400) Assert.False(row.Ok); if (land > 400) Assert.Equal(land < 1000, b.Path[^1].Y < b.Path[^2].Y - 50);
         }
     }
+
+    /// <summary>Shpërndarëset ndjekin pjesën e pjerrët të kryesores edhe kur skajet e saj ndryshojnë: pushim i shkurtër me këmbë, ose fare pa vend (dy pika).</summary>
+    [Theory]
+    [InlineData(120, false)] [InlineData(350, false)] [InlineData(700, false)] [InlineData(1400, false)] [InlineData(0, true)]
+    public void The_distribution_bars_follow_the_slope(double land, bool beam)
+    {
+        var p = Flight("Shkallë monolite 18", land, false, beam: beam);
+        var sc = StairDesign.Run(p, R).Single(); var f = sc.Flights.Single(); var (a, b) = f.Slope(); var u = new P2(f.F.G, f.F.R).Unit; _o.WriteLine($"{f.Bars[0].Path.Count} pika: {string.Join(" ", f.Bars[0].Path.Select(q => $"{q.X:0},{q.Y:0}"))}");
+        if (land == 120) Assert.Equal(2, f.Bars[0].Path.Count); Assert.True((b - a).Len > 2000); Assert.True((b - a).Unit.Dot(u) > 0.999);
+        Assert.Equal(land is > 0 and < 300, f.Checks.Any(k => k.Name == "Pushimi përtej krahut" && !k.Ok));
+        foreach (var s in StairSheet.All(p, R, new() { sc }, () => "K-SH-01", new List<string>())) Assert.NotEmpty(s.Build(p.Info).Items);
+    }
 }

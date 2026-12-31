@@ -1900,6 +1900,13 @@ public static class Checker
         }
         if (grp.Count == 0)
         {
+            // cep muri që bie brenda një tjetri: rrjeta s'ka ku të hyjë, duhet ndrequr modeli dhe jo hekuri
+            if (FreeWall(p, e) is { } fw && fw.Free < 2 * t)
+            {
+                ec.Lines.Add(new("Gjatësia e lirë e murit", "", $"{fw.Free / 10:0} cm", $"≥ {2 * t / 10:0} cm", false,
+                    $"muri bie brenda një muri tjetër (MUR {fw.Other.B / 10:0}) dhe jashtë tij mbetet pak: zgjate, ose fshije nëse është pjesë e qoshes"));
+                return ec;
+            }
             ec.Lines.Add(new("Rrjeta vertikale + horizontale", "EC2 9.6.2 / 9.6.3", "mungon", $"Asv ≥ {vmin:0} mm²/m", false,
                 $"duhet në çdo faqe ≥ {Mesh(vmin / 2, Math.Min(3 * t, 400))} vertikal dhe {Mesh(Math.Max(hminAbs, 0.25 * vmin) / 2, 400)} horizontal"));
             return ec;
@@ -1965,6 +1972,21 @@ public static class Checker
     }
 
     /// <summary>Koka që nuk ka më asnjë pilotë poshtë, në një projekt me pilota (u zhvendos ose pilota u fshi).</summary>
+    /// <summary>Sa gjatësi muri mbetet jashtë mureve të tjerë të të njëjtit kat, dhe cili e mbulon më shumë; null kur nuk e mbulon asnjë.</summary>
+    static (double Free, Element Other)? FreeWall(VkProject p, Element e)
+    {
+        P2 a = e.P1.XY, b = e.P2.XY; double len = (b - a).Len, z0 = Math.Min(e.P1.Z, e.P2.Z), z1 = z0 + e.H; if (len < 1) return null;
+        var n = (b - a).Unit.Perp; const int N = 40, M = 5; int free = 0; var by = new Dictionary<Element, int>();
+        var near = p.Of(Cat.Wall).Where(o => o != e && Math.Min(z1, Math.Min(o.P1.Z, o.P2.Z) + o.H) - Math.Max(z0, Math.Min(o.P1.Z, o.P2.Z)) > 0.3 * e.H).ToList();
+        for (int i = 0; i < N; i++)
+            for (int k = 0; k < M; k++)
+            {
+                var q = a + (b - a) * ((i + 0.5) / N) + n * (e.B * ((k + 0.5) / M - 0.5));
+                if (near.FirstOrDefault(o => Columns.DistToSeg(q, o.P1.XY, o.P2.XY) < o.B / 2) is { } o1) by[o1] = by.GetValueOrDefault(o1) + 1; else free++;
+            }
+        return by.Count == 0 ? null : (len * free / (N * M), by.MaxBy(x => x.Value).Key);
+    }
+
     static bool NoPiles(VkProject p, Element e) => !PileDesign.IsCap(e) && CapName.IsMatch(e.Type) && p.Elements.Any(PileDesign.IsPile);
     static readonly System.Text.RegularExpressions.Regex CapName = new(@"KOK[EË]\b|PILE\s*CAP", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static CheckLine PilesLost() => new("Pilotat nën kokë", "", "mungojnë", "", false, "ktheje kokën mbi pilotat e saj, vër pilota nën të ose fshije (pa pilota llogaritet si themel mbi tokë)");

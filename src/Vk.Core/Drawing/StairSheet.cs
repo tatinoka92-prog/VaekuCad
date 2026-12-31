@@ -156,9 +156,9 @@ public static class StairSheet
         var distB = fd.Bars.First(b => b.Name == "shpërndarëse poshtë");
         var distT = fd.Bars.First(b => b.Name == "shpërndarëse sipër");
         var extra = fd.Bars.First(b => b.Name.StartsWith("shtesë"));
-        var p1 = main[0].Path; var p3 = main.First(b => b.Name.StartsWith("sipër te gjuri i poshtëm")).Path;
+        var p3 = main.First(b => b.Name.StartsWith("sipër te gjuri i poshtëm")).Path;
         var p5 = main.First(b => b.Name.StartsWith("sipër te gjuri i sipërm")).Path;
-        var bA = p1[^3]; var bB = p1[^2];
+        var (bA, bB) = fd.Slope();
         double offB = (fd.DiaB + fd.DiaD) / 2, offT = (fd.DiaT + fd.DiaD) / 2;
         P2? firstDotB = null, firstDotT = null;
         int nb = distB.Count;

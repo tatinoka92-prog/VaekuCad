@@ -284,7 +284,7 @@ public static class Bars3D
             // shpërndarëset: mbi kryesoret poshtë, nën ato sipër; 2Ø8 te gjunjtë (si pikat e prerjes në fletë)
             var u = new P2(f.G, f.R).Unit; var nrm = u.Perp;
             void Tr(P2 q, double dia) => o.Add(dia, true, G(q, f.W0 + c), G(q, f.W1 - c));
-            var p1 = fd.Bars[0].Path; var bA = p1[^3]; var bB = p1[^2]; double len = (bB - bA).Len;
+            var (bA, bB) = fd.Slope(); double len = (bB - bA).Len;
             var distB = fd.Bars.First(b => b.Name == "shpërndarëse poshtë"); var distT = fd.Bars.First(b => b.Name == "shpërndarëse sipër");
             for (int i = 0; i < distB.Count && i * fd.SD <= len; i++) Tr(bA + (bB - bA).Unit * (i * fd.SD) + nrm * ((fd.DiaB + fd.DiaD) / 2), fd.DiaD);
             foreach (var path in new[] { fd.Bars.First(b => b.Name.StartsWith("sipër te gjuri i poshtëm")).Path, fd.Bars.First(b => b.Name.StartsWith("sipër te gjuri i sipërm")).Path })

@@ -489,7 +489,7 @@ public static class StairOther
         var f = c.F; double cc = c.Cover, T = f.T, reach = Math.Max(Num.Up(Eurocode.LbRqd(8, r.Fck, r.Fyk), 50), 500);
         // përgjatë ecjes: shufrat me gjunjët e tyre, si te krahu monolit, brenda kryesoreve tërthore
         var fd = new FlightDesign { F = f, Cover = cc + Math.Max(c.DiaB, c.DiaT), L = f.B, DiaB = c.DiaD, SB = c.SD, DiaT = c.DiaD, ST = c.SD, DiaD = 8, SD = 200, SDT = 250, D = c.D, ReachLo = Math.Min(reach, f.Lh), ReachHi = Math.Min(reach, f.Lh), Lbd = Math.Max(Num.Up(Eurocode.LbRqd(c.DiaD, r.Fck, r.Fyk), 50), 40 * c.DiaD) }; StairDesign.BarsOf(fd, r); c.Line = fd;
-        var p1 = fd.Bars[0].Path; var a = p1[^3]; var b = p1[^2]; var u = (b - a).Unit; var nn = u.Perp; double len = (b - a).Len; int n = (int)Math.Floor(len / c.SB + 1e-9) + 1; double back = c.DiaD / 2 + c.DiaB / 2; P2 Row(int i, double s) => a + u * (i * s);
+        var (a, b) = fd.Slope(); var u = (b - a).Unit; var nn = u.Perp; double len = (b - a).Len; int n = (int)Math.Floor(len / c.SB + 1e-9) + 1; double back = c.DiaD / 2 + c.DiaB / 2; P2 Row(int i, double s) => a + u * (i * s);
         var main = new CurveSet { Bar = Straight(r, "tërthore poshtë", "kryesoret", c.DiaB, c.SB, n, f.B - 2 * cc, "nga muri në mur"), Cross = true }; for (int i = 0; i < n; i++) { var q = Row(i, c.SB) - nn * back; main.Lines.Add(new() { c.P(q.X, f.W0 + cc, q.Y), c.P(q.X, f.W1 - cc, q.Y) }); main.Marks.Add(q); } c.Sets.Add(main);
         int m = (int)Math.Floor((len - c.DiaB) / c.ST + 1e-9) + 1; double hh = T - 2 * cc - c.DiaT;
         foreach (var g in new[] { (H: c.Left!, Plus: true), (H: c.Right!, Plus: false) }.GroupBy(x => Num.K(x.H.T, 10)))

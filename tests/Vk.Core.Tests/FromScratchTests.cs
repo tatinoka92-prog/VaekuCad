@@ -316,6 +316,18 @@ public class FromScratchTests
         Assert.Contains(c.Lines, l => l.Name == "Pilotat nën kokë" && !l.Ok); Assert.DoesNotContain(c.Lines, l => l.Name.StartsWith("Rrjeta"));
     }
 
+    /// <summary>Cepi i murit që bie brenda një muri tjetër: kontrolli thotë sa mbetet i lirë dhe çfarë të bëjë, jo thjesht "rrjeta mungon".</summary>
+    [Theory]
+    [InlineData(1980, 7600, 16)] [InlineData(2150, 7600, 1)]
+    public void AWallStubInsideAnotherWallSaysSo(double x, double y, int free)
+    {
+        var p = new VkProject { Levels = { new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3450 } } };
+        Element W(string id, P2 a, P2 b) => new() { Id = id, Cat = Cat.Wall, Type = "MUR 25", B = 250, H = 3450, P1 = new P3(a.X, a.Y, 0), P2 = new P3(b.X, b.Y, 0) };
+        p.Elements.Add(W("a", new(2250, 4900), new(2250, 7600))); p.Elements.Add(W("b", new(2250, 7600), new(x, y)));
+        var c = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks; Assert.True(c.Single(k => k.Ids.Contains("a")).HasRebar);
+        var s = c.Single(k => k.Ids.Contains("b")); Assert.Equal(Status.NoRebar, s.Status); var l = Assert.Single(s.Lines, k => !k.Ok); Assert.Equal(("Gjatësia e lirë e murit", $"{free} cm", "≥ 50 cm"), (l.Name, l.Value, l.Limit)); Assert.Contains("MUR 25", l.Fix);
+    }
+
     /// <summary>Kolonat e poshtme të zhvendosura vetëm në katin e tyre: trau mbi to mbetet tra kati, dhe asnjë tra i kateve nuk bëhet lidhës themeli.</summary>
     [Fact]
     public void MovingTheColumnsOfOneStoreyKeepsTheFloorBeams()

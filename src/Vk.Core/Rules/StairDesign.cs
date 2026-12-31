@@ -87,6 +87,16 @@ public sealed class StairFlight
 /// <summary>Projektimi i një krahu (me pllakat e skajeve): skema, momentet, shufrat dhe kontrollet.</summary>
 public sealed class FlightDesign
 {
+    /// <summary>
+    /// Pjesa e pjerrët e kryesores poshtë, ku vihen shpërndarëset. Skajet e shufrës ndryshojnë: këmbë te pushimi i shkurtër, ose vetëm dy pika
+    /// kur krahu niset nga radieri dhe mbaron te trau.
+    /// </summary>
+    public (P2 A, P2 B) Slope()
+    {
+        var p = Bars[0].Path; var u = new P2(F.G, F.R).Unit;
+        return Enumerable.Range(1, p.Count - 1).Select(i => (A: p[i - 1], B: p[i])).Where(s => (s.B - s.A).Len > 1).MinBy(s => Math.Abs((s.B - s.A).Unit.Cross(u)));
+    }
+
     public StairFlight F { get; init; } = new();
     /// <summary>"a", "b", …: emri i prerjes.</summary>
     public string Cut { get; init; } = "a";
@@ -188,6 +198,8 @@ public sealed class StairCaseDesign
 public static class StairDesign
 {
     public const string Kind = "shkallë";
+    /// <summary>Pushimi përtej kokës së krahut (mm): më pak se kaq hekuri i gjurit nuk hyn në beton.</summary>
+    const double MinLanding = 300;
     /// <summary>Fushat e shtrirjes së hekurit sipër në krah (cm në plan).</summary>
     /// <summary>Kati ka vlerat e veta dhe ato janë të programit, edhe kur marka ka vlera me dorë.</summary>
     public const string KeyAuto = "programi";
@@ -642,6 +654,9 @@ public static class StairDesign
         ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t") { Use = fd.VEd / Math.Max(fd.VRdc, 1), UseBy = "V" });
         // ankorimi pas kryqëzimit, me sforcimin e vërtetë (8.4.4: lb,rqd·As,nev/As,vënë ≥ lb,min), te gjuri më i keq
         ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4.4", $"{Num.Cm(fd.Knee.Got)} cm", $"≥ {Num.Cm(fd.Knee.Need)} cm", fd.Knee.Got >= fd.Knee.Need - 5, "zgjat pushimin ose zgjidh Ø më të vogël me hap më të dendur"));
+        // pushimi që bie mbi vetë krahun: përtej kokës mbetet një rrip ku hekuri i gjurit nuk hyn
+        foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Landing && x.Depth < MinLanding))
+            ch.Add(new("Pushimi përtej krahut", "R-SH9", $"{x.Depth / 10:0} cm", $"≥ {MinLanding / 10:0} cm", false, $"pushimi te {Num.Level(x.Z)} bie mbi krahun: zhvendose te koka e krahut ose zgjate"));
         if (fd.HandReach)
             ch.Add(new("Shtrirja e hekurit sipër", "EC2 9.3.1.2(2) / 8.4.4", $"{Num.Cm(Math.Min(fd.ReachLo, fd.ReachHi))} cm", $"≥ {Num.Cm(fd.ReachMin)} cm (0.2·l dhe lbd)", Math.Min(fd.ReachLo, fd.ReachHi) >= fd.ReachMin - 0.5, $"zgjate në {Num.Cm(Num.Up(fd.ReachMin, 50))} cm"));
         foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Missing))

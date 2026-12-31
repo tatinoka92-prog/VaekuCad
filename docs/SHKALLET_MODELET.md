@@ -476,6 +476,7 @@ Kur kontura nuk lexohet, mbetet rreshti i kuq "Shkalla e pa projektuar": korrigj
   - Secila shufër vazhdon drejt deri te mbulesa e faqes së kundërt dhe ≥ max(lbd, 40Ø) pas pikës ku priten faqet (Ø12 → 50 cm, Ø14 → 60 cm, Ø16 → 65 cm; sipër × 1.4).
 - Faqja konvekse: shufra e përkulur, mandrina 4Ø (Ø ≤ 16) ose 7Ø.
 - 2Ø8 shtesë në kulmin e gjurit.
+- Pushimi që del < 30 cm përtej kokës së krahut (zakonisht i zhvendosur mbi vetë krahun) nuk kalon: kontrolli "Pushimi përtej krahut".
 
 ### R-SH10 Ankorimi në mbështetje
 - Kryesoret poshtë hyjnë ≥ max(10Ø, lbd·(As,req/As,prov)) nga faqja.
