@@ -348,6 +348,7 @@ public sealed partial class PlanEditor
     {
         var c = ColShapes.FromPlan(poly); why = c.Error; if (why.Length > 0) return null;
         var zs = Storeys(c.C).Select(z => new[] { z.Z0, z.Z1 }).ToList(); if (zs.Count == 0) { why = "nuk ka kat sipër: shtoje te \"Katet…\""; return null; }
+        if ((zs = NoColumn(zs, c.C, c.B, c.H)).Count == 0) { why = HasColumn; return null; }
         return new PlanOp { Kind = PlanKinds.AddColumn, New = S.NewIds(zs.Count), Z = zs, Poly = new() { R(c.C) }, B = c.B, H = c.H, Angle = Math.Round(c.Angle, 4), Shape = c.Shape, Level = Level.Name,
                             Text = $"+ kolonë {ColShapes.TypeOf(c.B, c.H, c.Shape)[2..].Replace('x', '×')} {GridRef.Label(S.Live, c.C)}".TrimEnd() + SpanText(zs) };
     }

@@ -205,6 +205,16 @@ sealed partial class PlanCanvas : FrameworkElement
         return g;
     }
 
+    /// <summary>Pse klikimi nuk vendosi gjë: pranë vendit të klikuar, derisa mausi largohet ose mjeti thotë diçka tjetër.</summary>
+    string _why = ""; Point _whyAt;
+    void DrawWhy(DrawingContext dc, PlanEditor ed)
+    {
+        if (_why.Length == 0) return; if (ed.Message != _why || (_mouse - _whyAt).Length > 90) { _why = ""; return; }
+        var ft = Ft(_why, 12.5, Br(Ui.Ink)); ft.MaxTextWidth = Math.Clamp(ActualWidth - 40, 80, 380); double w = ft.Width + 20, h = ft.Height + 12;
+        var r = new Rect(Math.Clamp(_whyAt.X + 16, 4, Math.Max(4, ActualWidth - w - 4)), _whyAt.Y + 22 + h > ActualHeight ? Math.Max(4, _whyAt.Y - h - 46) : _whyAt.Y + 22, w, h);
+        dc.DrawRoundedRectangle(Br(Color.FromRgb(255, 248, 232)), Pn(Amber, 1.2), r, 4, 4); dc.DrawText(ft, new Point(r.X + 10, r.Y + 5));
+    }
+
     /// <summary>Etiketë e vogël me sfond (pasojat, kontrolli), brenda dritares.</summary>
     void Tag(DrawingContext dc, string s, Point at, Color c, List<Rect> used)
     {
@@ -367,6 +377,7 @@ sealed partial class PlanCanvas : FrameworkElement
             dc.DrawRectangle(Br(cross ? Snap : Blue, 0.10), Pn(cross ? Snap : Blue, 1, cross), new Rect(_down, _mouse));
         }
         if (_inside && Dyn && ed.Readout() is { } rd) DrawInput(dc, ed, rd, cur);
+        DrawWhy(dc, ed);
     }
 
     /// <summary>Shkalla që po vizatohet: krahët me ngritjet, sheshpushimet, vija e ngjitjes me shigjetë dhe numri i ngritjeve.</summary>
@@ -715,7 +726,7 @@ sealed partial class PlanCanvas : FrameworkElement
         if (!Shift && !Ctrl && ed.NodeAt(q, Tol) is { } nd) { _node = nd; _mode = Drag.Node; CaptureMouse(); return; }
         bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.OnGrip(q, Tol);
         if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field || ed.Tool == PlanTool.Found && ed.FoundMode is not (FoundMode.Raft or FoundMode.Ties or FoundMode.PileGrid or FoundMode.Pit)) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
-        ed.Click(q, Tol, Shift, Ctrl);
+        int before = ed.S.Version; ed.Click(q, Tol, Shift, Ctrl); if (ed.S.Version == before && ed.Message.Length > 0) { _why = ed.Message; _whyAt = p; InvalidateVisual(); }
         _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
         if (_mode == Drag.Press) CaptureMouse();
     }

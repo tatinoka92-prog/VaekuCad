@@ -489,6 +489,7 @@ Step 'nga zero: kolona dhe trarë mbi akse' {
 Step 'nga zero: soleta, ruajtja dhe skedat e armimit' {
   # me një klikim brenda fushës, pastaj gjithë kati; të dyja kthehen mbrapsht
   $n = Ndryshime; [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); KId 'formaFusha'; Kliko 300 275; $t = Stat; Settle 90; NoBox; Shot 'zero_fusha'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë me një klikim') { throw "fusha: $(Ndryshime), para $n · $t" }
+  KId 'formaFusha'; Kliko 300 275; $w = Stat; Shot 'zero_fusha_pse'; if ($w -notmatch '^Soleta: kjo fushë e ka soletën' -or (Ndryshime) -ne $n + 1) { throw "arsyeja e klikimit: $w" }
   Keys '^z'; Settle 90; KId 'formaKati'; Kliko 300 275; $t = Stat; Settle 90; NoBox; Shot 'zero_gjithe_kati'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soleta e gjithë katit') { throw "gjithë kati: $(Ndryshime), para $n · $t" }
   Keys '^z'; Settle 90; if ((Ndryshime) -ne $n) { throw "zbrapsja: $(Ndryshime), para $n" }
   KId 'formaDrejt'; Kliko 0 0; Kliko 1150 550; $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë') { throw "soleta: $(Ndryshime), para $n · $t" }

@@ -335,6 +335,8 @@ Kopjet që bien mbi elemente të njëjta kapërcehen, dhe kjo shkruhet te mesazh
 
 **Trarë në çdo hapësirë të akseve**: te mjeti Tra, butoni "Në n hapësirat e lira të akseve" vendos seksionin e zgjedhur mes çdo dy mbështetjeve (kolonë ose mur) të një aksi të drejtë ku nuk ka ende tra, të ndarë te mbështetjet, në të gjitha katet e lidhura; një rresht i listës, një Ctrl+Z. Brenda kafazit dhe mbi 12 m nuk vihet tra vetë.
 
+**Në cilin kat**: plani i një kati ka kolonat dhe muret që ngrihen mbi të. "Vetëm KATI 1" i vë mbi KATIN 1 (te plani i fundit: poshtë tij); "gjithë katet" merr katet e kolonës më të afërt. Kolona nuk vihet mbi një tjetër: klikimi i dyfishtë thotë "këtu ka tashmë kolonë". E njëjta ndërtesë del fiks e njëjtë njëherësh ose kat pas kati.
+
 **Kolona te çdo kryqëzim**: te mjeti Kolonë, butoni "Te n kryqëzimet e lira të akseve" vendos seksionin e zgjedhur te çdo kryqëzim pa kolonë. Kur projekti ka dy rrjeta me kënd, merren vetëm kryqëzimet brenda së njëjtës rrjetë dhe kolona kthehet si akset e saj.
 
 **ORTO (F8)** ndjek X, Y dhe akset e kthyera që kalojnë pranë pikës bazë; pa akse aty, këndin e elementit të zgjedhur.
@@ -395,7 +397,8 @@ Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan
 - **fusha (një klikim)**: klikohet brenda një fushe të mbyllur nga trarët, muret ose kolonat dhe soleta del vetë, me çdo kënd dhe hark. Skaji shkon deri te boshti i
   traut kur përtej tij ka fushë tjetër, deri te faqja e jashtme në skaj të objektit. Para klikimit shihet kontura, ulja l/d dhe sipërfaqja. Në kat pa trarë
   fushën e mbyllin kolonat (deri 12 m larg) dhe soleta shkon deri te faqet e tyre të jashtme. Kur kati ka trarë vetëm në një pjesë dhe fusha mbetet
-  e hapur, mesazhi thotë mes cilave kolona mungon trau ("fusha është e hapur mes A/2 dhe A/3");
+  e hapur, mesazhi thotë mes cilave kolona mungon trau ("fusha është e hapur mes A/2 dhe A/3"). Kur një klikim nuk vendos gjë, arsyeja del
+  pranë vendit të klikuar dhe te rreshti poshtë, për çdo mjet vizatimi;
 - **gjithë kati**: një soletë e vetme për të gjitha fushat pa soletë. Pusi i ashensorit dhe shkalla që mbërrin në kat mbeten hapje; pishina dhe rampa nuk mbulohen;
 
 - **polilinjë**: kulmet me radhë, me klikime ose distanca. Tab kalon nga vija te harku: klikohet fundi i harkut, pastaj një pikë e tij ose shkruhet rrezja në cm.

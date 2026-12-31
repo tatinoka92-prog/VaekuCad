@@ -228,7 +228,7 @@ public sealed partial class PlanWindow : Window
         _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault(l => _s.Live.Levels.Any(o => o.Tip == l.Name)) ?? _s.Live.Levels.FirstOrDefault() ?? new Level());     // projekti bosh hapet te kati tip
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
-        _ed.Changed += () => { Prompt(); if (OnPo) { LivePo(); return; } LiveRight(); LiveCenters(); }; _ed.CutsChanged += CutsChanged; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
+        _ed.Changed += () => { Prompt(); Hear(); if (OnPo) { LivePo(); return; } LiveRight(); LiveCenters(); }; _ed.CutsChanged += CutsChanged; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
         _ed.Applied += GeometryChanged; _ed.Aside = (work, then) => System.Threading.Tasks.Task.Run(() => { try { lock (Session.Gate) work(); } catch (Exception x) { VkLog.Write("GROPA", x); } Dispatcher.BeginInvoke(() => Guard("GROPA", () => { then(); _cv.InvalidateVisual(); FillPit(); if (!_ckWait.IsEnabled) _ckWait.Start(); })); });
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
@@ -281,7 +281,15 @@ public sealed partial class PlanWindow : Window
         catch (Exception ex) { VkLog.Write("PLANI-" + what, ex); Say("GABIM: " + ex.GetBaseException().Message + $" (detajet te {VkLog.PathText})"); }
     }
 
-    void Say(string s) => _status.Text = s;
+    void Say(string s) { _status.Text = s; _status.Foreground = Ui.B(Ui.Sub); }
+
+    /// <summary>Çfarë thotë mjeti (pse nuk u vendos, çfarë pritet): te rreshti poshtë, derisa mjeti ta heqë.</summary>
+    string _heard = "";
+    void Hear()
+    {
+        if (_ed.Message == _heard) return; string was = _heard; _heard = _ed.Message;
+        if (_heard.Length > 0) { Say(_heard); _status.Foreground = Ui.B(_heard.StartsWith("Nuk ") || _heard.Contains("nuk lexohet") ? Ui.Red : Ui.Ink); } else if (_status.Text == was) Say("");
+    }
 
     // ================================================================= puna në sfond
 
@@ -568,8 +576,8 @@ public sealed partial class PlanWindow : Window
         var f = _ed.Floor; string name = f?.Has(_level) == true && _level.Tower.Length > 0 || f is { Typical: true } ? f.Label : _level.Name;
         _title.Text = OnBase && _baseFor.Length > 0 && BaseSheet is { } bs ? $"{bs.Code} · {(bs.Page is null && bs.Code.StartsWith("K-GR", StringComparison.Ordinal) ? bs.Key : BaseName(bs, 1))}" : $"{(i >= 0 ? $"{SheetCode(i)} · " : "")}{name} {Num.Level(_level.Elev)}";
         if (_title.Parent is FrameworkElement at) at.ToolTip = _title.Text + "\nKliko për të hapur një kat tjetër";
-        _prompt.Text = _cropping ? "Zvarrit anët e kutisë, ose vizato një të re jashtë saj · Enter e vendos · Esc anulon" : _tbox is not null ? "Enter mbaron · Shift+Enter rresht i ri · Esc anulon" : !_cv.NotesMode && _cv.Notes.Count > 0 && _ed.Tool == PlanTool.Select ? "Zvarrite · klik i dyfishtë: teksti · doreza e rrethit ose R: rrotullo · Ctrl+C kopje · Del: fshi" : _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _ed.Tool == PlanTool.Select && !_ed.Busy && _cv.AxisSel.Count > 0 ? "Zvarrit rrethin e bardhë përgjatë aksit: zgjatet ose shkurtohet · katrori ✓ ndez dhe fik treguesin · Ctrl zgjedh edhe akse të tjera" : _stage == 6 ? "" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" && !OnSheet ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
-        _prompt.ToolTip = _prompt.Text.Length > 0 ? _prompt.Text : null; _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
+        _prompt.Text = _cropping ? "Zvarrit anët e kutisë, ose vizato një të re jashtë saj · Enter e vendos · Esc anulon" : _tbox is not null ? "Enter mbaron · Shift+Enter rresht i ri · Esc anulon" : !_cv.NotesMode && _cv.Notes.Count > 0 && _ed.Tool == PlanTool.Select ? "Zvarrite · klik i dyfishtë: teksti · doreza e rrethit ose R: rrotullo · Ctrl+C kopje · Del: fshi" : _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _ed.Tool == PlanTool.Select && !_ed.Busy && _cv.AxisSel.Count > 0 ? "Zvarrit rrethin e bardhë përgjatë aksit: zgjatet ose shkurtohet · katrori ✓ ndez dhe fik treguesin · Ctrl zgjedh edhe akse të tjera" : _stage == 6 ? "" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" && !OnSheet ? "" : _ed.Prompt;
+        _prompt.ToolTip = _prompt.Text.Length > 0 ? _prompt.Text : null;
     }
 
     void Coords()

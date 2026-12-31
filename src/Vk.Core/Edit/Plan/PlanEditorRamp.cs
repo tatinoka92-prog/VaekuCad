@@ -117,7 +117,7 @@ public sealed partial class PlanEditor
 
     void RampPoint(P2 q)
     {
-        if (Points.Count > 0 && (q - Points[^1]).Len < 100) return;
+        if (Points.Count > 0 && (q - Points[^1]).Len < 100) { Message = Refused(q, "Rampa", "", "shumë e shkurtër, largoje pikën tjetër"); return; }
         if (Points.Count + 1 < RampNeed) { Points.Add(q); return; }
         RampPut(Points.Append(q).ToList());
     }

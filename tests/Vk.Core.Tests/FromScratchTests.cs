@@ -216,6 +216,82 @@ public class FromScratchTests
         Assert.Equal(11.4 * 7.8, s.Live.Of(Cat.Slab).Sum(e => Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList()))) / 1e6, 0);
     }
 
+    /// <summary>Klikimi që nuk vendos gjë e thotë pse; klikimi tjetër nuk e mban mesazhin e vjetër.</summary>
+    [Fact]
+    public void AClickThatPlacesNothingSaysWhy()
+    {
+        var s = New("5 5 5", "5", above: 1); Must(s, Cols(4, 2)); foreach (int x in new[] { 0, 1000 }) Must(s, $"{{\"do\":\"add_beam\",\"b\":30,\"h\":50,\"points\":[[{x},0],[{x + 500},0],[{x + 500},500],[{x},500],[{x},0]]}}");
+        var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; ed.SetTool(PlanTool.Slab); ed.SlabForm = SlabForm.Bay; int was = s.Version;
+        ed.Click(new P2(7500, 2500), 100); Assert.Contains("e hapur mes", ed.Message); Assert.Equal(was, s.Version);
+        ed.Click(new P2(2500, 2500), 100); Assert.DoesNotContain("e hapur", ed.Message); Assert.Single(s.Live.Of(Cat.Slab));
+        ed.SetTool(PlanTool.Slab); ed.SlabForm = SlabForm.Bay; ed.Click(new P2(7500, 2500), 100); Assert.Contains("e hapur mes", ed.Message); ed.SlabForm = SlabForm.Rect; ed.Click(new P2(6000, 1000), 100); Assert.Equal("", ed.Message); Assert.Single(ed.Points);
+    }
+
+    /// <summary>Klikimi i dyfishtë me mjetin Kolonë: një kolonë, jo dy njëra mbi tjetrën; te kati tjetër i të njëjtit aks vendoset.</summary>
+    [Fact]
+    public void AColumnIsNotPlacedOverAnother()
+    {
+        var s = New("5 5", "5", above: 2); var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!) { All = false }; ed.SetTool(PlanTool.Column);
+        ed.Click(new P2(5000, 0), 100); int n = s.Live.Of(Cat.Column).Count(); Assert.Equal(1, n); Assert.StartsWith("+ kolonë", ed.Message);
+        ed.Click(new P2(5000, 0), 100); Assert.Equal(n, s.Live.Of(Cat.Column).Count()); Assert.Equal("Kolona: këtu ka tashmë kolonë", ed.Message);
+        ed.Click(new P2(5600, 0), 10); Assert.Equal(n + 1, s.Live.Of(Cat.Column).Count());      // ngjitur me të parën: kolonë tjetër
+        ed.All = true; ed.Click(new P2(5000, 0), 100); Assert.Equal(n + 1, s.Live.Of(Cat.Column).Count()); Assert.Equal("Kolona: këtu ka tashmë kolonë", ed.Message);
+        var up = new PlanEditor(s, PlanScript.LevelOf(s.Live, "KATI 1")!) { All = false }; up.SetTool(PlanTool.Column); up.Click(new P2(5000, 0), 100);      // kati tjetër në të njëjtin aks: ka vend
+        Assert.Empty(SamePlace.Find(s.Live, Cat.Column)); Assert.True(s.Live.Of(Cat.Column).Count() == n + 2, up.Message);
+        up.All = true; up.Click(new P2(5600, 0), 10); Assert.Equal(n + 2, s.Live.Of(Cat.Column).Count()); Assert.Contains("vetëm KATI 1", up.Message);      // kjo mbaron te KATI 1
+    }
+
+    /// <summary>Vizatimi kat pas kati, "vetëm ky kat": kolona dhe muri i planit të KATIT 1 qëndrojnë mbi KATIN 1, jo në katin poshtë ku janë ato të vizatuara më parë.</summary>
+    [Fact]
+    public void FloorByFloorTheNewStoreyIsTheOneAboveThePlan()
+    {
+        var s = New("5 5", "5", above: 2); double Z(Element e) => Math.Min(e.P1.Z, e.P2.Z);
+        foreach (string name in new[] { "PERDHE", "KATI 1" })
+        {
+            var l = PlanScript.LevelOf(s.Live, name)!; var ed = new PlanEditor(s, l) { All = false }; int c = s.Live.Of(Cat.Column).Count(), w = s.Live.Of(Cat.Wall).Count();
+            ed.SetTool(PlanTool.Column); foreach (int x in new[] { 0, 5000 }) { ed.Click(new P2(x, 0), 100); Assert.StartsWith("+ kolonë", ed.Message); }
+            Assert.True(ed.Add(PlanTool.Wall, new[] { new P2(0, 5000), new P2(5000, 5000) }), ed.Message);
+            Assert.Equal(c + 2, s.Live.Of(Cat.Column).Count()); Assert.Equal(w + 1, s.Live.Of(Cat.Wall).Count());
+            Assert.Equal(2, s.Live.Of(Cat.Column).Count(e => Math.Abs(Z(e) - l.Elev) < 1)); Assert.Equal(1, s.Live.Of(Cat.Wall).Count(e => Math.Abs(Z(e) - l.Elev) < 1));
+        }
+        Assert.Empty(SamePlace.Find(s.Live, Cat.Column)); Assert.Empty(SamePlace.Find(s.Live, Cat.Wall));
+    }
+
+    /// <summary>E njëjta ndërtesë e vizatuar njëherësh ("gjithë katet") dhe plan pas plani ("vetëm ky kat"): të njëjtat elemente, në të njëjtat kuota.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void FloorByFloorGivesTheSameBuildingAsAllAtOnce(int below)
+    {
+        const string Core = "{\"do\":\"add_wall\",\"b\":25,\"points\":[[600,500],[600,750],[850,750],[850,500]]}", Fill = "{\"do\":\"fill_slab\",\"whole\":true,\"h\":20}";
+        static List<string> Of(PlanSession s) => s.Live.Elements.Select(e => { P2 a = e.P1.XY, b = e.P2.XY; if (a.X > b.X + 1 || Math.Abs(a.X - b.X) <= 1 && a.Y > b.Y) (a, b) = (b, a);
+            string z = e.Outline.Count > 2 ? $"{e.Outline.Max(q => q.Z):0} {Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList())) / 1e4:0}" : $"{a.X:0},{a.Y:0} {b.X:0},{b.Y:0} {Math.Min(e.P1.Z, e.P2.Z):0} {Math.Max(e.P1.Z, e.P2.Z):0}"; return $"{e.Cat} {e.B:0}x{e.H:0} {z}"; }).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        PlanSession Built() => New("6 5", "5 5", above: 3, below: below);
+        string cols = string.Join(",", from x in new[] { 0, 600, 1100 } from y in new[] { 0, 500, 1000 } select $"{{\"do\":\"add_column\",\"b\":40,\"h\":40,\"x\":{x},\"y\":{y}}}");
+        // trarët dhe soleta me "gjithë katet" vlejnë për katet tip: PERDHE, KATI 1 e sipër, taraca
+        var all = Built(); Must(all, cols); Must(all, Core); foreach (string at in new[] { "PERDHE", "KATI 1", "TARRACA" }) { Must(all, Axes, at); Must(all, Fill, at); }
+        var one = Built(); var lv = one.Live.LevelsOf(""); for (int i = 0; i < lv.Count; i++) foreach (string step in new[] { cols, Core, Axes, Fill })
+        {
+            if (step is Axes or Fill ? i == 0 : i == lv.Count - 1) continue;       // te themeli nuk ka soletë, mbi taracë nuk ka kat
+            var (ok, t) = PlanScript.Run(one, JsonNode.Parse("[" + step + "]")!.AsArray(), lv[i].Name, false); Assert.True(ok, $"{lv[i].Name}: {t}");
+        }
+        Assert.Empty(SamePlace.Find(one.Live, Cat.Column)); Assert.Empty(SamePlace.Find(one.Live, Cat.Wall)); var (a, b) = (Of(all), Of(one));
+        Assert.True(a.SequenceEqual(b), $"{a.Count} dhe {b.Count}\nvetëm njëherësh:\n{string.Join("\n", a.Except(b).Take(12))}\nvetëm kat pas kati:\n{string.Join("\n", b.Except(a).Take(12))}");
+    }
+
+    /// <summary>Pika e dytë tepër afër të parës: mjeti thotë çfarë mungon; klikimi i dyfishtë në të njëjtin vend nuk thotë gjë.</summary>
+    [Theory]
+    [InlineData(PlanTool.Beam, "Trau: shumë i shkurtër")]
+    [InlineData(PlanTool.Wall, "Muri: shumë i shkurtër")]
+    [InlineData(PlanTool.Stair, "Shkalla: kutia është shumë e ngushtë")]
+    [InlineData(PlanTool.Ramp, "Rampa: shumë e shkurtër")]
+    public void ASecondPointTooCloseSaysWhatIsMissing(PlanTool tool, string text)
+    {
+        var s = New("5 5 5", "5", above: 1); var ed = new PlanEditor(s, PlanScript.LevelOf(s.Live, "PERDHE")!); ed.SetTool(tool); int was = s.Version;
+        ed.Click(new P2(-9000, -9000), 100); Assert.Equal("", ed.Message); ed.Click(new P2(-9000, -9000), 100); Assert.Equal("", ed.Message);
+        ed.Click(new P2(-8950, -8950), 100); Assert.StartsWith(text, ed.Message); Assert.Equal(was, s.Version); Assert.Single(ed.Points);
+    }
+
     /// <summary>Vendi bosh mes dy pjesëve me trarë nuk është fushë.</summary>
     [Fact]
     public void TheYardBetweenTwoWingsWithBeamsIsNotABay()

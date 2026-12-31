@@ -29,7 +29,7 @@ public sealed partial class PlanEditor
         {
             case PlanTool.Beam when Points.Count > 0: BeamNow(Points[^1], _to, c, k); break;
             case PlanTool.Wall when Points.Count > 0: WallNow(Points[^1], _to, c, k); break;
-            case PlanTool.Column when GhostPoly.Count > 2: ColumnNow(AddOp(Cursor), c, k); break;
+            case PlanTool.Column when GhostPoly.Count > 2: if (AddOp(Cursor) is { } col) ColumnNow(col, c, k); else c.Add(new(char.ToUpper(HasColumn[0]) + HasColumn[1..], "", "", false, false, "Zgjidhe atë për t'i ndryshuar seksionin")); break;
             case PlanTool.Slab when SlabForm == SlabForm.Cantilever: CantNow(c); break;
             case PlanTool.Slab when BayNow: BayChecks(c); break;
             case PlanTool.Slab when NewSlab == SlabKind.Raft: if (Points.Count > 0 && SlabPoly(_to) is { Count: > 2 } rp && !PlanEdit.SelfCuts(rp)) { FoundHot.Clear(); FoundHot.Add(RaftGhost(rp, "polilinja")); FoundNow(c, k); FoundHot.Clear(); } break;

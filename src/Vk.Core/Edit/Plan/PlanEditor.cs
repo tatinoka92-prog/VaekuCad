@@ -381,6 +381,7 @@ public sealed partial class PlanEditor
     /// <summary>Klikimi i majtë.</summary>
     public void Click(P2 q, double tol, bool shift = false, bool ctrl = false)
     {
+        Message = "";     // mesazhi i këtij klikimi, jo i të mëparshmit
         Move(q, tol, false, ctrl);
         if (_cutsMode) { CutClick(tol); Track(); Update(); return; }
         if (JoistClick()) { Track(); Update(); return; }
@@ -423,6 +424,9 @@ public sealed partial class PlanEditor
         }
         Track(); OnWall(); Update();
     }
+
+    /// <summary>Pse pika e dytë nuk vendosi gjë: arsyeja e mjetit, ose <paramref name="tiny"/> kur është tepër afër. Klikimi i dyfishtë në të njëjtin vend nuk thotë gjë.</summary>
+    string Refused(P2 q, string what, string why, string tiny) => why.Length > 0 ? $"{what}: {why}" : Points.Count > 0 && (q - Points[^1]).Len < 1 ? "" : $"{what}: {tiny}";
 
     void StartGrip((P2 At, string Kind, int Index) g, PlanTool tool = PlanTool.Select)
     {
@@ -593,7 +597,17 @@ public sealed partial class PlanEditor
         return new PlanOp { Kind = PlanKinds.Move, Ids = ids, Dx = v.X, Dy = v.Y, Follow = Follow, Level = Level.Name, Text = $"{NameOf(els)} → {VText(v)}" };
     }
 
-    internal const string HasWall = "këtu ka tashmë mur";
+    internal const string HasWall = "këtu ka tashmë mur", HasColumn = "këtu ka tashmë kolonë";
+
+    /// <summary>Katet ku kolona e re ka vend: një kolonë nuk vihet mbi një tjetër (klikimi i dyfishtë do t'i numëronte dy herë peshën dhe hekurin).</summary>
+    List<double[]> NoColumn(List<double[]> zs, P2 c, double b, double h)
+    {
+        static double Least(double b, double h) => h > 0 ? Math.Min(b, h) : b;
+        double w = Least(b, h); var near = S.Live.Of(Cat.Column).Where(e => ((e.P1.XY + e.P2.XY) * 0.5 - c).Len < 3000).ToList();
+        bool Has(double[] z) => near.Any(e => { double z0 = Math.Min(e.P1.Z, e.P2.Z), z1 = Math.Max(e.P1.Z, e.P2.Z), m = (Math.Max(z0, z[0]) + Math.Min(z1, z[1])) / 2, t = z1 - z0 > 1 ? (m - e.P1.Z) / (e.P2.Z - e.P1.Z) : 0;
+                                                     return Math.Min(z1, z[1]) - Math.Max(z0, z[0]) > 199 && (e.P1.XY + (e.P2.XY - e.P1.XY) * t - c).Len < (e.B > 0 ? Math.Min(w, Least(e.B, e.H)) : w) / 2; });
+        return zs.Where(z => !Has(z)).ToList();
+    }
 
     /// <summary>Elementi i ri deri te pika q; trau dhe muri: edhe skajet e mureve ose trarëve ku lidhen (qoshet).</summary>
     List<PlanOp> AddOps(P2 q)
@@ -610,6 +624,12 @@ public sealed partial class PlanEditor
         {
             case PlanTool.Column:
                 foreach (var (a, b) in Storeys(q)) zs.Add(new[] { a, b });
+                if (zs.Count > 0 && (zs = NoColumn(zs, ColCenter(q), ColBox.B, ColRound ? 0 : ColBox.H)).Count == 0)
+                {
+                    // kolona mbaron te kjo kuotë dhe klikimi me "gjithë katet" merr katet e saj: për ta vazhduar lart duhet kati i këtij plani
+                    var up = S.Live.LevelsOf(Level.Tower); bool ends = All && up.IndexOf(Level) is >= 0 and var i && i + 1 < up.Count && !S.Live.Of(Cat.Column).Any(e => Math.Min(e.P1.Z, e.P2.Z) > Level.Elev - 300 && (e.P1.XY - ColCenter(q)).Len < 300);
+                    LineNote = ends ? $"{HasColumn} deri këtu; për ta vazhduar lart zgjidh \"vetëm {Level.Name}\"" : HasColumn; return null;
+                }
                 return new PlanOp { Kind = PlanKinds.AddColumn, New = S.NewIds(zs.Count), Z = zs, Poly = new() { R(ColCenter(q)) }, B = ColBox.B, H = ColRound ? 0 : ColBox.H, Shape = ColOutline, Angle = ColAngle, Level = Level.Name,
                                     Text = $"+ kolonë {ColShapes.TypeOf(ColBox.B, ColRound ? 0 : ColBox.H, ColOutline)[2..].Replace('x', '×')} {GridRef.Label(S.Live, q)}".TrimEnd() + SpanText(zs) };
             case PlanTool.Hole when Points.Count > 0:
@@ -811,11 +831,12 @@ public sealed partial class PlanEditor
     static double DistSeg(P2 a, P2 b, P2 q) { var d = b - a; double t = d.Len < 1 ? 0 : Math.Clamp((q - a).Dot(d) / d.Dot(d), 0, 1); return (a + d * t - q).Len; }
     List<(double Z0, double Z1)> Storeys1(P2 q, (P2 A, P2 B)? to)
     {
-        var near = Lv.Els.Where(e => e.Cat == Cat.Column).OrderBy(e => (e.A - q).Len).ToList();
+        // "vetëm ky kat" është kati mbi këtë kuotë: kolona ose muri që mbaron këtu (Below) i përket katit poshtë dhe nuk e jep katin; vetëm te plani i fundit nuk ka kat tjetër
+        var lv = S.Live.LevelsOf(Level.Tower); int k = lv.IndexOf(Level); bool own = !All && k >= 0 && k + 1 < lv.Count;
+        var near = Lv.Els.Where(e => e.Cat == Cat.Column && !(own && e.Below)).OrderBy(e => (e.A - q).Len).ToList();
         // muri që lidhet me një mur tjetër merr katet e tij, që kafazi të ngjitet njësoj
         if (to is { } s && Lv.Els.Where(e => e.Cat == Cat.Wall && !e.Below).Select(e => (E: e, D: Math.Min(DistSeg(e.A, e.B, s.A), DistSeg(e.A, e.B, s.B)))).Where(x => x.D < x.E.E.B / 2 + 40).OrderBy(x => x.D).Select(x => x.E).FirstOrDefault() is { } wall) near = new() { wall };
-        if (near.Count == 0) near = Lv.Els.Where(e => e.Cat == Cat.Wall).OrderBy(e => (e.C - q).Len).ToList();
-        var lv = S.Live.LevelsOf(Level.Tower); int k = lv.IndexOf(Level);
+        if (near.Count == 0) near = Lv.Els.Where(e => e.Cat == Cat.Wall && !(own && e.Below)).OrderBy(e => (e.C - q).Len).ToList();
         if (near.Count == 0)
         {
             if (!All && k + 1 < lv.Count) return new() { (Level.Elev, lv[k + 1].Elev) };
@@ -835,7 +856,8 @@ public sealed partial class PlanEditor
         if (add)
         {
             ops = AddOps(q);
-            if (ops.Count == 0) { if (Tool == PlanTool.Wall && Chain && LineNote == HasWall) { Points.Clear(); Points.Add(q); Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; Preview = null; Typed = ""; Message = "Këtu ka tashmë mur: vazhdo nga kjo pikë"; } else if (Tool is PlanTool.Beam or PlanTool.Wall) Message = LineNote; else if (Tool == PlanTool.Stair) Message = StairNote; else { Message = Tool == PlanTool.Hole ? "Hapja bie jashtë soletave" : ""; Points.Clear(); } return; }
+            if (ops.Count == 0) { if (Tool == PlanTool.Wall && Chain && LineNote == HasWall) { Points.Clear(); Points.Add(q); Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; Preview = null; Typed = ""; Message = "Këtu ka tashmë mur: vazhdo nga kjo pikë"; } else if (Tool is PlanTool.Beam or PlanTool.Wall) Message = Refused(q, Tool == PlanTool.Beam ? "Trau" : "Muri", LineNote, "shumë i shkurtër, largoje pikën tjetër");
+                else if (Tool == PlanTool.Stair) Message = Refused(q, "Shkalla", StairNote, StairBoxNow ? "kutia është shumë e ngushtë, largoje cepin tjetër" : "largoje pikën e drejtimit"); else { Message = Tool == PlanTool.Hole ? "Hapja bie jashtë soletave" : Tool == PlanTool.Column ? $"Kolona: {LineNote}" : ""; Points.Clear(); } return; }
         }
         else
         {
