@@ -9,12 +9,14 @@ namespace Vk.Core.Analysis;
 /// </summary>
 public static class BeamEnds
 {
-    public enum Kind { None, Free, Stub }
+    public enum Kind { None, Free, Stub, Short }
 
     /// <summary>Skaji i lirë: trau i modelit, marka e linjës, niveli, kuota, vendi në plan dhe sa del nga faqja e fundit (te trau pa asnjë mbështetje: gjatësia; mm).</summary>
     public sealed record End(Element El, string Mark, string Level, double Z, Kind Kind, P2 At, double Out);
 
     const double Long = 2500, Ratio = 6, Stub = 600, MinStub = 150;
+    /// <summary>Drita më e vogël e një trau (mm): nën këtë copa midis dy mbështetjeve nuk armohet si tra.</summary>
+    public const double MinClear = 300;
 
     public static List<End> Find(VkProject p)
     {
@@ -38,9 +40,23 @@ public static class BeamEnds
         {
             var a = e.P1.XY; var b = e.P2.XY; double z = Math.Max(e.P1.Z, e.P2.Z);
             if (new[] { 0.1, 0.5, 0.9 }.All(t => InSolid(p, a + (b - a) * t, z - e.H / 2))) continue;
+            if (Clear(p, e) is < MinClear and { } c) { res.Add(new(e, e.Mark, p.Levels.Count > 0 ? p.Levels.MinBy(l => Math.Abs(l.Elev - z))!.Name : Num.Level(z), z, Kind.Short, (a + b) / 2, c)); continue; }
             res.Add(new(e, e.Mark, p.Levels.Count > 0 ? p.Levels.MinBy(l => Math.Abs(l.Elev - z))!.Name : Num.Level(z), z, Kind.None, (a + b) / 2, (b - a).Len));
         }
         return res;
+    }
+
+    /// <summary>Drita e traut jashtë kolonave, mureve dhe trarëve ku mbërrin; null kur njëri skaj nuk mbahet nga asgjë.</summary>
+    internal static double? Clear(VkProject p, Element e)
+    {
+        P2 a = e.P1.XY, b = e.P2.XY; double len = (b - a).Len, z = Math.Max(e.P1.Z, e.P2.Z); if (len < 1) return null;
+        var u = (b - a).Unit; const int N = 80;
+        var near = p.Of(Cat.Beam).Where(o => o != e && Math.Abs(Math.Max(o.P1.Z, o.P2.Z) - z) < 300 && (o.P2.XY - o.P1.XY).Len > 1 && Math.Abs((o.P2.XY - o.P1.XY).Unit.Dot(u)) < 0.9).ToList();
+        bool Held(P2 q) => near.Any(o => Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2) || p.Elements.Any(o => o.Cat == Cat.Wall
+            ? o.P1.Z - 300 <= z && z <= o.P1.Z + o.H + 300 && Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2
+            : o.Cat == Cat.Column && Math.Min(o.P1.Z, o.P2.Z) - 300 <= z && z <= Math.Max(o.P1.Z, o.P2.Z) + 300 && (o.P1.XY - q).Len <= Math.Min(o.B, o.H > 0 ? o.H : o.B) / 2);
+        var on = Enumerable.Range(0, N).Select(i => Held(a + (b - a) * ((i + 0.5) / N))).ToList();
+        return on[0] && on[^1] ? len * on.Count(x => !x) / N : null;
     }
 
     static bool InSolid(VkProject p, P2 q, double z) => p.Elements.Any(e => e.Cat is Cat.Wall or Cat.Column && (e.Cat == Cat.Wall
@@ -62,6 +78,7 @@ public static class BeamEnds
         return Pipeline.Warn + e.Kind switch
         {
             Kind.None => $"{name}: tra pa mbështetje – asnjë kolonë, mur ose tra nuk e mban në {Num.F(e.Out / 1000, "0.00")} m.",
+            Kind.Short => $"{name}: drita midis mbështetjeve është vetëm {Num.F(e.Out / 10, "0")} cm, nuk armohet si tra. Fshije, ose zgjate murin a kolonën deri te trau tjetër.",
             Kind.Free => $"{name}: skaji mbetet {Num.F(e.Out / 1000, "0.00")} m pa mbështetje. Kur nuk është konsol, zgjate deri te elementi që e mban ose shto kolonë a tra.",
             _ => $"{name}: del {Num.Cm(e.Out)} cm jashtë mbështetjes së fundit dhe nuk mban gjë. Shkurtoje deri te mbështetja.",
         };

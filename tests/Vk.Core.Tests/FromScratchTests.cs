@@ -316,6 +316,19 @@ public class FromScratchTests
         Assert.Contains(c.Lines, l => l.Name == "Pilotat nën kokë" && !l.Ok); Assert.DoesNotContain(c.Lines, l => l.Name.StartsWith("Rrjeta"));
     }
 
+    /// <summary>Copa e traut midis një muri dhe një trau: me 15 cm dritë thuhet hapur, me 50 cm armohet.</summary>
+    [Theory]
+    [InlineData(400, true)] [InlineData(750, false)]
+    public void ABeamStubBetweenTwoSupportsSaysHowShortItIs(double y, bool tooShort)
+    {
+        var p = Frame(new[] { 0.0, 3450 }, 2, 2);
+        p.Elements.Add(new Element { Id = "w", Cat = Cat.Wall, Type = "MUR 25", B = 250, H = 3450, P1 = new P3(1500, y, 0), P2 = new P3(3500, y, 0) });
+        p.Elements.Add(new Element { Id = "t", Cat = Cat.Beam, Type = "T 25x50", B = 250, H = 500, P1 = new P3(2500, 0, 3450), P2 = new P3(2500, y, 3450) });
+        var c = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks.Single(k => k.Ids.Contains("t")); Assert.Equal(!tooShort, c.HasRebar);
+        Assert.Equal(tooShort, c.Lines.Any(l => l.Name == "Drita e traut" && !l.Ok)); var m = BeamEnds.Warnings(p).Where(x => x.Contains("25x50")).ToList();
+        if (tooShort) Assert.Contains(m, x => x.Contains("vetëm")); Assert.DoesNotContain(m, x => x.Contains("tra pa mbështetje"));
+    }
+
     /// <summary>Cepi i murit që bie brenda një muri tjetër: kontrolli thotë sa mbetet i lirë dhe çfarë të bëjë, jo thjesht "rrjeta mungon".</summary>
     [Theory]
     [InlineData(1980, 7600, 16)] [InlineData(2150, 7600, 1)]
