@@ -509,6 +509,23 @@ public class FromScratchTests
         }
     }
 
+    /// <summary>Cepi trekëndësh i prerë nga një tra i pjerrët: kur është shumë i vogël nuk merr asnjë brinjë dhe hiqet; panelet e tjera i gjejnë fqinjët e tyre si më parë.</summary>
+    [Fact]
+    public void AFieldTooSmallForARibDoesNotMixUpTheNeighbours()
+    {
+        int none = 0;
+        foreach (int c in new[] { 90, 100, 110, 120, 130, 140, 150, 170, 200 })
+        {
+            var s = New(above: 0); Must(s, Cols(3, 3)); Must(s, Axes); Must(s, "{\"do\":\"fill_slab\",\"whole\":true,\"h\":20}"); string id = PlanLevel.Of(s.Live, PlanScript.LevelOf(s.Live, "PERDHE")!).Els.Single(e => e.Cat == Cat.Slab && !e.Below).Id;
+            Must(s, $"{{\"do\":\"slab\",\"ids\":[\"{id}\"],\"type\":\"cross\",\"h\":30}}"); Must(s, $"{{\"do\":\"add_beam\",\"b\":30,\"h\":50,\"x\":{500 - c},\"y\":1000,\"x2\":500,\"y2\":{1000 - c}}}");
+            var log = new List<string>(); var l = JoistDesign.Run(s.Live, s.Rules, log).Single().Panels; if (log.Any(x => x.Contains("nuk hyn asnjë brinjë"))) none++;
+            Assert.Equal(Enumerable.Range(0, l.Count), l.Select(x => x.Index)); int seen = 0;
+            foreach (var pn in l) foreach (var d in pn.Dirs) for (int k = 0; k < 2; k++) if (d.Nb[k] >= 0) { seen++; Assert.True(l[d.Nb[k]].Contains(d.Face[k] + d.W * (k == 0 ? -600 : 600)), $"{c}: fqinji i panelit {pn.Index}"); }
+            Assert.True(seen >= 4, $"{c}: {seen} fqinjë");
+        }
+        Assert.True(none > 0, "asnjë rast pa brinjë");
+    }
+
     /// <summary>"Te kryqëzimet e lira" te një plan ku kolonat mbarojnë: me "gjithë katet" thotë pse nuk vendos gjë, me "vetëm ky kat" i vazhdon lart.</summary>
     [Fact]
     public void ColumnsAtTheCrossingsContinueUpwardsOnlyInThisStorey()

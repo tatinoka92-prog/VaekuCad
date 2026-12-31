@@ -92,7 +92,7 @@ public sealed class JoistDir
 
 public sealed class JoistPanel
 {
-    public int Index { get; init; }
+    public int Index { get; internal set; }
     public PlanSheet.SlabEl S { get; init; } = null!;
     /// <summary>Numri i panelit brenda soletës ("" kur soleta ka vetëm një panel): trarët e ndajnë një soletë në disa panele.</summary>
     public string Part { get; set; } = "";
@@ -199,7 +199,12 @@ public static partial class JoistDesign
             for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist).With(pns[i].S.Concrete), fl, obstacles, pns[i], i));
             // rripi ku nuk hyn asnjë brinjë derdhet i plotë bashkë me traun
             foreach (var pn in jf.Panels.Where(x => x.Dirs.Count == 0)) log?.Add($"KUJDES: {name}, te {GridRef.Label(p, pn.C)} soleta me traveta ka një rrip ku nuk hyn asnjë brinjë: derdhet i plotë me hekurin e soletës anash.");
-            if (jf.Panels.RemoveAll(x => x.Dirs.Count == 0) > 0 && jf.Panels.Count == 0) continue;
+            if (jf.Panels.RemoveAll(x => x.Dirs.Count == 0) > 0)
+            {
+                if (jf.Panels.Count == 0) continue;
+                // fqinjët gjenden me numrin e panelit te kjo listë
+                for (int i = 0; i < jf.Panels.Count; i++) jf.Panels[i].Index = i;
+            }
             foreach (var g in jf.Panels.GroupBy(x => x.S.Id).Where(g => g.Count() > 1))
             {
                 int nr = 0;
