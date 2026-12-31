@@ -227,10 +227,12 @@ public static class Footings
         foreach (var b in p.Of(Cat.Beam).Where(b => b.Role.Length == 0 || IsTie(b)))
         {
             double z = Math.Max(b.P1.Z, b.P2.Z); b.Role = "";
-            if (z > zTop + 100) continue;
+            // trau që rri mbi faqen e sipërme të themeleve në të dy skajet: poshtë tij nuk ka kat
+            bool rests = Ends(b).All(q => found.Any(f => z - b.H <= ZTopOf(f) + 100 && z >= ZTopOf(f) - 100 && Reaches(f, q)));
+            if (z > zTop + 100 && !rests) continue;
             var mid = (b.P1.XY + b.P2.XY) / 2;
             if (rafts.Any(rf => Geo.Inside(rf, mid))) continue;
-            if (z <= zBase + 100 || found.Any(f => Math.Abs(ZTopOf(f) - z) <= 1500 && Ends(b).Any(q => Reaches(f, q)))) { b.Role = "lidhës"; ties.Add(b); }
+            if (z <= zBase + 100 || rests || found.Any(f => Math.Abs(ZTopOf(f) - z) <= 1500 && Ends(b).Any(q => Reaches(f, q)))) { b.Role = "lidhës"; ties.Add(b); }
             else open.Add(b);
         }
         for (bool more = open.Count > 0; more;)

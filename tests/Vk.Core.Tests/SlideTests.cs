@@ -46,6 +46,16 @@ public class SlideTests
         Pipeline.Detail(p, r, new List<string>()); var line = Checker.Run(p, r).SelectMany(c => c.Lines).First(l => l.Name == "Rrëshqitja" && l.Limit.Contains("trarët lidhës")); Assert.True(line.Ok, line.Line);
     }
 
+    /// <summary>Roli i lidhësit del nga gjeometria: trau mbi faqen e sipërme të themeleve po, trau i katit jo – edhe kur e kishte rolin nga një gjendje e mëparshme.</summary>
+    [Theory]
+    [InlineData(0, "", true)] [InlineData(600, "", true)] [InlineData(600, "lidhës", true)] [InlineData(2600, "", false)] [InlineData(2600, "lidhës", false)]
+    public void A_beam_lying_on_the_pads_is_a_tie(double up, string role, bool tie)
+    {
+        var p = Of(Foot("F1", 0, 2400, 600), Foot("F2", 6000, 2400, 600), Column("C1", 0, 900, Serve(600)), Column("C2", 6000, 900, Serve(600)),
+            new Element { Id = "T1", Cat = Cat.Beam, Role = role, Type = "TL", B = 300, H = 600, P1 = new P3(0, 0, Top + up), P2 = new P3(6000, 0, Top + up) });
+        PileDesign.Normalize(p); Assert.Equal(tie, Footings.IsTie(p.Elements.Single(e => e.Id == "T1")));
+    }
+
     /// <summary>Veprimi që kolona i jep themelit rritet deri te kapaciteti i saj, ndaj forca e lidhësit dihet vetëm pasi kolona është armuar.</summary>
     [Fact]
     public void A_tie_beam_is_reinforced_for_the_force_that_comes_from_the_bars_of_the_column()
