@@ -40,6 +40,21 @@ public class FootMomentTests
         r.FootMoment = 0; var off = Pad(Of(Foot("F1", Box(2400, 2400), 600), Column("C1", 0, 0, 400, 400, 0, 1260, Last(1260, 126, 0, 42), Serve(900, 90, 0, 30))), r); Assert.Equal(plain.SigmaSls, off.SigmaSls, 6); Assert.Equal(plain.PunchRatio, off.PunchRatio, 6); Assert.Contains(off.Checks, c => c.Contains("nuk merret te themeli"));
     }
 
+    /// <summary>
+    /// Themel i ngurtë: perimetri 2d del jashtë tij. Copat e mbetura të perimetrit nuk e mbajnë gjithë momentin e kolonës, sepse pjesën më të madhe e ka marrë toka
+    /// brenda perimetrit. Themeli më i trashë nuk mund të shpohet më lehtë se i holli.
+    /// </summary>
+    [Theory]
+    [InlineData(1800, 3200, 400, 300, 1312, -278, -122, 126, 74)]
+    [InlineData(2000, 1500, 800, 400, 490, -93, 2, 67, -9)]
+    [InlineData(3100, 3150, 800, 600, 2339, 260, 300, 0, 0)]
+    public void A_thick_pad_is_not_punched_by_the_moment_of_the_cut_perimeter(double bu, double bv, double cu, double cv, double n, double mu, double mv, double ex, double ey)
+    {
+        var r = Rules(); FootingDesign F(double h) => Pad(Of(Foot("F1", Box(bu, bv), h), Column("C1", ex, ey, cu, cv, 0, n, Last(n, mu, mv), Serve(n / 1.4, mu / 1.4, mv / 1.4))), r);
+        double was = double.MaxValue; foreach (double h in new[] { 500.0, 700, 900, 1100 }) { var fd = F(h); Assert.True(fd.PunchRatio <= was + 0.01, $"h = {h}: {fd.PunchRatio:0.00} > {was:0.00}"); was = fd.PunchRatio; }
+        Assert.True(was < 0.5, $"{was:0.00}");
+    }
+
     [Fact]
     public void Seismic_soil_pressure_is_compared_with_the_raised_limit()
     {

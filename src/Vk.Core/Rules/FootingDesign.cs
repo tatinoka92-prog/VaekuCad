@@ -474,22 +474,23 @@ public static class Footings
         int n = Math.Max(2, (int)Math.Ceiling((t1 - t0) / step));
         step = (t1 - t0) / n;
         var T = new double[n + 1]; var V = new double[n + 1]; var M = new double[n + 1];
-        // çdo hap: presioni në mes të hapit, ngarkesat e kolonave sipas mbivendosjes së saktë (barazpesha ruhet)
+        // çdo hap: presioni dhe ngarkesat e kolonave me pjesën e tyre të saktë brenda hapit (barazpesha ruhet)
         double v = 0, m = 0;
         T[n] = t1;
         for (int i = n - 1; i >= 0; i--)
         {
-            double ta = t0 + i * step, tb = ta + step, tm = (ta + tb) / 2, w = 0;
-            if (tm >= effAlong.A && tm <= effAlong.B)
+            double ta = t0 + i * step, tb = ta + step, tm = (ta + tb) / 2, pp = 0, pm = 0;
+            void Put(double f, double at) { pp += f; pm += f * (at - ta); }     // kN, kN·mm rreth ta
+            double ea = Math.Max(ta, effAlong.A), eb = Math.Min(tb, effAlong.B);
+            if (eb > ea)
             {
-                var (a, b) = CapDesign.Clip(fd.Outline, dir * tm, other);
-                w = Math.Max(0, Math.Min(b, effPerp.B) - Math.Max(a, effPerp.A));
+                var (a, b) = CapDesign.Clip(fd.Outline, dir * ((ea + eb) / 2), other);
+                Put(sigma * Math.Max(0, Math.Min(b, effPerp.B) - Math.Max(a, effPerp.A)) / 1e6 * (eb - ea), (ea + eb) / 2);
             }
-            double pp = sigma * w / 1e6 * step;                                // kN
-            if (self > 0) { var (a, b) = CapDesign.Clip(fd.Outline, dir * tm, other); pp -= self * Math.Max(0, b - a) / 1e6 * step; }
+            if (self > 0) { var (a, b) = CapDesign.Clip(fd.Outline, dir * tm, other); Put(-self * Math.Max(0, b - a) / 1e6 * step, tm); }
             foreach (var (a, b, nn) in loads)
-                if (b > a) { double ov = Math.Min(tb, b) - Math.Max(ta, a); if (ov > 0) pp -= nn * ov / (b - a); }
-            m += v * step + pp * step / 2;
+                if (b > a) { double la = Math.Max(ta, a), lb = Math.Min(tb, b); if (lb > la) Put(-nn * (lb - la) / (b - a), (la + lb) / 2); }
+            m += v * step + pm;
             v += pp;
             T[i] = ta; V[i] = v; M[i] = m / 1000;                               // kNm
         }
@@ -691,7 +692,8 @@ public static class Footings
             var loads = Loads(alongU, s);
             var (T, Vv, M) = s is null ? Profile(fd, alongU, fd.SigmaEd, loads, alongU ? fd.EffV : fd.EffU, alongU ? fd.EffU : fd.EffV)
                                        : Profile(fd, alongU, s.Sigma, Loads(alongU, s, true), alongU ? s.EffV : s.EffU, alongU ? s.EffU : s.EffV, fd.G / Am);
-            double bot = 0, topM = 0;
+            double bot = 0, topM = 0; double At(double t) { int k = Array.FindIndex(T, q => q >= t); if (k <= 0) return 0; double f = (t - T[k - 1]) / (T[k] - T[k - 1]); return M[k - 1] + f * (M[k] - M[k - 1]); }
+            foreach (var x in loads) { double c15 = 0.15 * (x.B - x.A); foreach (double t in new[] { x.A + c15, x.B - c15 }) if (!loads.Any(y => t > y.A + 0.15 * (y.B - y.A) + 1 && t < y.B - 0.15 * (y.B - y.A) - 1)) bot = Math.Max(bot, At(t)); }
             for (int i = 0; i < T.Length; i++)
             {
                 double t = T[i];
@@ -802,7 +804,7 @@ public static class Footings
                     var (w0, w1) = CapDesign.Clip(fd.Outline, dir * t, dir.Perp);
                     double w = w1 - w0;
                     if (w <= 0) continue;
-                    double vEd = Math.Abs(prof.V[i]) * 1000;                     // N
+                    double vEd = Math.Abs(prof.V[i - 1] + (prof.V[i] - prof.V[i - 1]) * (t - prof.T[i - 1]) / (prof.T[i] - prof.T[i - 1])) * 1000;      // N
                     double vRd = VRdc(d, rho, fck) * w * d;
                     vMax = Math.Max(vMax, vEd / vRd);
                 }
@@ -847,9 +849,12 @@ public static class Footings
                 if (u1 < 1) break;
                 var inPoly = ClipPoly(pressed, ct);
                 double area = inPoly.Count >= 3 ? Math.Abs(Geo.Area(inPoly)) : 0;
-                double vRed = ni - (net * area - self * (self > 0 ? Cover(fd.Outline, ct) : 0)) / 1e6;
+                var mass = self > 0 ? ClipPoly(fd.Outline, ct) : new List<P2>(); double cover = mass.Count >= 3 ? Math.Abs(Geo.Area(mass)) : 0;
+                double vRed = ni - (net * area - self * cover) / 1e6;
                 if (vRed <= 0) break;
-                double vEd = own ? Math.Max(least * vRed * 1000 / (u1 * dm), vRed * 1000 / (u1 * dm) + Bent(mc, wu, wv, ku, kv) / dm) : beta * vRed * 1000 / (u1 * dm);
+                // perimetri që del jashtë themelit: copat e mbetura nuk e mbajnë gjithë momentin e kolonës, po atë që i mbetet pas tokës brenda perimetrit
+                var mr = mc; if (own && u1 < Geo.Perimeter(ct) - 1) { var on = (area > 0 ? (Geo.Centroid(inPoly) - cc) * (net * area / 1e9) : new P2(0, 0)) - (cover > 0 ? (Geo.Centroid(mass) - cc) * (self * cover / 1e9) : new P2(0, 0)); mr = new(Math.Min(Math.Abs(mc.X), Math.Abs(mc.X - on.X)), Math.Min(Math.Abs(mc.Y), Math.Abs(mc.Y - on.Y))); }
+                double vEd = own ? Math.Max(least * vRed * 1000 / (u1 * dm), vRed * 1000 / (u1 * dm) + Bent(mr, wu, wv, ku, kv) / dm) : beta * vRed * 1000 / (u1 * dm);
                 double vRd = VRdc(dm, rhoL, fck) * 2 * dm / a;
                 punch = Math.Max(punch, vEd / vRd);
             }
@@ -908,8 +913,6 @@ public static class Footings
 
     /// <summary>k·MEd/W për të dy drejtimet bashkë (N/mm; pjesëtohet me d): M në kNm, W në mm².</summary>
     internal static double Bent(P2 m, double wu, double wv, double ku, double kv) => Math.Sqrt(Math.Pow(ku * m.X * 1e6 / Math.Max(1, wu), 2) + Math.Pow(kv * m.Y * 1e6 / Math.Max(1, wv), 2));
-
-    static double Cover(IReadOnlyList<P2> outline, List<P2> ct) { var q = ClipPoly(outline, ct); return q.Count >= 3 ? Math.Abs(Geo.Area(q)) : 0; }
 
     /// <summary>Konsoli më i gjatë i themelit përtej kolonës së fundit (në çdo drejtim).</summary>
     static double MaxProjection(FootingDesign fd)
