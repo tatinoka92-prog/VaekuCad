@@ -30,7 +30,7 @@ public class SpecialSheetsTests
     }
 
     /// <summary>Të gjitha fletët e projektit; kthen shkeljet: shkrime mbi njëra-tjetrën, përmbajtje jashtë kornizës.</summary>
-    static List<string> Faults(PlanSession s, string codes)
+    static List<string> Faults(PlanSession s, string codes, double tol = 0.5)
     {
         var r = s.Rules; var built = PlanSession.Build(s.Source, s.File, r, new ManualFile()); var bad = new List<string>(); int seen = 0;
         var stages = SelfTest.Run(built.P, r, new List<string>(), (sheet, d) =>
@@ -39,7 +39,7 @@ public class SpecialSheetsTests
             var e = sheet.Content.Extents; var a = sheet.Format.Area;
             if (e.MinX < a.MinX - 0.8 || e.MaxX > a.MaxX + 0.8 || e.MinY < a.MinY - 0.8 || e.MaxY > a.MaxY + 0.8) bad.Add($"{sheet.Code}: jashtë fletës");
             var t = d.Items.OfType<Text>().Where(x => x.S.Trim().Length > 0).Select(x => (x.S, Q: PlanSheet.TextQuad(x)!)).ToList();
-            for (int i = 0; i < t.Count; i++) for (int j = i + 1; j < t.Count; j++) if (PlanSheet.QuadsMeet(t[i].Q, t[j].Q, 0.5)) bad.Add($"{sheet.Code}: '{t[i].S}' × '{t[j].S}'");
+            for (int i = 0; i < t.Count; i++) for (int j = i + 1; j < t.Count; j++) if (PlanSheet.QuadsMeet(t[i].Q, t[j].Q, tol)) bad.Add($"{sheet.Code}: '{t[i].S}' × '{t[j].S}'");
         });
         Assert.All(stages, x => Assert.True(x.Ok, $"{x.Stage}: {x.Error}")); Assert.True(seen > 0, "asnjë fletë " + codes);
         return bad;
@@ -69,6 +69,31 @@ public class SpecialSheetsTests
         var s = Frame(below);
         Must(s, $"{{\"do\":\"add_stair\",\"shape\":\"{shape}\",\"x\":250,\"y\":60,\"angle\":90,\"width\":110,\"tread\":{tread},\"t\":{t},\"gap\":10,\"depth\":110}}", "PERDHE");
         Assert.Empty(Faults(s, "K-SH"));
+    }
+
+    /// <summary>Rampa që nis me një copë të drejtë gjysmë metri: dy kuotat e saj nuk bien mbi njëra-tjetrën, as në plan as nën profilin.</summary>
+    [Theory]
+    [InlineData(340, 790)]
+    [InlineData(300, 765)]
+    [InlineData(450, 840)]
+    public void AShortStartOfARampKeepsItsLevelsApart(int width, int radius)
+    {
+        var s = Frame(1);
+        Must(s, $"{{\"do\":\"add_ramp\",\"shape\":\"corner\",\"points\":[[1900,20],[1900,690],[2570,690]],\"width\":{width},\"t\":30,\"radius\":{radius},\"walls\":\"both\",\"wall\":30}}", "PERDHE");
+        Assert.Empty(Faults(s, "K-RA K-SP", 0.1));
+    }
+
+    /// <summary>Hapja e shkallës mbaron te trau mes pushimit: përmasa e saj dhe kuota e pushimit gjejnë secila vendin e vet.</summary>
+    [Theory]
+    [InlineData(135, 60)]
+    [InlineData(130, 60)]
+    public void TheSizeOfAStairOpeningKeepsClearOfTheLandingLevel(int width, int gap)
+    {
+        // pushimi del përtej traut të aksit x = 21 m; te themeli (−1.35) shkalla ka krahë të shkurtër dhe hapja e perdhes është e vogël
+        var s = new PlanSession(NewProject.Create(new StartSpec { Name = "provë", X = "8 6 7", Y = "5.5 5 6", Above = 2, Below = 0, Ground = 3250, Height = 3400, Depth = 1350 }), new PlanFile(), null, Urim.Default.Copy());
+        Must(s, string.Join(",", from x in new[] { 0, 800, 1400, 2100 } from y in new[] { 0, 550, 1050, 1650 } select $"{{\"do\":\"add_column\",\"b\":40,\"h\":50,\"x\":{x},\"y\":{y}}}") + ",{\"do\":\"add_beam\",\"at\":\"axes\",\"b\":30,\"h\":50},{\"do\":\"fill_slab\",\"whole\":true,\"h\":20}", "PERDHE");
+        Must(s, $"{{\"do\":\"add_stair\",\"shape\":\"u\",\"x\":1750,\"y\":610,\"angle\":0,\"width\":{width},\"tread\":30,\"t\":15,\"gap\":{gap},\"depth\":190}}", "PERDHE");
+        Assert.Empty(Faults(s, "K-SP"));
     }
 
     /// <summary>Krahët me kënd takohen te pushimi: shkronjat e prerjeve a dhe b nuk bien në të njëjtën pikë.</summary>

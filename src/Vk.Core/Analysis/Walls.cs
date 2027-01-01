@@ -348,6 +348,15 @@ public static class Walls
     /// </summary>
     static List<Piece> Pieces(Line ln, List<double> levels)
     {
+        // muri i ulët në një vijë me një mur të plotë (parapeti, muri i pishinës pranë kafazit) nuk mbush katin dhe pritet si hapje në skaj:
+        // kur nuk hyn në asnjë copë, është mur më vete me lartësinë e tij
+        var res = Bands(ln, levels); var has = res.SelectMany(x => x.Els).Select(e => e.Id).ToHashSet(); var rest = ln.Panels.Where(x => !has.Contains(x.E.Id) && x.Ub - x.Ua >= 500).ToList();
+        if (res.Count > 0 && rest.Count > 0) res.AddRange(Pieces(ln.With(rest), levels));
+        return res;
+    }
+
+    static List<Piece> Bands(Line ln, List<double> levels)
+    {
         double zmin = ln.Panels.Min(x => x.Z0), zmax = ln.Panels.Max(x => x.Z1);
         var cuts = new List<double> { zmin };
         cuts.AddRange(levels.Where(z => z > zmin + 300 && z < zmax - 300));

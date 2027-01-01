@@ -1929,6 +1929,16 @@ public static class Checker
         ec.Provided = string.Join(" | ", grp.OrderBy(g => g.Key).Select(g => $"{(g.Key[0] == 'V' ? "vert" : "hor")}{g.Key[1]} {g.Value.Text}"));
         int faces = grp.Keys.Count(k => k[0] == 'V');
         ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));
+        // muri i hollë me mbulesë të madhe (nga dheu): mes shufrave të brendshme të dy rrjetave duhet të kalojë betoni
+        var inner = mesh.Where(x => x.Part != WallPart.HorHoop && x.Curve.Count > 1).Select(x =>
+        {
+            int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => (x.Curve[j] - x.Curve[j - 1]).Len).First(); return (V: (Local(x.Curve[i].XY).Y + Local(x.Curve[i - 1].XY).Y) / 2, D: (double)x.Dia);
+        }).ToList();
+        if (inner.Any(q => q.V > 0) && inner.Any(q => q.V < 0))
+        {
+            double gap = inner.Where(q => q.V > 0).Min(q => q.V - q.D / 2) - inner.Where(q => q.V < 0).Max(q => q.V + q.D / 2), min = Math.Max(r.MinClearSpacing, inner.Max(q => q.D));
+            if (gap < min - 1) ec.Lines.Add(new("Vendi mes dy rrjetave", "EC2 8.2(2)", $"{Math.Max(0, gap):0} mm", $"≥ {min:0} mm", false, $"muri {t / 10:0} cm është i hollë për dy rrjeta me këtë mbulesë: duhet ≥ {Num.Up(t + min - gap, 50) / 10:0} cm"));
+        }
         ec.Lines.Add(new("ρv vertikal", "EC2 9.6.2(1)", $"{100 * asv / (t * 1000):0.00}%", "0.20% – 4%", asv >= vmin - 1 && asv <= 0.04 * t * 1000,
             asv > 0.04 * t * 1000 ? "hekuri vertikal kalon 4% të seksionit: zmadho trashësinë e murit" : $"vertikal: duhen {vmin:0} mm²/m (p.sh. {Mesh(vmin / 2, Math.Min(3 * t, 400))} në çdo faqe)"));
         // DCH: të dyja rrjetat ≤ min(250, 25Ø)

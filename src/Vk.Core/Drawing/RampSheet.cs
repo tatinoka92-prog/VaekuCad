@@ -642,11 +642,13 @@ public static partial class RampSheet
         for (int j = 0; j <= rows.Length; j++) d.L(new P2(x0 - 26, y0 - j * hr), new P2(xe, y0 - j * hr), Layers.Thin);
         for (int j = 0; j < rows.Length; j++) d.T(new P2(x0 - 25, y0 - (j + 0.5) * hr), 1.8, rows[j], Layers.Text, HA.Left, VA.Middle);
         foreach (double x in new[] { x0 - 26, x0, xe }) d.L(new P2(x, y0), new P2(x, y0 - rows.Length * hr), Layers.Thin);
+        // kuotat e dy thyerjeve të afërta (copë e shkurtër rampe) largohen nga njëra-tjetra
+        double Wide(int j) => TextMetrics.Width(Num.Level(rc.ZBot + pr.Top[j].Y), 1.9, true); bool Near(int i, int j) => i >= 0 && j < pr.Top.Count && Math.Abs(pr.Top[j].X - pr.Top[i].X) * k < (Wide(i) + Wide(j)) / 2 + 0.6;
         for (int j = 0; j < pr.Top.Count; j++)
         {
-            var t = pr.Top[j]; double x = t.X * k;
+            var t = pr.Top[j]; double x = t.X * k; var side = Near(j, j + 1) == Near(j - 1, j) ? 0 : Near(j, j + 1) ? -1 : 1;
             d.L(new P2(x, t.Y * k), new P2(x, y0 - 2 * hr), Layers.Thin);
-            d.T(new P2(x, y0 - 2.5 * hr), 1.9, Num.Level(rc.ZBot + t.Y), Layers.Text, HA.Center, VA.Middle, 0, true);
+            d.T(new P2(x + 0.2 * side, y0 - 2.5 * hr), 1.9, Num.Level(rc.ZBot + t.Y), Layers.Text, side < 0 ? HA.Right : side > 0 ? HA.Left : HA.Center, VA.Middle, 0, true);
             if (j == 0) continue;
             double xm = (t.X + pr.Top[j - 1].X) / 2 * k;
             d.T(new P2(xm, y0 - 0.5 * hr), 2.0, $"{Num.F(pr.Slope(j - 1) * 100, "0.#")} %", Layers.Text, HA.Center, VA.Middle, 0, true);

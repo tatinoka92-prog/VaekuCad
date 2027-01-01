@@ -1566,7 +1566,17 @@ public static partial class PlanSheet
                 {
                     int n0 = d.Items.Count; var q = Ms(o.P); var c = M(o.C); double h = MinText * Z(PlanNotes.Opening), rot = Math.Atan2(o.U.Y, o.U.X), tw = TextMetrics.Width(o.Size, h) + 1.6;
                     double lu = (o.P[1] - o.P[0]).Len * k, lv = (o.P[2] - o.P[1]).Len * k; bool turn = tw > lu && lv > lu; if (turn) (lu, rot) = (lv, rot + Math.PI / 2);
-                    bool text = tw <= lu && h + 1 <= Math.Min((o.P[1] - o.P[0]).Len, (o.P[2] - o.P[1]).Len) * k; var tu = new P2(Math.Cos(rot), Math.Sin(rot)); var tb = new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(x => c + tu * (x.Item1 * tw / 2) + tu.Perp * (x.Item2 * (h / 2 + 0.7))).ToList();
+                    bool text = tw <= lu && h + 1 <= Math.Min((o.P[1] - o.P[0]).Len, (o.P[2] - o.P[1]).Len) * k; var tu = new P2(Math.Cos(rot), Math.Sin(rot));
+                    List<P2> BoxAt(P2 m) => new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(x => m + tu * (x.Item1 * tw / 2) + tu.Perp * (x.Item2 * (h / 2 + 0.7))).ToList();
+                    if (text)
+                    {
+                        // kuota e sheshpushimit ose një shkrim tjetër në mes: përmasa rri në vendin e lirë më të afërt brenda hapjes
+                        var words = d.Items.Where(x => x is Text or Dim).Select(TextQuad).OfType<P2[]>().ToList(); double su = (lu - tw) / 2, sw = ((turn ? (o.P[1] - o.P[0]).Len * k : lv) - h - 1) / 2;
+                        var at = Enumerable.Range(-16, 33).SelectMany(i => Enumerable.Range(-16, 33).Select(j => tu * (i * 0.5) + tu.Perp * (j * 0.5))).Where(x => Math.Abs(x.Dot(tu)) <= su + 1e-9 && Math.Abs(x.Dot(tu.Perp)) <= sw + 1e-9).OrderBy(x => x.Len)
+                                           .Where(x => { var b = BoxAt(c + x).ToArray(); return !words.Any(w => QuadsMeet(w, b, 0)); }).Take(1).ToList();
+                        if (at.Count > 0) c += at[0];
+                    }
+                    var tb = BoxAt(c);
                     foreach (var v in q)
                     {
                         // diagonalja ndalet te kutia e shkrimit
@@ -3607,11 +3617,11 @@ public static partial class PlanSheet
             }
             double wt = TextMetrics.Width(top, MinText, true) / 2, wl = TextMetrics.Width(low, MinText, true) / 2, sd = by > 0 ? -1 : 1; var mc = At((t0 + t1) / 2 + sh);
             P2 OnEdge(double t, double w) => c + dn * t + n * w;
-            if (mode is 2 or 3)
+            if (mode is 2 or 3 or 6 or 7)
             {
-                double s2 = mode == 2 ? sd : -sd;
+                double s2 = mode is 2 or 6 ? sd : -sd, s3 = mode >= 6 ? -s2 : s2;     // rampa shumë e shkurtër: dy kuotat në anë të kundërta
                 return (new() { Tx(mc + nr * 0.9, slope, VA.Bottom, along), Tx(mc + nr * (0.9 + 1.5 * MinText), name, VA.Bottom, along), Tx(mc - nr * 0.9, thick, VA.Top, along, false),
-                                Tx(OnEdge(t0 + 1.0 + MinText / 2, s2 * (half - wt - 1.5)), top, VA.Middle, edge), Tx(OnEdge(t1 - 1.0 - MinText / 2, s2 * (half - wl - 1.5)), low, VA.Middle, edge) }, At(t0 + 1.2), At(t1 - 1.2));
+                                Tx(OnEdge(t0 + 1.0 + MinText / 2, s2 * (half - wt - 1.5)), top, VA.Middle, edge), Tx(OnEdge(t1 - 1.0 - MinText / 2, s3 * (half - wl - 1.5)), low, VA.Middle, edge) }, At(t0 + 1.2), At(t1 - 1.2));
             }
             string second = $"{slope}  {thick}"; double wide = Math.Max(TextMetrics.Width(name, MinText, true), TextMetrics.Width(second, MinText, true)) / 2; var ar = n * (-sd * (wide + 2)); double lev = Math.Min(half - 1, wide + 4 + 2 * Math.Max(wt, wl));
             return (new() { Tx(mc + ne * 0.5, name, VA.Bottom, edge), Tx(mc - ne * 0.5, second, VA.Top, edge),
@@ -3625,7 +3635,7 @@ public static partial class PlanSheet
         }
         var tries = new List<(int Mode, double By)> { (0, 0), (1, 0), (2, 0), (3, 0) };
         foreach (double w in new[] { 6.0, -6, 12, -12, 18, -18 }) if (Math.Abs(w) < half - 4) foreach (int m in new[] { 0, 1, 2, 3 }) tries.Add((m, w));
-        tries.AddRange(new[] { (4, 0.0), (5, 0), (4, 1), (5, 1) });
+        tries.AddRange(new[] { (4, 0.0), (5, 0), (4, 1), (5, 1), (6, 0), (7, 0) });
         var best = (Bad: double.MaxValue, L: (T: new List<Text>(), Hi: c, Lo: c));
         foreach (var (m, by) in tries) { var l = Lay(m, by); double bad = Bad(l.T); if (bad < best.Bad - 1e-9) best = (bad, l); if (bad < 1) break; }
         // rampa e gjatë mbi trarë: shkrimi kalon te fusha tjetër e saj
@@ -3635,6 +3645,17 @@ public static partial class PlanSheet
                 foreach (var (m, by) in tries.Where(x => x.Mode < 4)) { var l = Lay(m, by, sh); double bad = Bad(l.T); if (bad < best.Bad - 1e-9) best = (bad, l); if (bad < 1) break; }
                 if (best.Bad < 1) break;
             }
+        // copa e shkurtër ku shkrimet nuk kanë vend: nuk përsëritet kuota që e shkruan rampa ngjitur ose vetë plani
+        if (best.Bad >= 2)
+        {
+            bool Shown(double z) => Num.Level(z) == Num.Level(fl.Z) || fl.Slabs.Any(o => !ReferenceEquals(o, s) && o.Ramp is { } q && Num.Level(z) is var t && (Num.Level(q.ZBot) == t || Num.Level(q.ZTop) == t));
+            bool a = Shown(s.Z), b = Shown(s.ZLow);
+            foreach (var (noTop, noLow) in new[] { (false, b), (a, false), (a, b) }.Where(x => x.Item1 || x.Item2))
+            {
+                foreach (var (m, by) in tries) { var l = Lay(m, by); if (noTop) l.T.Remove(l.T.First(x => x.S == top)); if (noLow) l.T.Remove(l.T.Last(x => x.S == low)); double bad = Bad(l.T); if (bad < best.Bad - 1.5) best = (bad, l); if (bad < 1) break; }
+                if (best.Bad < 1) break;
+            }
+        }
         Arrow(best.L.Hi, best.L.Lo);
         foreach (var t in best.L.T) { d.Add(t); var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
         occupied.Add(Geo.BoundsOf(new[] { best.L.Hi, best.L.Lo }).Inflate(1));

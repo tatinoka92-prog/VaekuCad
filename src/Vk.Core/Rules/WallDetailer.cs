@@ -1423,19 +1423,24 @@ public static partial class WallDetailer
             double leg = r.CapLeg(d);
             // kapëset shtrihen pranë horizontaleve, nga brenda
             double va = pl.VHor(st, +1) - pl.HorDia(st), vb = pl.VHor(st, -1) + pl.HorDia(st);
+            // muri i hollë: U-ja nuk përkulet më ngushtë se mandrina (EC2 8.3: 4Ø, mbi Ø16 7Ø), prandaj vendoset e pjerrët, me krahët në dy lartësi
+            List<(double, double, double)> U(double ul, double v0, double ub, double v1)
+            {
+                double w = Math.Abs(v1 - v0), need = (d <= 16 ? 5 : 8) * d, dz = w >= need - 1 ? 0 : Math.Sqrt(need * need - w * w) / 2; return new() { (ul, v0, z - dz), (ub, v0, z - dz), (ub, v1, z + dz), (ul, v1, z + dz) };
+            }
             switch (e.Kind)
             {
                 case EndKind.Free:
                 case EndKind.Jamb:
                 {
                     double ub = face + e.In * c, ul = ub + e.In * leg;
-                    items.Add((z, new Bar(WallPart.EndCap, d, "U", new() { (ul, va, z), (ub, va, z), (ub, vb, z), (ul, vb, z) }, +1)));
+                    items.Add((z, new Bar(WallPart.EndCap, d, "U", U(ul, va, ub, vb), +1)));
                     break;
                 }
                 case EndKind.Tee:
                 {
                     double ub = e.Far + e.In * c, ul = face + e.In * leg;
-                    items.Add((z, new Bar(WallPart.EndCap, d, "U", new() { (ul, va, z), (ub, va, z), (ub, vb, z), (ul, vb, z) }, +1)));
+                    items.Add((z, new Bar(WallPart.EndCap, d, "U", U(ul, va, ub, vb), +1)));
                     break;
                 }
                 case EndKind.Column:
@@ -1444,7 +1449,7 @@ public static partial class WallDetailer
                     double In(int f) => Into(L, f).Where(q => ReferenceEquals(q.C, e.Column)).Select(q => q.In).DefaultIfEmpty(0).Max();
                     double ub = e.Far + e.In * c, ul = face + e.In * leg, wa = va - In(+1), wb = vb + In(-1);
                     if (InColumn(e, wa, c) is { } ka && InColumn(e, wb, c) is { } kb) ub = e.In > 0 ? Math.Max(ka, kb) : Math.Min(ka, kb);
-                    items.Add((z, new Bar(WallPart.EndCap, d, "U", new() { (ul, wa, z), (ub, wa, z), (ub, wb, z), (ul, wb, z) }, +1)));
+                    items.Add((z, new Bar(WallPart.EndCap, d, "U", U(ul, wa, ub, wb), +1)));
                     break;
                 }
                 case EndKind.CornerOwn:
