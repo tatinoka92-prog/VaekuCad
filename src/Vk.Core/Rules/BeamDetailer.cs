@@ -98,8 +98,7 @@ public static class BeamDetailer
         (Job J, List<string> Notes, List<Checks.CheckLine> Bad) Try(Wish w)
         {
             foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
-            // trarët e një tipi kanë mbështjellësen e përbashkët: kërkesa e tyre nuk llogaritet sërish këtu
-            if (ln.Kin is null) BeamGravity.Ease(p, ln, r, w.Ease ?? Array.Empty<(int, bool, double, bool, double)>());
+            var ease = w.Ease ?? Array.Empty<(int, bool, double, bool, double)>(); if (ln.Kin is null) BeamGravity.Ease(p, ln, r, ease); else BeamTypes.Ease(p, ln, r, ease);
             var notes = new List<string>(); var j = new Job(p, ln, r, notes, w); j.Run();
             return (j, notes, ln.Spans.Where(s => s.El.Ground is null).SelectMany(s => Checks.Checker.BeamSpan(p, ln, s, r).Lines.Where(l => !l.Ok)).ToList());
         }
@@ -110,13 +109,13 @@ public static class BeamDetailer
         var tried = new List<(Wish W, int Bad, List<string> Notes, List<Wish> Next)>(); var seen = new HashSet<string>(); int best = 0; bool manual = false;
         void Go(Wish w) { var t = Try(w); int b = Weight(t.Bad); manual = t.J.Manual; tried.Add((w, b, t.Notes, b > 0 && !t.J.Manual ? t.J.Moves(w, t.Bad) : new())); }
         bool New(Wish w) => seen.Add($"{w with { Bot = Array.Empty<double>(), Ease = null }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))} {string.Join(' ', w.Ease ?? Array.Empty<(int, bool, double, bool, double)>())}");
-        var first = new Wish(new double[ln.Spans.Count]); New(first); Go(first);
+        var first = new Wish(new double[ln.Spans.Count], Ease: ln.Kin is { } kin ? BeamTypes.Common(p, kin) : null); New(first); Go(first);
         for (int n = 0; n < 16 && tried[best].Bad > 0; n++)
         {
             if (tried.Where(t => t.Bad == tried[best].Bad).SelectMany(t => t.Next).FirstOrDefault(New) is not { } next) break;
             Go(next); if (tried[^1].Bad < tried[best].Bad) best = tried.Count - 1;
         }
-        if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes);
+        if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes); if (tried[^1].W.Ease is { Length: > 0 } eased) p.BeamEase[Key(ln)] = eased; else p.BeamEase.TryRemove(Key(ln), out _);
         if (!manual) BeamTidy.Run(p, ln, r, () => Weight(ln.Spans.Where(s => s.El.Ground is null).SelectMany(s => Checks.Checker.BeamSpan(p, ln, s, r).Lines.Where(l => !l.Ok)).ToList()), tried[^1].Bad);
         return tried[^1].Bad;
     }
@@ -216,14 +215,14 @@ public static class BeamDetailer
                 var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList();
                 if (own.Count > 0) foreach (var a in BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (BeamAnchor.CanDrop(ln, a, c, dst)) leg = Math.Max(leg, Num.Up(a.Need - a.Have, 50)); }
                 // momenti nga vlerësimi që skaji nuk e mban dot ulet dhe shkon te mesi: te nyja e tërmetit deri 30% (EC2 5.5(4)), te muri tërthor edhe më shumë
-                if (s.Req is { Known: true, Est: true } && ln.Kin is null && p.GravityForces is not null && own.Count > 0)
+                if (s.Req is { Known: true, Est: true } && p.GravityForces is not null && own.Count > 0)
                     foreach (var g in BeamAnchor.Top(ln, s, own, c, r).GroupBy(a => a.Left))
                     {
                         bool hinge = BeamAnchor.Hinge(ln, g.First().Support); double was = ease.TryGetValue((i, g.Key), out var q) ? q.K : 1, gain = q.Gain > 0 ? q.Gain : 1; var (held, share) = BeamAnchor.Grip(g.ToList()); if (held >= 1) continue;
                         double k = Math.Max(hinge ? 0.7 : 0.3, Math.Floor(was * held * 20) / 20); gain = Math.Clamp(1 / Math.Max(share, 0.1), gain, 2); if (k < was - 0.01 || gain > q.Gain + 0.02) { ease[(i, g.Key)] = (k, hinge, gain); eased = true; }
                     }
                 // te muri i pjerrët jo çdo shufër arrin faqen: momenti i vlerësuar ulet sa e mbajnë ato që arrijnë
-                if (s.Req is { Known: true, Est: true } && ln.Kin is null && p.GravityForces is not null && own.Count > 0)
+                if (s.Req is { Known: true, Est: true } && p.GravityForces is not null && own.Count > 0)
                     foreach (bool left in new[] { true, false })
                     {
                         if ((left ? s.Left : s.Right) is not { Critical: true } sup) continue; double at = left ? s.Face0 : s.Face1, few = BeamCurve.Of(ln, s, own, c, r).Where(x => Math.Abs(x.S - at) < 60 && x.ReqTop > x.Top + 1 && x.Top > 1).Select(x => x.Top / x.ReqTop).DefaultIfEmpty(1).Min(); if (few > 0.98) continue;

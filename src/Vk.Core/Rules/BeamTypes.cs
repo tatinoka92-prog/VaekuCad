@@ -81,22 +81,53 @@ static class BeamTypes
         for (int i = 0; i < ln.Spans.Count; i++)
         {
             var q = lines.Select(l => l.Own.TryGetValue(l.Spans[i], out var o) ? o : l.Spans[i].Req).ToList(); ln.Own.TryAdd(ln.Spans[i], ln.Spans[i].Req); if (!q[0].Known) continue;
-            double M(Func<SpanReq, double> of) => q.Max(of); double V(Func<SpanForce, double> of) => q.Max(x => of(x.F!));
-            ln.Spans[i].Req = new SpanReq(M(x => x.TopI), M(x => x.TopM), M(x => x.TopJ), M(x => x.BotI), M(x => x.BotM), M(x => x.BotJ), M(x => x.Shear), true)
-            {
-                Est = q[0].Est,
-                F = q[0].F is null ? null : new SpanForce(V(f => f.VI), V(f => f.VM), V(f => f.VJ), V(f => f.GI), V(f => f.GM), V(f => f.GJ), V(f => f.MTop), V(f => f.MBot), V(f => f.T), q.Any(x => x.F!.Quake)),
-            };
+            ln.Spans[i].Req = Over(q);
         }
+    }
+
+    /// <summary>Mbështjellësja e kërkesave të së njëjtës hapësirë te trarët e tipit.</summary>
+    static SpanReq Over(List<SpanReq> q)
+    {
+        double M(Func<SpanReq, double> of) => q.Max(of); double V(Func<SpanForce, double> of) => q.Max(x => of(x.F!));
+        return new SpanReq(M(x => x.TopI), M(x => x.TopM), M(x => x.TopJ), M(x => x.BotI), M(x => x.BotM), M(x => x.BotJ), M(x => x.Shear), true)
+        {
+            Est = q[0].Est, Ease = q.Min(x => x.Ease),
+            F = q[0].F is null ? null : new SpanForce(V(f => f.VI), V(f => f.VM), V(f => f.VJ), V(f => f.GI), V(f => f.GM), V(f => f.GJ), V(f => f.MTop), V(f => f.MBot), V(f => f.T), q.Any(x => x.F!.Quake)),
+        };
+    }
+
+    /// <summary>Ku nis tipi: te çdo skaj momenti ulet sa te trari i vet që e uli më shumë.</summary>
+    public static (int Span, bool Left, double K, bool Elastic, double Gain)[]? Common(VkProject p, List<BeamLine> lines)
+    {
+        var all = lines.SelectMany(l => p.BeamEase.GetValueOrDefault(BeamDetailer.Key(l)) ?? Array.Empty<(int Span, bool Left, double K, bool Elastic, double Gain)>()).ToList(); if (all.Count == 0) return null;
+        return all.GroupBy(x => (x.Span, x.Left)).OrderBy(g => g.Key).Select(g => (g.Key.Span, g.Key.Left, g.Min(x => x.K), g.All(x => x.Elastic), g.Max(x => x.Gain))).ToArray();
+    }
+
+    /// <summary>
+    /// Ul momentin e vlerësuar te skajet e dhëna për të gjithë trarët e tipit dhe i jep linjës mbështjellësen e tyre: me këmbët e njëjta skaji mban po aq te
+    /// secili. Vetëm linja mban kërkesën e re; të tjerët e marrin kur armohen vetë.
+    /// </summary>
+    public static void Ease(VkProject p, BeamLine ln, Urim r, IReadOnlyList<(int Span, bool Left, double K, bool Elastic, double Gain)> at)
+    {
+        if (ln.Kin is not { } kin || p.GravityForces is null || !ln.Spans.Any(s => s.Req.Est)) return; var all = new List<List<SpanReq>>();
+        foreach (var k in kin)
+        {
+            var req = k.Spans.Select(s => s.Req).ToList(); var load = k.Elements.Select(e => e.Gravity).ToList(); foreach (var s in k.Spans) if (k.Own.TryGetValue(s, out var o)) s.Req = o;
+            BeamGravity.Ease(p, k, r, at); var own = k.Spans.Select(s => s.Req).ToList(); all.Add(own);
+            if (k == ln) { foreach (var (s, o) in k.Spans.Zip(own)) k.Own[s] = o; continue; }
+            foreach (var (s, q) in k.Spans.Zip(req)) s.Req = q; foreach (var (e, g) in k.Elements.Zip(load)) e.Gravity = g;
+        }
+        for (int i = 0; i < ln.Spans.Count; i++) if (all[0][i].Known) ln.Spans[i].Req = Over(all.Select(q => q[i]).ToList());
     }
 
     /// <summary>Ruan armimin dhe kërkesat e linjës; thirrja i kthen.</summary>
     static Action Keep(VkProject p, BeamLine ln)
     {
-        var bars = ln.Elements.Select(e => (e, L: e.Rebar.ToList())).ToList(); var req = ln.Spans.Select(s => s.Req).ToList(); var kin = ln.Kin; string key = BeamDetailer.Kind + ":" + BeamDetailer.Key(ln); var ch = p.Chosen.GetValueOrDefault(key);
+        var bars = ln.Elements.Select(e => (e, L: e.Rebar.ToList(), e.Gravity)).ToList(); var own = ln.Spans.Select(s => ln.Own.GetValueOrDefault(s)).ToList(); var ease = p.BeamEase.GetValueOrDefault(BeamDetailer.Key(ln)); var req = ln.Spans.Select(s => s.Req).ToList(); var kin = ln.Kin; string key = BeamDetailer.Kind + ":" + BeamDetailer.Key(ln); var ch = p.Chosen.GetValueOrDefault(key);
         return () =>
         {
-            foreach (var (e, l) in bars) { e.Rebar.Clear(); e.Rebar.AddRange(l); } for (int i = 0; i < req.Count; i++) ln.Spans[i].Req = req[i]; ln.Kin = kin; if (ch is not null) p.Chosen[key] = ch;
+            foreach (var (e, l, g) in bars) { e.Rebar.Clear(); e.Rebar.AddRange(l); e.Gravity = g; } foreach (var (s, o) in ln.Spans.Zip(own)) if (o is null) ln.Own.Remove(s); else ln.Own[s] = o;
+            if (ease is null) p.BeamEase.TryRemove(BeamDetailer.Key(ln), out _); else p.BeamEase[BeamDetailer.Key(ln)] = ease; for (int i = 0; i < req.Count; i++) ln.Spans[i].Req = req[i]; ln.Kin = kin; if (ch is not null) p.Chosen[key] = ch;
         };
     }
 }

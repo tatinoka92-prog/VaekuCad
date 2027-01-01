@@ -1769,12 +1769,20 @@ public static partial class WallSheet
         {
             var all = pl.Levels.SelectMany(L => L.St.Bars).Where(b => WallPart.IsVertical(b.Part) && b.Group > 0 && book.PosOf.ContainsKey(b)).ToList();
             var gs = all.Select(b => b.Group).Distinct().OrderBy(g => g).ToList();
-            for (int gi = 0; gi < gs.Count; gi++)
+            // copat e një grupi njëra mbi tjetrën ndajnë një korsi; ato që ecin përbri (pozicione të ndryshme në të njëjtin kat) marrin korsi më vete
+            var chains = new List<(int Group, List<IGrouping<(double Z, int P), RebarSet>> Pieces)>(); double Foot(RebarSet b) => b.Curve.Min(q => q.Z); double Head(RebarSet b) => b.Curve.Max(q => q.Z);
+            foreach (int g in gs)
             {
-                double lx0 = laneX0 + gi * laneGW;
-                var pieces = all.Where(b => b.Group == gs[gi])
-                                .GroupBy(b => (Z: Math.Round(b.Curve.Min(q => q.Z) / 10), P: book.PosOf[b]))
-                                .OrderBy(g => g.Key.Z).ToList();
+                int first = chains.Count;
+                foreach (var q in all.Where(b => b.Group == g).GroupBy(b => (Z: Math.Round(Foot(b) / 10), P: book.PosOf[b])).OrderBy(x => x.Key.Z))
+                {
+                    var b = q.First(); int i = first; while (i < chains.Count && chains[i].Pieces[^1].First() is var o && Head(o) - Foot(b) > 0.5 * Math.Min(Head(o) - Foot(o), Head(b) - Foot(b))) i++;
+                    if (i == chains.Count) chains.Add((g, new())); chains[i].Pieces.Add(q);
+                }
+            }
+            for (int gi = 0; gi < chains.Count; gi++)
+            {
+                double lx0 = laneX0 + gi * laneGW; var pieces = chains[gi].Pieces;
                 double prevTop = double.NaN;
                 for (int pi = 0; pi < pieces.Count; pi++)
                 {
@@ -1790,7 +1798,7 @@ public static partial class WallSheet
                 laneMax = Math.Max(laneMax, lx0 + laneGW);
                 // simboli i grupit mbi korsi
                 double yt = Y(s.Top) + 4;
-                GroupMark(d, new P2(lx0 + 1.5, yt), 0.9, gs[gi]);
+                GroupMark(d, new P2(lx0 + 1.5, yt), 0.9, chains[gi].Group);
             }
             // legjenda: "MURI M1: ○ 12Ø16  ◐ 14Ø16  ● 22Ø12" (shufrat në prerjen e katit të parë)
             double zl = (pl.Levels[0].St.Z0 + pl.Levels[0].St.Z1) / 2;

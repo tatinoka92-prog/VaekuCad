@@ -62,6 +62,42 @@ public class EasedEndTests
         Assert.True(eased.TopI < raw.TopI && eased.BotM > raw.BotM && Math.Abs(eased.TopJ - raw.TopJ) < 1, $"{raw.TopI:0} → {eased.TopI:0}, {raw.BotM:0} → {eased.BotM:0}, {raw.TopJ:0} → {eased.TopJ:0}");
     }
 
+    /// <summary>I njëjti tra në tri kate, me ngarkesë pak të ndryshme: skaji nuk e mban momentin te asnjëri, por mbeten një tip, një markë dhe një fletë.</summary>
+    [Fact]
+    public void AlikeBeamsShareTheMomentTheyMove()
+    {
+        var p = new VkProject(); string[] name = { "PERDHE", "KATI 1", "KATI 2", "KATI 3" }; for (int k = 0; k < 4; k++) p.Levels.Add(new Level { Name = name[k], Elev = 3000 * k });
+        p.Elements.Add(new() { Id = "F1", Cat = Cat.Foundation, Type = "Radier 60", BaseLevel = "PERDHE", B = 600, Outline = Rect(-1500, -4500, 8500, 4500, 0) });
+        for (int k = 0; k < 3; k++)
+        {
+            double z = 3000 * k; var one = new VkProject(); Corner(one); one.Elements.Add(Col("K9", 7000, 0, 800, 500)); one.Elements.Add(Beam("B", 0, 0, 7000, 0, 1200, 300));
+            one.Elements.Add(new() { Id = "S", Cat = Cat.Slab, Type = "S20", B = 200, Outline = Rect(-125, -2000 - 100 * k, 7400, 2000 + 100 * k, 3000) }); var up = new P3(0, 0, z);
+            foreach (var e in one.Elements) { e.Id += k; e.BaseLevel = name[e.Cat is Cat.Beam or Cat.Slab ? k + 1 : k]; e.P1 += up; e.P2 += up; for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] += up; p.Elements.Add(e); }
+        }
+        var r = Urim.Default.Copy(); Pipeline.Detail(p, r, new List<string>()); List<BeamLine> Mine() => Beams.Lines(p).Where(l => l.Elements.Any(e => e.Id.StartsWith('B'))).OrderBy(l => l.Z).ToList();
+        var lines = Mine(); Assert.Equal(3, lines.Count); string Bars(BeamLine ln) => string.Join("\n", ln.Rebar.Select(x => $"{x.Part} {x.Count}Ø{x.Dia} L={x.Length:0} {string.Join(' ', x.Curve.Select(q => $"{ln.SOf(q):0};{ln.VOf(q):0};{q.Z - ln.Z:0}"))}").Order());
+        foreach (var ln in lines) { var s = ln.Spans[0]; output.WriteLine($"{ln.Level} {ln.Mark} × {s.Req.Ease:0.00}"); Assert.InRange(s.Req.Ease, 0.3, 0.99); Assert.Empty(Checker.BeamSpan(p, ln, s, r).Lines.Where(l => !l.Ok)); }
+        Assert.Single(lines.Select(l => l.Mark).Distinct()); Assert.Single(lines.Select(Bars).Distinct());
+        // trau i armuar vetëm (dritarja "Armimi") merr të njëjtin hekur si bashkë me të tjerët
+        string was = Bars(lines[1]); BeamDetailer.Run(p, r, new List<string>(), new HashSet<string> { BeamDetailer.Key(lines[1]) }); Assert.Equal(was, Bars(Mine()[1]));
+    }
+
+    [Fact]
+    public void AlikeBeamsLaidAtTheSameTimeReadEachOthersConcrete()
+    {
+        // trarët e një tipi llogariten njëkohësisht dhe secili pyet për betonin te mbështetjet e të tjerëve
+        var p = Vk.Core.Sources.Demo.Build(4); List<BeamLine> Kin() { var g = Beams.Lines(p).GroupBy(l => l.Supports.Count).MaxBy(x => x.Count())!.ToList(); foreach (var l in g) l.Kin = g; return g; }
+        static bool[] Ask(List<BeamLine> g, int i) { var l = g[i % g.Count]; return l.Supports.SelectMany(x => new[] { -300.0, 0, 300 }.Select(d => l.Solid(x, x.S + d, 0, l.Z - 100))).ToArray(); }
+        var one = Kin(); Assert.True(one.Count >= 4); var want = one.Select((_, i) => Ask(one, i)).ToList(); Assert.Contains(want, x => x.Any(y => y));
+        for (int t = 0; t < 150; t++)
+        {
+            // të gjitha nisin në të njëjtin çast, kur asnjë përgjigje nuk është gjetur ende
+            var g = Kin(); var got = new bool[8][]; var bad = new Exception?[8]; using var start = new Barrier(8);
+            var run = Enumerable.Range(0, 8).Select(i => new Thread(() => { start.SignalAndWait(); try { got[i] = Ask(g, i); } catch (Exception ex) { bad[i] = ex; } })).ToList(); run.ForEach(x => x.Start()); run.ForEach(x => x.Join());
+            for (int i = 0; i < 8; i++) { Assert.Null(bad[i]); Assert.Equal(want[i % g.Count], got[i]); }
+        }
+    }
+
     [Fact]
     public void TheMomentOfOneCaseMovesAsAStraightLine()
     {

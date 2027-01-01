@@ -1160,13 +1160,15 @@ public static class BeamSheet
 
     /// <summary>
     /// Skaji i majtë i tekstit të etiketës: në mes të pjesës së dukshme; te copa e prerë nga ndarja, brenda pjesës
-    /// (pranë aksit të ndarjes), që të mos bjerë mbi shënimin e vazhdimit.
+    /// (pranë aksit të ndarjes), që të mos bjerë mbi shënimin e vazhdimit. Te shufra e shkurtër me këmbë që ngrihet, numri i saj nis pas këmbës.
     /// </summary>
     static double LabelLeft(Piece pc, double x0, double x1, bool cut0, bool cut1)
     {
         double tw = TextMetrics.Width(LabelOf(pc), TH), lx = (x0 + x1) / 2 - tw / 2;
         if (cut0) lx = Math.Max(lx, x0 + 4.5);
         if (cut1) lx = Math.Min(lx, x1 - tw - 1.0);
+        var c = pc.Row ?? pc.Curve; if (c.Count < 2) return lx; bool up0 = !cut0 && c[0].Z > c[1].Z + 1, up1 = !cut1 && c[^1].Z > c[^2].Z + 1;
+        if (up1) lx = Math.Min(lx, x1 - tw - 0.8); if (up0) lx = Math.Max(lx, x0 + 0.8 + 4.5);
         return lx;
     }
 
@@ -1742,17 +1744,20 @@ public static class BeamSheet
             var u = (b - a).Unit; string nm = string.Join(" / ", mk);
             bool vertical = Math.Abs(u.Y) > Math.Abs(u.X);
             var cands = new List<Text>();
+            foreach (double more in new[] { 0, 2.5, 5 })       // kur pranë traut s'ka vend, pak më larg tij
             foreach (var turned in vertical ? new[] { false, true } : new[] { false })
-                foreach (var q in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
+                foreach (var q in new[] { 0.5, 0.3, 0.7, 0.15, 0.85, 0.4, 0.6, 0.22, 0.78, 0.05, 0.95 })
                     foreach (var side in new[] { 1, -1 })
                     {
-                        var c = a + (b - a) * q;
+                        var c = a + (b - a) * q + (vertical ? new P2(more * side, 0) : new P2(0, more * side));
                         cands.Add(turned ? new Text(c + new P2(side > 0 ? 3.6 : -1.4, 0), 2.2, nm, Layers.Text, HA.Center, VA.Bottom, Math.PI / 2, true)
                             : vertical ? new Text(c + new P2(2.2 * side, 0), 2.2, nm, Layers.Text, side > 0 ? HA.Left : HA.Right, VA.Middle, 0, true)
                             : new Text(c + new P2(0, 2.4 * side), 2.2, nm, Layers.Text, HA.Center, side > 0 ? VA.Bottom : VA.Top, 0, true));
                     }
             Box B(Text t) { var q = Box.Empty; t.Extend(ref q); return q; }
-            double Hidden(Box x) => Math.Round(busy.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY))), 1);
+            // emri nuk bie as mbi një tra tjetër të fletës; mbi një emër tjetër edhe më pak
+            double Over(Box x) => marks.Where(m => m.A != a || m.B != b).Sum(m => Enumerable.Range(0, 41).Count(i => x.Contains(m.A + (m.B - m.A) * (i / 40.0)))) * 0.1;
+            double Hidden(Box x) => Math.Round(Over(x) + (busy.Any(o => o.Overlaps(x)) ? 5 : 0) + busy.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY))), 1);
             var pick = cands.MinBy(t => Hidden(B(t)))!;
             // sfondi: vijat e trarëve të tjerë nuk kalojnë nëpër emër
             var pb = B(pick).Inflate(0.3); d.Add(new Hatch(new List<P2> { new(pb.MinX, pb.MinY), new(pb.MaxX, pb.MinY), new(pb.MaxX, pb.MaxY), new(pb.MinX, pb.MaxY) }, Layers.PlanMask));

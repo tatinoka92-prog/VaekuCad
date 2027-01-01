@@ -181,7 +181,7 @@ public static class BeamAnchor
             double As(Row a) => Math.Max(1, a.Bar.Count) * Urim.Area(a.Bar.Dia); double use = rows[0].Use; if (use < 0.01) continue;
             // sa mban secila kur këmbët mbi kolonën zbresin deri te gjatësia e plotë: nëse nuk mjafton, zgjedh projektuesi Ø tjetër
             double Held(Row a) => Math.Min(1, a.Have / a.Need * use); double Most(Row a) { var v = Lanes(ln, a.Bar); return As(a) * v.Average(x => Room(ln, a, x, cover, dst, 50) >= 50 ? 1 : Held(a)); }
-            if (rows.Sum(Most) < rows[0].Target * 0.99 && !(sp.Req.Est && ln.Kin is null)) continue;      // momenti i vlerësuar mund të ulet pastaj sa ta mbajnë
+            if (rows.Sum(Most) < rows[0].Target * 0.99 && !sp.Req.Est) continue;      // momenti i vlerësuar mund të ulet pastaj sa ta mbajnë
             foreach (var a in rows)
             {
                 var v = Lanes(ln, a.Bar); var on = v.Select(x => Room(ln, a, x, cover, dst, 50) >= 50).ToList(); if (on.All(x => x == on[0]) || ln.Elements.FirstOrDefault(e => e.Rebar.Contains(a.Bar)) is not { } el) continue;

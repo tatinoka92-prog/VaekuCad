@@ -148,7 +148,8 @@ public sealed class BeamLine
     internal List<BeamLine>? Kin { get; set; }
     /// <summary>Modeli nga erdhi linja, për betonin përreth mbështetjeve.</summary>
     internal VkProject? Model { get; init; }
-    readonly Dictionary<BeamSupport, Concrete> around = new();
+    /// <summary>Betoni rreth çdo mbështetjeje, i gjetur një herë; trarët e një tipi llogariten njëkohësisht dhe e lexojnë te njëri-tjetri.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<BeamSupport, Concrete> around = new();
     /// <summary>
     /// A ka beton te kjo pikë pranë mbështetjes, te të gjithë trarët që armohen njësoj (përndryshe i njëjti tip do të dilte i ndryshëm; <paramref name="alone"/>:
     /// vetëm te kjo linjë)? Pa model: po.
@@ -157,7 +158,7 @@ public sealed class BeamLine
     {
         int i = Supports.IndexOf(x); bool Own(BeamLine k, BeamSupport y)
         {
-            if (k.Model is not { } m) return true; double h = k.Spans.Max(q => q.H); if (!k.around.TryGetValue(y, out var c)) k.around[y] = c = Analysis.Concrete.Near(m, k.At(y.S, 0, 0).XY, y.W / 2 + k.Spans.Max(q => q.B) + 800, k.Z - h - 2500, k.Z + 100);
+            if (k.Model is not { } m) return true; double h = k.Spans.Max(q => q.H); var c = k.around.GetOrAdd(y, _ => Analysis.Concrete.Near(m, k.At(y.S, 0, 0).XY, y.W / 2 + k.Spans.Max(q => q.B) + 800, k.Z - h - 2500, k.Z + 100));
             return c.Has(k.At(s, v, 0).XY, z - Z + k.Z);
         }
         return !alone && Kin is { } kin && i >= 0 ? kin.All(k => k == this ? Own(this, x) : i >= k.Supports.Count || Own(k, k.Supports[i])) : Own(this, x);

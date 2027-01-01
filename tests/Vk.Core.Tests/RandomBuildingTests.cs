@@ -37,6 +37,18 @@ public class RandomBuildingTests(ITestOutputHelper output)
         Assert.True(sheets > 500 && Math.Abs(sheets - book) <= 0.001 * book + 1, $"{sheets:0.0} ≠ {book:0.0}");
     }
 
+    /// <summary>Edhe me rregulla të ndryshuara te dritarja "Rregullat" asnjë shkrim nuk bie mbi tjetrin.</summary>
+    [Theory]
+    [InlineData(5, "K-B")]     // shufër montimi më e shkurtër se etiketa e saj, me këmbë lart
+    [InlineData(89, "K-M")]    // grupet e zhvendosura: dy pozicione të një grupi ecin përbri në të njëjtin kat
+    public void TheSheetsStayReadableWithOtherRules(int seed, string codes)
+    {
+        var inf = new RandomBuilding.Info(); var s = RandomBuilding.Make(seed, inf); output.WriteLine(inf.Text); var r = s.Rules.Copy();
+        if (codes == "K-B") { r.MaxBarLength = 8500; r.ColumnSway = true; r.MinClearSpacing = 29; s.Live.Info.Materials("C45/55", null); } else { r.WallVertStagger = true; s.Live.Info.Materials("C40/50", null); }
+        var bad = new List<string>(); int seen = 0; SelfTest.Run(s.Live, r, new List<string>(), (sh, d) => { if (sh.Code.StartsWith(codes)) { seen++; bad.AddRange(Overlaps(sh, d)); } });
+        Assert.True(seen > 1); Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
     /// <summary>I njëjti numër jep të njëjtën ndërtesë: një gabim i gjetur përsëritet.</summary>
     [Fact]
     public void TheSameSeedGivesTheSameBuilding()
