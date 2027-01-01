@@ -368,6 +368,21 @@ public class FromScratchTests
         Assert.Equal(k == 2 ? 3 * 12 : 4 * 12 + (k == 0 ? 4 : 0), s.Live.Of(Cat.Beam).Count()); Assert.Equal(s.Live.Elements.Count, s.Live.Elements.Select(e => e.Id).Distinct().Count());
     }
 
+    /// <summary>Numri i kateve kur kolonat kalojnë kate bosh: katet hiqen dhe shtohen njëkohësisht, çdo kat ka çdo kolonë një herë.</summary>
+    [Theory]
+    [InlineData("THEMELI", "THEMELI", 4, 0)]
+    [InlineData("PERDHE", "PERDHE", 7, 1)]
+    [InlineData("THEMELI", "PERDHE", 3, 0)]
+    [InlineData("PERDHE", "PERDHE", 6, 0)]
+    public void SettingTheNumberOfFloorsKeepsOneColumnPerFloor(string empty1, string empty2, int above, int below)
+    {
+        var s = New(above: 2, below: 1); Must(s, Cols(3, 3)); foreach (var l in s.Live.Levels.Select(l => l.Name).ToList()) Do(s, Axes, l);
+        foreach (var l in new[] { empty1, empty2 }.Distinct()) Must(s, $"{{\"do\":\"level_add\",\"above\":\"{l}\",\"h\":280,\"count\":{(empty1 == empty2 ? 2 : 1)},\"empty\":true}}");
+        Must(s, $"{{\"do\":\"levels\",\"above\":{above},\"below\":{below}}}"); Assert.Empty(SamePlace.Find(s.Live, Cat.Column));
+        var lv = s.Live.Levels.Select(l => l.Elev).OrderBy(z => z).ToList(); Assert.Equal(above + below + 1, lv.Count);
+        for (int i = 0; i + 1 < lv.Count; i++) { double z = (lv[i] + lv[i + 1]) / 2; Assert.Equal(9, s.Live.Of(Cat.Column).Count(e => e.P1.Z < z && e.P2.Z > z)); }
+    }
+
     /// <summary>Kopja në kate e një kolone që kalon disa kate: katet në mes e kanë tashmë, kopjet sipër ndalen te njëra-tjetra dhe origjinali mbetet.</summary>
     [Theory]
     [InlineData(true)]

@@ -167,37 +167,41 @@ public static partial class PlanLevels
                 var q = Take(x.E, n.Key); Lift(q, z => z + dz); q.BaseLevel = q.BaseLevel == src.Name ? n.Name : q.BaseLevel;
             }
             // kati poshtë (i vjetër) ndalet te soleta e re
+            // (edhe ai që mbaronte te një kat që hiqet njëkohësisht: pa këtë do të ngrihej përmes kateve të reja deri te i pari që mbetet)
+            Level? Kept(Level? l) => l is null ? null : ch.Old.SkipWhile(o => o != l).FirstOrDefault(o => !Gone(o));
             if (lower.Was is { } lw && upper.L is not null)
-                foreach (var x in at.Where(x => (x.Own is null || x.E.Cat == Cat.Stair) && x.E.Role.Length == 0 && x.Lo == lw && x.Hi is not null && ch.Next(lw) == x.Hi)) stop.TryAdd(x.E, n);
+                foreach (var x in at.Where(x => (x.Own is null || x.E.Cat == Cat.Stair) && x.E.Role.Length == 0 && x.Lo == lw && x.Hi is not null && (ch.Next(lw) == x.Hi || Gone(x.Hi) && Kept(x.Hi) == Kept(ch.Next(lw))))) stop.TryAdd(x.E, n);
             // kolonat, muret, shkallët: ato që ngrihen mbi katin model, mbi katin e ri. Kati i ri nën modelin e vet (nëntokë e re)
             // përsërit katin që është nën model: muret e bazamentit, jo kolonat e përdhesës
             // mbi katin e fundit të modelit çdo kat i ri sjell atë që e mban (kati poshtë tij), edhe kur janë disa njëri mbi tjetrin
             bool over = !mine.Skip(i + 1).Any(x => x.Was is not null);
             var up = over ? (From: lower.L, To: n) : (From: n, To: upper.L);
             bool under = newOf.TryGetValue(src, out var srcNow) && n.Elev < srcNow.Elev && ch.Prev(src) is not null;
-            var stand = under ? new() : at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && ch.Next(src) == h || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
-            if (ch.Next(src) is { } nxt) Raise(stand, src, nxt, up.From, up.To, over ? "p" : "");
+            var last = mine.Take(i).LastOrDefault(x => x.Was is not null).Was ?? src;
+            var stand = under ? new() : at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && (ch.Next(src) == h || h.Elev <= last.Elev) || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
+            Raise(stand, up.From, up.To, over ? "p" : "");
             if (ch.Prev(src) is { } pr)
             {
-                var below = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo == pr && x.Hi == src).ToList();
-                if (under) Raise(below, pr, src, n, upper.L, "");
+                // edhe ajo që nis më poshtë dhe kalon një kat bosh para se të mbajë modelin
+                var below = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo is { } a && x.Hi == src && a.Elev < src.Elev).ToList();
+                if (under) Raise(below, n, upper.L, "");
                 else
                 {
                     // soleta e re mbahet nga e njëjta strukturë si ajo e modelit: edhe nga ajo që te modeli nuk ngrihet më lart (mbi tarracë vazhdon
                     // vetëm koka e shkallës), përveç aty ku diçka qëndron ose kalon tashmë
                     var at0 = lower.Was ?? (lower.Ed?.Like is { } lk && by.TryGetValue(lk, out var ls) ? ls : src);
-                    var on = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo is { } a && x.Hi is { } b && a.Elev <= at0.Elev && b.Elev > at0.Elev).Select(x => x.E).ToList();
-                    Raise(below.Where(x => x.E.Cat == Cat.Stair ? on.All(y => y.Cat != Cat.Stair) : on.Count == 0 || !(x.E.Cat == Cat.Wall && pr.Elev < -500) && !Covered(x.E, on)).ToList(), pr, src, lower.L, n, "p");
+                    var on = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo is { } a && x.Hi is { } b && a.Elev <= at0.Elev && b.Elev > at0.Elev).Concat(over ? stand : new()).Select(x => x.E).ToList();
+                    Raise(below.Where(x => x.E.Cat == Cat.Stair ? on.All(y => y.Cat != Cat.Stair) : on.Count == 0 || !(x.E.Cat == Cat.Wall && pr.Elev < -500) && !Covered(x.E, on)).ToList(), lower.L, n, "p");
                 }
             }
 
-            void Raise(List<(Element E, Chain C, Level? Own, Level? Lo, Level? Hi)> xs, Level bot, Level top, Level? from, Level? to, string tag)
+            void Raise(List<(Element E, Chain C, Level? Own, Level? Lo, Level? Hi)> xs, Level? from, Level? to, string tag)
             {
                 if (from is null || to is null) return;
-                double z0 = bot.Elev, z1 = top.Elev, t0 = from.Elev, t1 = to.Elev;
-                double M(double z) => PlanSheet.LevelOf(z, new[] { bot, top }) is { } l ? z + (l == bot ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
                 foreach (var x in xs)
                 {
+                    Level bot = x.Lo!, top = x.Hi!; double z0 = bot.Elev, z1 = top.Elev, t0 = from.Elev, t1 = to.Elev;
+                    double M(double z) => PlanSheet.LevelOf(z, new[] { bot, top }) is { } l ? z + (l == bot ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
                     var q = Take(x.E, n.Key + tag); Lift(q, M);
                     q.BaseLevel = from.Name; q.TopLevel = to.Name; Fits(q, x.E, res);
                 }
@@ -217,7 +221,7 @@ public static partial class PlanLevels
             {
                 // ndalet te soleta e re; pushimi dhe krahët e shkallës në mes të katit ndahen në të njëjtin raport
                 Level lo = x.Lo!, hi = x.Hi!; double b0 = lo.Elev + x.C.Shift(lo), k = (st.Elev - b0) / (hi.Elev - lo.Elev);
-                Lift(e, z => x.C.Of(z) is { } l ? l == hi ? z + st.Elev - hi.Elev : x.C.Map(z) : b0 + (z - lo.Elev) * k);
+                Lift(e, z => x.C.Of(z) is { } l && (l == hi || l == lo) ? l == hi ? z + st.Elev - hi.Elev : x.C.Map(z) : b0 + (z - lo.Elev) * k);
             }
             else if (cut.TryGetValue(e, out var last)) Lift(e, z => z > last.Elev && x.C.Of(z) != last ? last.Elev + x.C.Shift(last) + (x.C.Of(z) == x.Hi ? z - x.Hi!.Elev : 0) : x.C.Map(z));
             else Lift(e, x.C.Map);
