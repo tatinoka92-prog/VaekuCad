@@ -105,14 +105,15 @@ public static class BeamDetailer
         // shufrat që nuk nxënë numërohen më shumë: ato nuk vendosen dot
         int Weight(List<Checks.CheckLine> bad) => bad.Sum(l => l.Name.StartsWith(Tight, StringComparison.Ordinal) ? 10 : 1);
         // çdo provë mban propozimet e veta (lexohen nga hekuri i saj). Radha: ato të më të mirës, pastaj të atyre që i lënë po aq gabime, se një gabim shpesh
-        // zgjidhet me dy hapa (momenti i ulur te skaji mban sipër, por poshtë do edhe një shufër)
+        // zgjidhet me dy hapa (momenti i ulur te skaji mban sipër, por poshtë do edhe një shufër). Kur ato mbarojnë, edhe disa nga ato që i dolën me më shumë
+        // gabime: shufra e shtuar që nuk nxë në radhë nxë kur copat mbivendosen mbi njëra-tjetrën
         var tried = new List<(Wish W, int Bad, List<string> Notes, List<Wish> Next)>(); var seen = new HashSet<string>(); int best = 0; bool manual = false;
         void Go(Wish w) { var t = Try(w); int b = Weight(t.Bad); manual = t.J.Manual; tried.Add((w, b, t.Notes, b > 0 && !t.J.Manual ? t.J.Moves(w, t.Bad) : new())); }
         bool New(Wish w) => seen.Add($"{w with { Bot = Array.Empty<double>(), Ease = null }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))} {string.Join(' ', w.Ease ?? Array.Empty<(int, bool, double, bool, double)>())}");
         var first = new Wish(new double[ln.Spans.Count], Ease: ln.Kin is { } kin ? BeamTypes.Common(p, kin) : null); New(first); Go(first);
-        for (int n = 0; n < 16 && tried[best].Bad > 0; n++)
+        for (int n = 0, far = 0; n < 16 && tried[best].Bad > 0; n++)
         {
-            if (tried.Where(t => t.Bad == tried[best].Bad).SelectMany(t => t.Next).FirstOrDefault(New) is not { } next) break;
+            var next = tried.Where(t => t.Bad == tried[best].Bad).SelectMany(t => t.Next).FirstOrDefault(New); if (next is null && far++ < 6) next = tried.Where(t => t.Bad > tried[best].Bad).OrderBy(t => t.Bad).SelectMany(t => t.Next).FirstOrDefault(New); if (next is null) break;
             Go(next); if (tried[^1].Bad < tried[best].Bad) best = tried.Count - 1;
         }
         if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes); if (tried[^1].W.Ease is { Length: > 0 } eased) p.BeamEase[Key(ln)] = eased; else p.BeamEase.TryRemove(Key(ln), out _);

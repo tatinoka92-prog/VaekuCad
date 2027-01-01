@@ -47,6 +47,22 @@ public class BeamLanesTests
         }
     }
 
+    /// <summary>Hekuri poshtë te nyja ≥ gjysma e atij sipër (EC8 5.4.3.1.2(4)): shufra e shtuar nxë edhe kur copat mbivendosen atje, duke u vendosur mbi njëra-tjetrën.</summary>
+    [Theory]
+    [InlineData(400, 500, 400)] [InlineData(400, 500, 450)] [InlineData(350, 500, 400)] [InlineData(450, 450, 450)] [InlineData(450, 500, 400)]
+    public void Half_of_the_top_steel_is_placed_at_the_bottom_of_every_joint(double b, double h, double column)
+    {
+        var bad = new List<string>(); int all = 0;
+        for (double top = 1400; top <= 2000; top += 60)
+            foreach (bool end in new[] { true, false })
+            {
+                var p = Demo.Beams(1); foreach (var c in p.Of(Cat.Column)) { c.B = column; c.H = column; } foreach (var e in p.Of(Cat.Beam)) { e.B = b; e.H = h; e.Req = new Requirement { AsTop = new[] { end ? 500 : top, 200, top }, AsBot = new[] { 300.0, 500, 300 }, AsShear = 700 }; }
+                var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>());
+                foreach (var ln in Beams.Lines(p)) foreach (var sp in ln.Spans) foreach (var l in Checker.BeamSpan(p, ln, sp, r).Lines.Where(l => l.Name.StartsWith("As,shtypur"))) { all++; if (!l.Ok) bad.Add($"{b}x{h} {top} {end} {ln.Where} {sp.I} {l.Name}: {l.Value}"); }
+            }
+        Assert.True(all > 100); Assert.True(bad.Count == 0, $"{bad.Count}/{all}: {string.Join(" | ", bad.Take(6))}");
+    }
+
     [Theory]
     [InlineData(2, 6), InlineData(3, 6), InlineData(4, 6), InlineData(5, 6), InlineData(2, 4), InlineData(3, 4), InlineData(4, 8), InlineData(6, 8)]
     public void Thin_bars_take_the_corners_the_main_bars_leave(int n, int corners)
