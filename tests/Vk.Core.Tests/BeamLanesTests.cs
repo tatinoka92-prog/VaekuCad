@@ -31,6 +31,22 @@ public class BeamLanesTests
         Assert.True(n.Zip(n.Reverse(), (a, b) => a == b).All(x => x), string.Join(",", n)); Assert.InRange(n.Max() - n.Min(), 0, 1 + (cont - 1) % 2); Assert.InRange(extra - n.Sum(), 0, 1);
     }
 
+    /// <summary>Një hapësirë e vetme do stafa Ø10: këmbët e stafave në të gjitha hapësirat bien prapë te shufrat e linjës.</summary>
+    [Theory]
+    [InlineData(590, 300), InlineData(600, 300), InlineData(730, 250), InlineData(705, 350), InlineData(800, 300)]
+    public void A_thicker_stirrup_in_one_span_keeps_a_bar_in_every_corner_of_the_others(double b, double h)
+    {
+        for (double most = 2200; most <= 4200; most += 500)
+        {
+            var p = Demo.Beams(1); foreach (var g in p.Elements.Where(e => e.Cat == Cat.Beam).GroupBy(e => Math.Abs(e.P1.X - e.P2.X) > Math.Abs(e.P1.Y - e.P2.Y))) { int i = 0; foreach (var e in g) { e.B = b; e.H = h; e.Req = new Requirement { AsTop = new[] { 600.0, 200, 600 }, AsBot = new[] { 300.0, 500, 300 }, AsShear = i++ == 0 ? most : 700 }; } }
+            var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>());
+            foreach (var ln in Beams.Lines(p))
+            {
+                foreach (var sp in ln.Spans) Assert.All(Checker.BeamSpan(p, ln, sp, r).Lines.Where(l => l.Name.StartsWith("Një shufër në çdo kënd")), l => Assert.True(l.Ok, $"{b}x{h} {most} {ln.Where} {sp.I}: {l.Value}"));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(2, 6), InlineData(3, 6), InlineData(4, 6), InlineData(5, 6), InlineData(2, 4), InlineData(3, 4), InlineData(4, 8), InlineData(6, 8)]
     public void Thin_bars_take_the_corners_the_main_bars_leave(int n, int corners)

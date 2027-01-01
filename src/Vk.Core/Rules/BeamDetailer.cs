@@ -425,6 +425,12 @@ public static class BeamDetailer
                     }
                 }
                 foreach (var s in spans) shear[s] = sCritOv > 0 ? (dst, 0) : ShearPick(s);
+                // stafa më e trashë e një hapësire e ul lartësinë e punës së gjithë linjës: kur ajo do më shumë këmbë, i marrin të gjitha hapësirat
+                if (sCritOv <= 0 && shear.Values.Max(x => x.Dia) is var thick && thick > dst)
+                {
+                    int was = dst; dst = thick; var legs = spans.Select(Corners).ToArray(); dst = was;
+                    for (int i = 0; i < legs.Length; i++) if (Corners(spans[i]) < legs[i]) shear[spans[i]] = ShearPick(spans[i], legs[i]);
+                }
                 // hapësirat ngjitur me të njëjtën gjerësi marrin të njëjtat këmbë: shufrat vazhdojnë nga njëra te tjetra dhe duhet të bien te këndet e stafave në të dyja
                 if (sCritOv <= 0)
                     for (int i = 0, j; i < spans.Count; i = j)
@@ -437,6 +443,8 @@ public static class BeamDetailer
                 Extras(dE); for (int k2 = 0; k2 < nTl.Length; k2++) if (ManualValues.Int(mv, $"shtesë {k2}") is { } ne) nTl[k2] = nTr[k2] = ne;
             }
             dst = Math.Max(dst, shear.Values.Max(x => x.Dia));
+            // stafat e çdo hapësire marrin këmbët për të cilat vendosen shufrat e linjës
+            if (r.BeamCornerBars) foreach (var s in spans) shear[s] = (shear[s].Dia, Corners(s));
             // ---------------- hekuri gjatësor
             var nB = spans.Select(s => BotN(s, dB)).ToArray();
             BottomPieces(dB, nB);
