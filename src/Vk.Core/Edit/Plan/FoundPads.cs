@@ -239,7 +239,7 @@ public static partial class FoundDraw
             List<P2> Line(double width)
             {
                 // skaji i lirë del sa dalja anash; te qosha deri te faqja e jashtme e shiritit tjetër, por jo mbi një shirit që është aty
-                double over = (width - w.B) / 2, t0 = -over, t1 = len + over;
+                double over = (width - w.B) / 2, t0 = -Math.Max(over, Past(p, w, a, u * -1, z, width / 2)), t1 = len + Math.Max(over, Past(p, w, b, u, z, width / 2));
                 foreach (var o in taken) { var ts = o.Select(q => (q - a).Dot(u)).ToList(); var vs = o.Select(q => (q - a).Dot(u.Perp)).ToList(); if (vs.Min() > width / 2 - 1 || vs.Max() < -width / 2 + 1) continue; if (ts.Min() < 1 && ts.Max() > t0 && ts.Max() < len / 2) t0 = ts.Max(); if (ts.Max() > len - 1 && ts.Min() < t1 && ts.Min() > len / 2) t1 = ts.Min(); }
                 var v = u.Perp * (width / 2); P2 x = a + u * t0, y = a + u * t1; return new() { x - v, y - v, y + v, x + v };
             }

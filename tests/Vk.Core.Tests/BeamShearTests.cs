@@ -102,6 +102,8 @@ public class BeamShearTests
                 if (d == 0) continue;
                 if (d >= 20) { main++; continue; }
                 thin++;
+                // trau 40 mbi cepin e murit 25: gjysma e shufrave nuk ka beton poshtë ku të zgjatet këmba, ndaj Ø20 nuk ankorohet
+                if (d == 18 && ln.Supports.Any(x => x.Kind == SupportKind.Wall)) continue;
                 // Ø tjetër i radhës (i trashë) nuk do të kalonte nëpër nyjen më të ngushtë
                 double lim = ln.Supports.Where(x => x.Kind == SupportKind.Column).Min(x => Eurocode.JointBarMax(x.W, rr.Fck, rr.Fyk, false, ln.Spans.Count(s => s.Left == x || s.Right == x) >= 2, 0.6, Beams.NuJoint(p, x, ln.TopAtSupport(x), rr)));
                 Assert.True(d + 2 > lim - 0.6, $"{ln.Where} {ln.Level}: Ø{d}, nyja lejon Ø{lim:0.0}");

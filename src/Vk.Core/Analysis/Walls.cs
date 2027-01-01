@@ -82,7 +82,7 @@ public sealed class WallStorey
 }
 
 /// <summary>
-/// Lidhja e murit me një mur tjetër në plan: qoshe (L), T ose kryq (+). OtherU: te End 0/1 vendi përgjatë murit tjetër;
+/// Lidhja e murit me një mur tjetër në plan: qoshe (L), T, kryq (+) ose vazhdim në të njëjtën vijë me trashësi tjetër (I). OtherU: te End 0/1 vendi përgjatë murit tjetër;
 /// te End = −1 vendi përgjatë këtij muri ku e takon ose e kalon tjetri.
 /// </summary>
 public sealed record WallJoint(int End, WallStack Other, double OtherU, string Kind)
@@ -393,7 +393,7 @@ public static class Walls
                 var holes = ops.Where(o => o.U0 - 1 <= um && um <= o.U1 + 1).ToList();
                 var filled = Subtract(Union(iv), holes.Select(h => (Math.Max(h.Z0, b0), Math.Min(h.Z1, b1))).Where(q => q.Item2 > q.Item1).ToList());
                 double fl = filled.Sum(q => q.B - q.A);
-                double t = cov.Count > 0 ? cov.Max(x => x.T) : 0, c = cov.Count > 0 ? cov.Average(x => x.C) : ln.C;
+                double t = cov.Count > 0 ? cov.Max(x => x.T) : 0, c = cov.Count > 0 ? cov.Where(x => x.T > t - 10).Average(x => x.C) : ln.C;
                 cells.Add((u[i], u[i + 1], fl <= 0.1 * bh ? 0 : 1, b0, b1, "derë", t, c, cov.Select(x => x.E).ToList()));
                 fills.Add((filled, fl, iv.Count > 0 ? iv[0].A : b0, iv.Count > 0 ? iv.Max(q => q.B) : b1, holes.FirstOrDefault().Kind));
             }
@@ -416,14 +416,19 @@ public static class Walls
             bool Over(Panel x, double ua, double ub) => Math.Min(x.Ub, ub) - Math.Max(x.Ua, ua) > 100;
             double Top(double z, double ua, double ub) => b1 - z <= 900 && ln.Panels.Any(x => x.Z1 > b1 + 300 && x.Z0 <= b1 + 300 && Over(x, ua, ub)) ? b1 : z;
             double Foot(double z, double ua, double ub) => z - b0 <= 900 && ln.Panels.Any(x => x.Z0 < b0 - 300 && x.Z1 >= b0 - 300 && Over(x, ua, ub)) ? b0 : z;
+            // muri që vazhdon me trashësi ose aks tjetër (30 cm i bazamentit, pastaj 20 cm i kafazit) është mur më vete, me faqet e veta;
+            // copa nën 30 cm mbetet me fqinjin
+            bool Alike(int x, int y) => cells[y].State != 0 && Math.Abs(cells[x].T - cells[y].T) <= 10 && Math.Abs(cells[x].C - cells[y].C) <= 10;
+            double Same(int k, int w) { double l = 0; for (int i = k; i >= 0 && i < cells.Count && Alike(k, i); i += w) l += cells[i].U1 - cells[i].U0; return l; }
+            bool Step(int k) => cells[k - 1].State == 1 && cells[k].State == 1 && !Alike(k - 1, k) && Same(k - 1, -1) >= 300 && Same(k, +1) >= 300;
             // bashko intervalet në copa (boshllëqet e ndajnë murin)
             int j = 0;
             while (j < cells.Count)
             {
                 while (j < cells.Count && cells[j].State == 0) j++;
                 if (j >= cells.Count) break;
-                int s0 = j;
-                while (j < cells.Count && cells[j].State != 0) j++;
+                int s0 = j++;
+                while (j < cells.Count && cells[j].State != 0 && !Step(j)) j++;
                 var run = cells.GetRange(s0, j - s0);
                 // hapja në skaj të copës nuk është hapje: muri thjesht mbaron aty (p.sh. dera pranë qoshes)
                 while (run.Count > 0 && run[0].State == 2) run.RemoveAt(0);
@@ -500,9 +505,11 @@ public static class Walls
     {
         var mid = s.At((s.U0 + s.U1) / 2, s.Base.Off);
         var z0 = s.Base.Z0;
+        // themeli që mban pjesën më të madhe të murit (te qoshja muri prek edhe themelin e murit tjetër, që mund të jetë shumë më i thellë)
+        double Held(Element e) => Enumerable.Range(0, 21).Count(i => Columns.Inside(e.Outline, s.At(s.U0 + (s.U1 - s.U0) * i / 20, s.Base.Off)));
         var f = p.Around.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && Math.Abs(e.Outline.Max(q => q.Z) - z0) <= 200
                                       && (Columns.Inside(e.Outline, mid) || s.Outline(s.Base).Any(q => Columns.Inside(e.Outline, q))))
-                          .FirstOrDefault();
+                          .OrderByDescending(e => Columns.Inside(e.Outline, mid)).ThenByDescending(Held).FirstOrDefault();
         s.Foundation = f;
         s.FoundTop = f?.Outline.Max(q => q.Z) ?? z0;
         if (Rules.GroundBeams.At(p, mid, z0) is { Ground: { } gb } rib)
@@ -512,7 +519,8 @@ public static class Walls
             s.FoundTop = Math.Max(rib.P1.Z, rib.P2.Z);
             s.FoundBot = s.FoundTop - gb.H;
         }
-        else if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
+        // themele me trashësi të ndryshme njëri pas tjetrit nën të njëjtin mur: ankerat mbi rrjetën e më të cekëtit
+        else if (f is not null) s.FoundBot = s.FoundTop - (Rules.Footings.Shallowest(p, Enumerable.Range(1, 19).Select(i => s.At(s.U0 + (s.U1 - s.U0) * i / 20, s.Base.Off)), s.FoundTop) is > 0 and var thin ? thin : f.B > 0 ? f.B : r.DefaultFoundation);
         else if (WallBelow(s, stacks) is { } lw)
         {
             var um = lw.S.Local(mid).X;
@@ -550,7 +558,7 @@ public static class Walls
                         .OrderByDescending(e => e.B).FirstOrDefault();
             st.SlabDepth = slab?.B > 0 ? slab.B : r.DefaultSlab;
             var slabs = p.Around.Where(e => e.Cat == Cat.Slab && e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150).ToList();
-            bool Has(int f) => slabs.Any(e => Columns.Inside(e.Outline, s.At((st.U0 + st.U1) / 2, st.Off + f * (st.T / 2 + 300))));
+            bool Has(int f) { var q = s.At((st.U0 + st.U1) / 2, st.Off + f * (st.T / 2 + 300)); return slabs.Any(e => Columns.Inside(e.Outline, q) && !e.Holes.Any(h => Columns.Inside(h, q))); }
             bool hp = Has(+1), hm = Has(-1);
             st.SlabSide = hp && !hm ? +1 : hm && !hp ? -1 : 0;
         }
@@ -648,6 +656,37 @@ public static class Walls
             for (int i = 0; i < s.Joints.Count; i++)
                 if (s.Joints[i] is { Kind: "T", End: >= 0 } j && j.Other.Joints.Any(x => x is { Kind: "L", End: >= 0 } && ReferenceEquals(x.Other, s))) s.Joints[i] = j with { Kind = "L" };
         }
+        // dy mure në një vijë me trashësi të ndryshme: vazhdojnë te njëri-tjetri (I). Kur aty nis edhe një mur tërthor, qoshen e bën ai që
+        // ngjitet më lart (ose ka trashësinë e tij); tjetri takohet si T
+        foreach (var s in stacks)
+            foreach (var a in s.Storeys)
+                for (int end = 0; end < 2; end++)
+                {
+                    if (On(s, a, end) is not { } q) continue;
+                    if (a.Ends[end] is not { } j) { a.Ends[end] = new WallJoint(end, q.O, q.U, "I"); if (!s.Joints.Any(x => x.End == end)) s.Joints.Add(new WallJoint(end, q.O, q.U, "I")); continue; }
+                    if (j.Kind != "L" || At(j.Other, a) is not { } x0 || q.B.Ends[q.End] is not { Kind: "L" } k || !ReferenceEquals(k.Other, j.Other)) continue;
+                    if (First(s, q.O, j.Other)) continue;
+                    int f = Math.Abs(j.OtherU - x0.U0) < Math.Abs(x0.U1 - j.OtherU) ? 0 : 1; if (Meets(j.Other, x0, f, q.O, q.B, (q.B.T + x0.T) / 2 + 30) is { } m) x0.Ends[f] = m with { Kind = "L" };
+                    a.Ends[end] = j with { Kind = "T" };
+                    int n = s.Joints.FindIndex(x => x.End == end && ReferenceEquals(x.Other, j.Other)); if (n >= 0) s.Joints[n] = s.Joints[n] with { Kind = "T" };
+                }
+        static bool First(WallStack s, WallStack o, WallStack x) => s.Storeys.Count != o.Storeys.Count ? s.Storeys.Count > o.Storeys.Count
+            : Math.Abs(s.Base.T - x.Base.T) != Math.Abs(o.Base.T - x.Base.T) ? Math.Abs(s.Base.T - x.Base.T) < Math.Abs(o.Base.T - x.Base.T) : NaturalComparer.Instance.Compare(s.Id, o.Id) < 0;
+        // muri që nis në të njëjtën vijë aty ku mbaron skaji i këtij
+        (WallStack O, WallStorey B, int End, double U)? On(WallStack s, WallStorey a, int end)
+        {
+            var e = s.At(end == 0 ? a.U0 : a.U1, a.Off); var d = s.Dir(end == 0 ? a.U0 : a.U1) * (end == 0 ? -1 : 1);
+            foreach (var o in stacks)
+            {
+                if (ReferenceEquals(o, s) || At(o, a) is not { } b) continue;
+                for (int f = 0; f < 2; f++)
+                {
+                    double uo = f == 0 ? b.U0 : b.U1; var w = o.At(uo, b.Off) - e;
+                    if (Math.Abs(w.Dot(d)) < 30 && Math.Abs(w.Cross(d)) <= Math.Min(a.T, b.T) / 2 + 5 && (o.Dir(uo) * (f == 0 ? 1 : -1)).Dot(d) > 0.98) return (o, b, f, uo);
+                }
+            }
+            return null;
+        }
         // kryqi (+): të dy muret vazhdojnë përtej takimit, asnjëri nuk mbaron aty
         for (int i = 0; i < stacks.Count; i++)
             for (int j = i + 1; j < stacks.Count; j++)
@@ -666,7 +705,7 @@ public static class Walls
             }
         // muri që takohet në trup nga një tjetër (T): shënohet edhe te ai (End = −1)
         foreach (var s in stacks)
-            foreach (var j in s.Joints.Where(j => j.Kind == "T").ToList())
+            foreach (var j in s.Joints.Where(j => j.Kind == "T" && !(j.End >= 0 && On(s, s.Base, j.End) is not null)).ToList())
                 if (!j.Other.Joints.Any(x => x.End == -1 && ReferenceEquals(x.Other, s)))
                     j.Other.Joints.Add(new WallJoint(-1, s, j.Other.Local(s.At(j.AtStart ? s.U0 : s.U1)).X, "T"));
     }
@@ -855,7 +894,7 @@ public static class Walls
             for (int a = 0; a < n; a++)
             {
                 if (flat[k][a]) continue; int b = a; while (b < n && !flat[k][b]) b++;
-                bool lo = a > 0 || s.Storeys[k].Ends[0] is not null, hi = b < n || s.Storeys[k].Ends[1] is not null; double l = (b - a) * du;
+                bool lo = a > 0 || s.Storeys[k].Ends[0] is { Kind: not "I" }, hi = b < n || s.Storeys[k].Ends[1] is { Kind: not "I" }; double l = (b - a) * du;
                 if ((lo || hi) && l <= 1000) Array.Fill(flat[k], true, a, b - a);      // gjerësia e një trau ose copa e fundit
                 else if (lo && hi && l <= 2 * (lv[k] - zb)) { if (Enumerable.Range(a, b - a).Any(i => own[i].Count == 0)) s.Across.Add((l, zb)); Array.Fill(flat[k], true, a, b - a); }
                 a = b;

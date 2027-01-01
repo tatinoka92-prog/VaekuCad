@@ -204,7 +204,7 @@ public static class BeamDetailer
                 foreach (var (x, top, bot) in new[] { (s.Left, e.TopI, e.BotI), (s.Right, e.TopJ, e.BotJ) })
                     if (Math.Max(0.5 * top, top - k0) is var need && x is { Critical: true } && bot < need - 1 && need > over[i] + 1) { over[i] = need; if (Bars(need, diaBot) > 2 * PerRow(s, diaBot)) full = true; else { floor[i] = need; any = true; } }
                 var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList();
-                if (own.Count > 0) leg = Math.Max(leg, BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok).Select(a => Num.Up(a.Need - a.Have, 50)).DefaultIfEmpty(0).Max());
+                if (own.Count > 0) foreach (var a in BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (BeamAnchor.CanDrop(ln, a, c, dst)) leg = Math.Max(leg, Num.Up(a.Need - a.Have, 50)); }
                 // ankorimi poshtë: këmba s'zgjatet mbi pllakë, ndaj më shumë shufra (kur forca dihet) ose Ø më i vogël; vetëm sa nxënë dy shtresa, se te një
                 // hapësirë fare e shkurtër shufra ka pak milimetra dhe "duhet / ka" del qindra herë
                 foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99 && (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1) is var more && Bars(more, diaBot) <= 2 * PerRow(s, diaBot)) { grip = true; hold[i] = Math.Max(hold[i], more); } }
@@ -418,7 +418,7 @@ public static class BeamDetailer
             CoveredExtras(dT, dE, nTl, nTr);
             // këmba te mbështetja e skajit zbret aq sa e kërkon ankorimi (EC2 8.4.4)
             foreach (var s in spans)
-                foreach (var a in BeamAnchor.Top(ln, s, ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList(), c, r)) if (!a.Ok) BeamAnchor.Lengthen(ln, a, c, dst, r);
+                BeamAnchor.Hold(ln, s, c, dst, r, () => ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList());
             SideBars(dB, dT);
             // ---------------- stafat
             // prerja nga kapaciteti me shufrat që u vendosën vërtet (prerjet, simetria dhe shtesat mund ta kenë shtuar hekurin te faqja)
@@ -616,6 +616,8 @@ public static class BeamDetailer
                 for (double e = 0; e <= need + 1 && ok; e += 50) ok = Inside(far + side * e);
                 if (ok) return new End(far + side * need, false);
             }
+            // muri në drejtim të traut është i gjatë: shufra mbaron drejt me lbd pas faqes, jo te skaji tjetër i murit (sipër lidhja e dobët, η1 = 0.7)
+            if (x.Kind == SupportKind.Wall && Num.Up(face < 0 && own.H > 250 ? lbd / 0.7 : lbd, 50) is var go && x.W - c - dst > go + 200) return new End((side > 0 ? x.Lo : x.Hi) + side * go, false);
             return new End(far - side * (c + dst), true);
         }
 
@@ -1026,6 +1028,21 @@ public static class BeamDetailer
         void Bar(string part, int d, End ea, End eb, int i0, int i1, int face, double depth, double v, int dir,
                  double leg0, double leg1, int setCount = 1, double dist = 0)
         {
+            // faqja e jashtme nuk është gjithmonë e drejtë: te kolona e rrumbullakët a L shufrat mbarojnë ku mbaron betoni i saj, dhe te muri që trau
+            // e prek vetëm me një cep kthehen brenda vetë traut
+            End Pull(End e, int side, BeamSpan sp, double leg)
+            {
+                bool last = side < 0 ? i0 == 0 && e.S <= ln.Supports[0].Hi + 1 : i1 == ln.Spans.Count - 1 && e.S >= ln.Supports[^1].Lo - 1;      // edhe skaji i drejtë (hekurat anësorë) te mbështetja e fundit
+                if (!e.Hook && !last || ln.Supports.FirstOrDefault(q => q.W > 0 && e.S >= q.Lo - 1 && e.S <= q.Hi + 1) is not { Kind: SupportKind.Column or SupportKind.Wall } x) return e;
+                double z = sp.Plane(e.S, Zr(sp, face, depth)).Y; var zs = new[] { z, z + dir * (leg + (leg > 0 ? 20 : 0)) }; var vs = Enumerable.Range(0, Math.Max(1, setCount)).Select(i => v + (setCount > 1 ? dist * i / (setCount - 1) : 0)).ToList();
+                double m = c + dst - 3; bool In(double s, double q, double y) => ln.Solid(x, s + side * m, q, y) && ln.Solid(x, s + side * 0.7 * m, q + 0.7 * m, y) && ln.Solid(x, s + side * 0.7 * m, q - 0.7 * m, y);
+                double K(IReadOnlyList<double> at) { for (double k2 = 0; k2 <= x.W + 2 * m; k2 += 10) if (vs.All(q => at.All(y => In(e.S - side * k2, q, y)))) return k2; return -1; }
+                double k0 = K(zs); if (k0 < 0) return e;
+                // këmba që zgjatet poshtë traut për ankorimin mbetet në kolonën vetë: te kolona e rrumbullakët aty nuk ka më qoshe trarësh
+                double under = sp.Plane(e.S, -sp.H - 100).Y; if (e.Hook && dir < 0 && leg > 0 && ln.Solid(x, x.S, 0, under) && K(zs.Append(under).ToList()) is var k1 && k1 > k0 && k1 <= k0 + 60) k0 = k1;
+                return k0 > 0 ? e with { S = e.S - side * k0, Hook = e.Hook || dir == 0 } : e;
+            }
+            ea = Pull(ea, -1, ln.Spans[i0], leg0); eb = Pull(eb, 1, ln.Spans[i1], leg1);
             bool hook0 = ea.Hook && dir != 0, hook1 = eb.Hook && dir != 0;
             bool tail0 = ea.Tail.Len > 1, tail1 = eb.Tail.Len > 1;
             double a = ea.S, b = eb.S, t0 = ea.Tail.Len, t1 = eb.Tail.Len;

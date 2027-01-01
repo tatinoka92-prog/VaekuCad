@@ -24,10 +24,11 @@ public class WallOnWallTests
         Assert.Equal(0, m1.Base.Z0, 1);
         Assert.Equal(4, m1.Storeys.Count);
         Assert.True(m1.OnWall);
-        Assert.Equal("MP-6", m1.WallBaseMark);
+        // i njëjti aks vazhdon me një mur 25 cm pas qoshes: muri 30 dhe muri 25 janë dy mure, secili me faqet e veta
+        Assert.Equal("MP-6.1", m1.WallBaseMark);
         Assert.Equal(-2800, m1.WallBase, 1);
         Assert.Equal(-3600, m1.FoundBot, 1);
-        var mp = res.Stacks.Single(s => s.Mark == "MP-6");
+        Assert.Equal(250, res.Stacks.Single(s => s.Mark == "MP-6.2").Base.T); var mp = res.Stacks.Single(s => s.Mark == "MP-6.1"); Assert.Equal(300, mp.Base.T);
         Assert.Equal(WallKind.Basement, mp.Kind);
         Assert.Single(mp.Storeys);
         Assert.False(mp.OnWall);

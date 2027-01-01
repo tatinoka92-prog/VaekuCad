@@ -76,6 +76,8 @@ public sealed class Storey
 /// <summary>Kolona e plotë në një pozicion plani (të gjithë katet njëri mbi tjetrin).</summary>
 public sealed class ColumnStack
 {
+    /// <summary>Modeli nga vjen kolona (betoni përreth, për këmbët e shufrave).</summary>
+    internal VkProject? Model { get; init; }
     public P2 At { get; init; }
     public double Angle { get; init; }
     public List<Storey> Storeys { get; } = new();
@@ -220,7 +222,7 @@ public static class Columns
             var s = stacks.Where(k => Math.Abs(k.Storeys[^1].Z1 - c.P1.Z) <= Tol
                                       && ((k.At - at).Len <= Tol || (k.TopAt - at).Len <= Tol || Geo.Inside(k.TopOutline, at)))
                           .OrderBy(k => Math.Min((k.At - at).Len, (k.TopAt - at).Len)).FirstOrDefault();
-            if (s is null) { s = new ColumnStack { At = at, Angle = c.Angle }; stacks.Add(s); }
+            if (s is null) { s = new ColumnStack { Model = p, At = at, Angle = c.Angle }; stacks.Add(s); }
             s.TopOutline = global;
             s.TopAt = top;
             var st = new Storey
@@ -284,7 +286,9 @@ public static class Columns
             s.Foundation = f;
             s.SupportKind = f is { Cat: Cat.Slab } ? "soletë" : "themel";
             s.FoundTop = f?.Outline[0].Z ?? z0;
-            s.FoundBot = s.FoundTop - (f?.B > 0 ? f.B : r.DefaultFoundation);
+            // kolona mbi dy themele ngjitur (koka e murit dhe pllaka e kafazit): këmbët mbi rrjetën e më të cekëtit, që asnjë të mos dalë poshtë tij
+            double thin = f is { Cat: Cat.Foundation } ? Rules.Footings.Shallowest(p, Beams.ColumnFootprint(s.Storeys[0].Col).Select(q => s.At + (q - s.At) * 0.9), s.FoundTop) : 0;
+            s.FoundBot = s.FoundTop - (thin > 0 ? thin : f?.B > 0 ? f.B : r.DefaultFoundation);
         }
         return stacks;
     }

@@ -347,6 +347,13 @@ public static class ColumnDetailer
         return runs.Select(x => (x.First, x.Count, x.Step)).ToList();
     }
 
+    /// <summary>Sa larg shkon betoni i modelit nga pika (lokale) në një drejtim (mm); pa fund kur te kjo kuotë modeli s'ka themel a soletë.</summary>
+    static double Room(ColumnStack s, P2 p0, P2 dir, double z, double most)
+    {
+        var at = s.Global(p0.X, p0.Y, z).XY; if (s.Model is not { } m) return most;
+        var c = Concrete.Near(m, at, most + 500, z - 50, z + 50); return c.Has(at, z) ? c.Room(at, z, s.GlobalDir(dir.X, dir.Y, 0).XY.Unit, most) : most;
+    }
+
     /// <summary>Kthen forcën tërthore të kthesave (Fu, Fv) kur kthesa e poshtme bie nën soletë/tra.</summary>
     static (double Fu, double Fv) LongBars(ColumnStack s, int i, SectionBars[] bars, double cover, Urim r, List<string> log, double? lapOverride = null)
     {
@@ -398,7 +405,13 @@ public static class ColumnDetailer
                     double sg = Math.Abs(t) > 1 ? Math.Sign(t) : (k % 2 == 0 ? 1 : -1);
                     if (foot > 0) pts.Add(G(p0 + bu * (sg * foot), zStart));
                 }
-                else if (foot > 0) pts.Add(G(p0 - c.Inward * (r.ColumnFoot == "brenda" ? -foot : foot), zStart));     // këmba nga jashtë (ose brenda)
+                else if (foot > 0)
+                {
+                    // këmba nga jashtë (ose brenda); pranë skajit të themelit nga ana ku ka beton
+                    double sg = r.ColumnFoot == "brenda" ? 1 : -1; double Free(double side) => Enumerable.Range(0, cnt).Min(j => Room(s, p0 + step * j, c.Inward * side, zStart, foot + cover)) - cover;
+                    if (Free(sg) < foot) { if (Free(-sg) > Free(sg)) sg = -sg; foot = Math.Max(Math.Min(foot, Num.Down(Free(sg), 10)), 5 * d); }
+                    pts.Add(G(p0 + c.Inward * (sg * foot), zStart));
+                }
             }
             pts.Add(G(p0, zStart));
             string shape;
@@ -415,19 +428,37 @@ public static class ColumnDetailer
             else
             {
                 double hook = r.ColumnTop == "drejt" ? 0 : r.TopHook(d);
-                double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * Columns.InJoint(r, st).Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zTop) + hook;
-                if (hook > 0 && anc < lbd)
+                double zk = hook > 0 ? zTop - d / 2.0 : zTop;      // kthimi horizontal ka mbi vete gjithë mbulesën
+                double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * Columns.InJoint(r, st).Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zk) + hook;
+                if (hook > 0)
                 {
-                    // nyja e cekët ose kolona në tërheqje (EC8 5.6.2.1(2)): kthimi zgjatet, me gjatësinë e plotë të shufrës në numër fiks;
-                    // nga brenda deri te faqja përballë e kolonës, ose më tej brenda traut a soletës që e takon aty
-                    double straight = Math.Abs(zTop - pts[^1].Z) + pts.Zip(pts.Skip(1), (a, b) => (b - a).Len).Sum(), more = Num.Up(straight + hook + lbd - anc, r.LengthStep) - straight;
-                    if (r.ColumnTop != "jashtë") { double room = 0; bool In(P2 q) => st.Sec.Contains(q) || st.ConcreteAtTop(G(q, zTop).XY); while (room < more + 200 && In(p0 + c.Inward * (room + 10))) room += 10; if (more > room - cover) more = Num.Down(straight + room - cover, r.LengthStep) - straight; }
-                    if (more > hook) { anc += more - hook; hook = more; }
+                    // gjatësia e plotë e shufrës në numër fiks. Nyja e cekët ose kolona në tërheqje (EC8 5.6.2.1(2)): kthimi zgjatet; nga brenda deri te
+                    // faqja përballë e kolonës, dhe vetëm kur ankorimi nuk mjafton më tej brenda traut a soletës që e takon aty. Kurrë jashtë betonit: te
+                    // kolona e vogël e skajit kthimi 30 cm do të dilte nga fasada. Provohet së pari i njëjti kthim për gjithë shufrat e katit (një pozicion, i
+                    // njëjtë te të gjitha kolonat e këtij lloji), pastaj sa ka vend vetë shufra; kur këmba e shkurtër nuk e mbush numrin fiks, ulet pak maja
+                    double straight = Math.Abs(zk - pts[^1].Z) + pts.Zip(pts.Skip(1), (a, b) => (b - a).Len).Sum(), want = hook + Math.Max(0, lbd - anc), more = Num.Up(straight + want, r.LengthStep) - straight;
+                    var dir = c.Inward * (r.ColumnTop == "jashtë" ? -1 : 1); var side = dir.Perp * (d / 2.0 + 15);
+                    // edhe anash këmbës: trau më i ngushtë se kolona nuk e mbulon këmbën që del nga faqja e saj
+                    bool In(P2 q, bool around) => st.Sec.Contains(q) || around && st.ConcreteAtTop(G(q + side, zk).XY) && st.ConcreteAtTop(G(q - side, zk).XY);
+                    double Free(P2 q, P2 way, bool around) { double room = 0; while (room < more + 200 && In(q + way * (room + 10), around)) room += 10; return room - cover; }
+                    (double Leg, double Drop) Fit(double a)
+                    {
+                        if (a >= more) return (more, 0); double x = Num.Down(straight + a, r.LengthStep) - straight; if (x >= hook) return (x, 0);
+                        double leg = Math.Max(Math.Min(hook, Num.Down(a, 10)), 5 * d); return (leg, straight + leg - Num.Down(straight + leg, r.LengthStep));
+                    }
+                    var (most, drop) = (more, 0.0); double Anc() => anc + most - hook - drop;
+                    if (r.ColumnTop != "jashtë")
+                    {
+                        (most, drop) = Fit(cs.Where(x => x.Stop && x.Dia == d).Min(x => Free(x.Pos, x.Inward, false)));
+                        double Run(bool around) => Enumerable.Range(0, cnt).Min(j => Free(p0 + step * j, dir, around)); if (Anc() < lbd) (most, drop) = Fit(Run(false)); if (Anc() < lbd) (most, drop) = Fit(Run(true));
+                    }
+                    else if (Room(s, p0, dir, zk, 100) < 100) (most, drop) = Fit(Free(p0, dir, true));
+                    anc = Anc(); hook = most; zk -= drop;
                 }
                 if (k == 0 && anc < lbd)
                     log.Add($"Kolona te {s.Where}: ankorimi në majë {anc:0} < lbd={lbd:0} mm – zgjat kthimin.");
-                pts.Add(G(p0, zTop));
-                if (hook > 0) pts.Add(G(p0 + c.Inward * (r.ColumnTop == "jashtë" ? -hook : hook), zTop));
+                pts.Add(G(p0, zk));
+                if (hook > 0) pts.Add(G(p0 + c.Inward * (r.ColumnTop == "jashtë" ? -hook : hook), zk));
                 bool footed = first && pts.Count > 3 || first && hook == 0 && pts.Count > 2;
                 shape = hook > 0 ? (footed ? "U" : "L") : footed ? "L" : "drejt";
             }
@@ -1152,8 +1183,9 @@ public static class ColumnDetailer
             double sa = Math.Min(z.SCrit, Math.Min(sTop, sJ));
             if (zones.Count == 0)
             {
-                int c = (int)Math.Ceiling((zD - zA) / sa - 1e-9) + 1;
-                zones.Add((zA, zA + (c - 1) * sa, sa, "kritike"));
+                // stafa e fundit rri te zD: kur hapi nuk e ndan saktë lartësinë, hapësira e fundit del më e vogël (stafa nuk del nga betoni)
+                int c = (int)Math.Floor((zD - zA) / sa + 1e-9); double e0 = zA + c * sa;
+                zones.Add((zA, e0, sa, "kritike")); if (zD - e0 >= 50) zones.Add((zD, zD, sa, "kritike"));
             }
             else
             {

@@ -188,7 +188,7 @@ public static class Solids
             switch (e.Cat)
             {
                 case Cat.Column: Column(s, e); break;
-                case Cat.Beam: Beam(s, e); break;
+                case Cat.Beam: Beam(s, e, Analysis.Concrete.Past(p, e)); break;
                 case Cat.Wall: Wall(s, e, corners); break;
                 case Cat.Stair: if (e.Outline.Count >= 3) Stair(s, e, flights.GetValueOrDefault(e.Id)); break;
                 case Cat.Slab or Cat.Foundation:
@@ -238,9 +238,10 @@ public static class Solids
         }
     }
 
-    static void Beam(ElSolid s, Element e)
+    static void Beam(ElSolid s, Element e, (double T1, double T2) past)
     {
-        var a = e.P1; var b = e.P2; var h = (b - a).XY; double L = h.Len, B = e.B > 0 ? e.B : 300, H = e.H > 0 ? e.H : 500;
+        var a = e.P1; var b = e.P2; if ((past.T1 > 0 || past.T2 > 0) && Math.Abs(b.Z - a.Z) < 1) { var w = (b - a).XY.Unit; a -= new P3(w.X, w.Y, 0) * past.T1; b += new P3(w.X, w.Y, 0) * past.T2; }
+        var h = (b - a).XY; double L = h.Len, B = e.B > 0 ? e.B : 300, H = e.H > 0 ? e.H : 500;
         if (L < 1) return;
         var u = h / L; var n = u.Perp;
         double dz = b.Z - a.Z;

@@ -176,7 +176,8 @@ public static class Blocks
             if (odd.Count > 0)
             {
                 string list = string.Join("/", odd.Select(a => $"{a:0}°")); var texts = d.Items.Skip(n0).OfType<Text>().Select(x => { var b = Box.Empty; x.Extend(ref b); return b; }).ToList();
-                var notes = new[] { "kënde " + list, list }.SelectMany(q => new[] { new Text(new P2(cell.MaxX, cell.MinY + 2.3), 1.5, q, Layers.Text, HA.Right, VA.Bottom), new Text(new P2(cell.MaxX, cell.MaxY), 1.5, q, Layers.Text, HA.Right, VA.Top) }).ToList();
+                // shumë kënde që nuk nxënë pranë skicës lexohen në prerje
+                var notes = new[] { "kënde " + list, list, "kënde: prerja" }.SelectMany(q => new[] { new Text(new P2(cell.MaxX, cell.MinY + 2.3), 1.5, q, Layers.Text, HA.Right, VA.Bottom), new Text(new P2(cell.MaxX, cell.MaxY), 1.5, q, Layers.Text, HA.Right, VA.Top) }).ToList();
                 d.Add(notes.FirstOrDefault(x => { var b = Box.Empty; x.Extend(ref b); return !texts.Any(o => o.Overlaps(b, 0.1)); }) ?? notes[0]);
             }
             return;

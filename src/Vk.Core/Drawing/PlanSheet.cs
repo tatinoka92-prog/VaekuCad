@@ -638,7 +638,7 @@ public static partial class PlanSheet
     /// <summary>
     /// Trarët dalin të plotë deri te faqja e traut, murit ose kolonës ku mbështeten, secila faqe e traut më vete: skaji që në model
     /// mbaron pak para mbështetjes (deri 25 cm), që pritet pingul te një element i pjerrët, ose trau më i gjerë se kolona, që në model
-    /// mbaron te aksi i saj. Pa tra a mur aty, trau i gjerë shkon deri te faqja tjetër e kolonës (brenda soletës). Konsola e lirë mbetet si është.
+    /// mbaron te aksi i saj. Pa tra a mur aty, trau i gjerë shkon deri te faqja tjetër e kolonës a e murit ku mbaron (brenda soletës). Konsola e lirë mbetet si është.
     /// Cepi që del përtej traut ose murit anësor kthehet te faqja e tij.
     /// </summary>
     static void ReachSupports(Floor fl)
@@ -677,7 +677,7 @@ public static partial class PlanSheet
             var bb = Geo.BoundsOf(b.Poly).Inflate(gap + reach);
             var near = all.Where((x, j) => j != i && x.B.Overlaps(bb) && x.Bot < top - 50 && x.Top > bot + 50).ToList();
             if (near.Count == 0) continue;
-            var poly = b.Poly.ToList(); bool ch = false; var mids = new P2?[2];
+            var poly = b.Poly.ToList(); bool ch = false; var mids = new List<P2>[] { new(), new() };
             foreach (var (k0, k1, dir) in new[] { (0, 3, u * -1), (1, 2, u) })
             {
                 var m = (poly[k0] + poly[k1]) / 2;
@@ -692,8 +692,9 @@ public static partial class PlanSheet
                     on.Add(f.X); ahead = f.T;
                 }
                 // edhe elementet anësore që e prekin mbështetjen; trau ose muri në të njëjtin drejtim nuk është mbështetje anësore
-                bool Along(IReadOnlyList<P2> p) => Math.Abs(Enumerable.Range(0, p.Count).Select(e => p[(e + 1) % p.Count] - p[e]).MaxBy(v => v.Len).Unit.Cross(dir)) < 0.25;
+                double Turn(IReadOnlyList<P2> p) => Math.Abs(Enumerable.Range(0, p.Count).Select(e => p[(e + 1) % p.Count] - p[e]).MaxBy(v => v.Len).Unit.Cross(dir)); bool Along(IReadOnlyList<P2> p) => Turn(p) < 0.25;
                 var to = near.Where(x => on.Any(o => ReferenceEquals(o.P, x.P)) || !x.Col && !Along(x.P) && on.Any(o => Touch(o.P, x.P))).ToList();
+                var past = new double[2];      // sa ka shkuar secili cep deri te faqja tjetër e kolonës a e murit
                 foreach (int k in free)
                 {
                     // cepi që e ka kaluar traun ose murin anësor (prerja pingul te trau i pjerrët): kthehet te faqja e jashtme e tij
@@ -706,17 +707,20 @@ public static partial class PlanSheet
                     if (t <= reach + ahead) t += into;
                     else
                     {
-                        t = on.Where(x => x.Col).Select(x => Ray(m, dir, x.P, false)).Where(x => x < double.MaxValue).Append(ahead).Max();
-                        if (fl.Slabs.Where(s => Geo.Inside(s.Outer, poly[k] + dir * 2)).Select(s => Ray(poly[k], dir, s.Outer, false)).Append(0).Max() is var lim && lim < t) t = lim > ahead ? lim : ahead;
+                        // te kolona dhe te cepi i murit tërthor; soleta e ndal te skaji i saj (ku trau del përtej saj, derdhet deri te faqja)
+                        t = on.Where(x => x.Col || Turn(x.P) > 0.9).Select(x => Ray(m, dir, x.P, false)).Where(x => x < double.MaxValue).Append(ahead).Max();
+                        if (fl.Slabs.Where(s => Geo.Inside(s.Outer, poly[k] + dir * 2)).Select(s => Ray(poly[k], dir, s.Outer, false)).DefaultIfEmpty(t).Max() is var lim && lim < t) t = lim > ahead ? lim : ahead;
+                        if (ahead == 0) past[k == k0 ? 0 : 1] = t;
                     }
                     if (t < 1) continue;
                     poly[k] += dir * t; ch = true;
                 }
+                // vetëm një cep del deri te faqja tjetër (tjetrin e mban trau anësor): fundi me shkallë, jo i pjerrët; të dy: fund i drejtë
+                if (past[0] >= 1 || past[1] >= 1) { if (Math.Abs(past[0] - past[1]) >= 1) { var (q0, q1) = (m + dir * past[0], m + dir * past[1]); mids[k0 == 0 ? 0 : 1].AddRange(k0 == 0 ? new[] { q1, q0 } : new[] { q0, q1 }); } continue; }
                 // fundi i thyer: kur vija mes dy cepave del jashtë mbështetjes (p.sh. në dritën e kafazit), kalon nga aksi i traut
-                if (Enumerable.Range(1, 19).Any(j => poly[k0] + (poly[k1] - poly[k0]) * (j / 20.0) is var q && !near.Any(x => Held(q, x.P)) && !Held(q, b.Poly))) mids[k0 == 0 ? 0 : 1] = m;
+                if (Enumerable.Range(1, 19).Any(j => poly[k0] + (poly[k1] - poly[k0]) * (j / 20.0) is var q && !near.Any(x => Held(q, x.P)) && !Held(q, b.Poly))) mids[k0 == 0 ? 0 : 1].Add(m);
             }
-            if (mids[1] is { } m1) poly.Insert(2, m1);
-            if (mids[0] is { } m0) poly.Add(m0);
+            poly.InsertRange(2, mids[1]); poly.AddRange(mids[0]);
             // cepi i traut të pjerrët që del përtej murit ku trau mbaron (p.sh. brenda kafazit): deri te muri
             P2 ax0 = (b.Poly[0] + b.Poly[3]) / 2, ax1 = (b.Poly[1] + b.Poly[2]) / 2;
             foreach (var w in walls)

@@ -563,6 +563,8 @@ internal sealed class StructBuild
             // ka kat poshtë saj: ose e mban trau dhe soleta, ose i mungon mbështetja
             var q = _m.At(n).XY; bool below = _planes.Any(pl => pl.Z < z - 1500 && pl.Slabs.Any(s => Geo.Inside(s.Outer, q))); if (!below) _m.Fixed.Add(n); else if (!held.Contains(n) && !slab.Contains(n)) air.Add(n);
         }
+        // pa themel ndërsa të tjerat janë mbi tokë: në analizë mbahet fiks dhe merr forca që nuk i ka, prandaj thuhet para dërgimit
+        if (_m.Springs.Count > 0 || capped.Count > 0) foreach (var (text, l) in Footings.BareTexts(_p, _r)) _m.Issues.Add(new(IssueKind.Ask, text + " Deri atëherë analiza e mban si të inkastruar.", l.Select(x => x.E.Id).ToArray(), l[0].At));
         _m.Fixed.Sort(); var el = new Dictionary<int, string>(); foreach (var b in _m.Bars) { el.TryAdd(b.A, b.Elem); } foreach (var p in _m.Plates.Where(p => p.Cat == Cat.Wall)) foreach (int n in p.N) el.TryAdd(n, p.Elem);
         foreach (var g in air.GroupBy(n => el.GetValueOrDefault(n) ?? ""))
         {

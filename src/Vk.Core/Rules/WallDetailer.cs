@@ -60,6 +60,8 @@ public sealed class WallEnd
     public bool Meets { get; init; }
     /// <summary>Kolona që e mban skajin (vetëm EndKind.Column).</summary>
     public WallColumn? Column { get; init; }
+    /// <summary>Sa vazhdojnë horizontalet drejt përtej skajit, brenda murit më të trashë në të njëjtën vijë (0: mbyllen te faqja).</summary>
+    public double On { get; init; }
 }
 
 /// <summary>Elementi skajor në një kat: shufrat (u), stafa e jashtme dhe stafat e brendshme.</summary>
@@ -652,6 +654,10 @@ public static partial class WallDetailer
         var o = j.Other;
         var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 150 || (x.Z0 <= st.Z0 + 1 && x.Z1 >= st.Z1 - 1));
         if (ost is null) return free;
+        // muri vazhdon në të njëjtën vijë me trashësi tjetër: horizontalet e më të hollit hyjnë te më i trashi sa mbivendosja
+        if (j.Kind == "I")
+            return st.T < ost.T - 1 || Math.Abs(st.T - ost.T) <= 1 && NaturalComparer.Instance.Compare(s.Id, o.Id) < 0
+                ? new WallEnd { Kind = EndKind.Free, Face = uEnd, Far = uEnd, In = -sign, On = ost.Length } : free;
         var pt = s.At(uEnd, st.Off);
         double uo = o.Local(pt).X; var ou = o.Dir(uo);
         var dir = s.Dir(uEnd) * sign;
@@ -972,13 +978,6 @@ public static partial class WallDetailer
                 if (!byLevel.TryGetValue(k, out var l)) byLevel[k] = l = new();
                 l.Add((u, b));
             }
-            static double Dev(IReadOnlyList<(double U, double V, double Z)> q)
-            {
-                double l = 0;
-                for (int i = 1; i < q.Count; i++)
-                    l += Math.Sqrt(Math.Pow(q[i].U - q[i - 1].U, 2) + Math.Pow(q[i].V - q[i - 1].V, 2) + Math.Pow(q[i].Z - q[i - 1].Z, 2));
-                return l;
-            }
             foreach (var a in vraw.OrderBy(x => x.K).ThenBy(x => x.U))
             {
                 if (used.Contains(a)) continue;
@@ -1068,6 +1067,9 @@ public static partial class WallDetailer
                     int d = zone is not null ? pl.EndDia(st) : pl.BodyDia(st, f);
                     double v = pl.VVert(st, f, zone is not null), uf = zone?.At(u, f) ?? u;      // te kthesa: brenda thyerjes së stafës
                     string part = zone is not null ? WallPart.EndVert : WallPart.Vert;
+                    // vertikalja që vazhdon sipër ngjitur me derën e katit tjetër: rri te shufra e tij, që të ketë mbulesën edhe atje
+                    double mg = pl.CoverIn + d / 2.0 - 10; bool Held(double x) => hi!.Solid(x - mg) && hi.Solid(x + mg);
+                    if (hi is not null && !Held(uf) && hi.Us.Select(x => x.U).Where(x => Math.Abs(x - u) <= 40 && Held(x)).OrderBy(x => Math.Abs(x - u)).Cast<double?>().FirstOrDefault() is { } hx) uf = hx;
                     // fundi
                     Bot bot; double zBot;
                     if (k == 0)
@@ -1095,9 +1097,9 @@ public static partial class WallDetailer
                         double dv = Math.Abs(v2 - v);
                         if (dv <= 3) { top = Top.Lap; zTop = st.Z1 + Lap(d); }
                         else if (dv <= r.WallCrankMax) { top = Top.Crank; zTop = st.Z1 + Lap(d); vTop = v2; }
-                        else { top = TopEnd(); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
+                        else { top = TopEnd(st, u, d, zone is not null); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
                     }
-                    else { top = TopEnd(); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
+                    else { top = TopEnd(st, u, d, zone is not null); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
                     // dritarja e ndan vertikalen në dy copa
                     var w = L.WindowAt(u);
                     if (w is not null)
@@ -1137,9 +1139,18 @@ public static partial class WallDetailer
         int slabSide; double topT;
 
         /// <summary>
-        /// Maja kur muri nuk vazhdon: stili VAEKU = kthim 90° në soletë; ose kapëse U (WallTopHook = false, muret sizmike).
+        /// Maja kur muri nuk vazhdon: stili VAEKU = kthim 90° në soletë; ose kapëse U (WallTopHook = false, muret sizmike). Kapësja edhe kur kthimi i
+        /// shufrës së trashë nuk nxë: as soletë në asnjë anë, as vend brenda murit për përkuljen dhe 5Ø drejt (Ø20 te muri 25 cm).
         /// </summary>
-        Top TopEnd() => pl.Seismic && !r.WallTopHook ? Top.Cap : Top.Hook;
+        Top TopEnd(WallStorey st, double u, int d, bool zone)
+        {
+            if (!pl.Seismic) return Top.Hook; if (!r.WallTopHook) return Top.Cap;
+            double z = st.Z1 - pl.CoverTop - d / 2.0; bool Fits(int f) { double v = pl.VVert(st, f, zone), leg = r.WallHook(d); int dir = HookDir(f); Reach(u, v, z, leg, pl.CoverIn, ref dir, out double a); return a >= Math.Min(leg, BendLeg(d)) - 10; }
+            return Fits(1) && Fits(-1) ? Top.Hook : Top.Cap;
+        }
+
+        /// <summary>Këmba më e shkurtër që përkulet: Ø, rrezja e mandrinës dhe 5Ø drejt (EC2 8.3, 8.4.1).</summary>
+        static double BendLeg(double d) => d + Eurocode.Mandrel(d) / 2 + 5 * d;
 
         /// <summary>
         /// Nga kthehet këmba e majës: larg dheut te bazamenti; te muret sizmike nga ana ku është soleta
@@ -1154,6 +1165,14 @@ public static partial class WallDetailer
             foreach (var (x, z) in o.Us)
                 if (Math.Abs(x - u) <= 40) { zone = z; return true; }
             zone = null; return false;
+        }
+
+        static double Dev(IReadOnlyList<(double U, double V, double Z)> q)
+        {
+            double l = 0;
+            for (int i = 1; i < q.Count; i++)
+                l += Math.Sqrt(Math.Pow(q[i].U - q[i - 1].U, 2) + Math.Pow(q[i].V - q[i - 1].V, 2) + Math.Pow(q[i].Z - q[i - 1].Z, 2));
+            return l;
         }
 
         /// <summary>Vertikalja nga zBot në zTop me fundin dhe majën sipas rregullave (kthesa 1:6, kthim në soletë, këmbë).</summary>
@@ -1176,10 +1195,34 @@ public static partial class WallDetailer
             {
                 // maja pa soletë: këmba mbetet brenda trashësisë së murit
                 double leg = r.WallTopHook ? r.WallHook(d) : r.TopHook(d); int dir = HookDir(f);
-                if (pl.Basement is { Free: > 0 }) { if (pl.Earth != 0) dir = -f; leg = Math.Min(leg, Num.Down(topT - pl.CoverIn - pl.CoverOut - 2 * pl.Dl - d, 10)); }
+                if (pl.Basement is { Free: > 0 } && pl.Earth != 0 && s.Props.Any(x => x.Free && Math.Abs(x.Z[^1] - zTop) < 300)) { dir = -f; leg = Math.Min(leg, Num.Down(topT - pl.CoverIn - pl.CoverOut - 2 * pl.Dl - d, 10)); }
+                else zTop -= Fit(u, vTop, zTop, Dev(pts), d, pl.CoverIn, ref dir, ref leg);
+                pts[^1] = (u, vTop, zTop);
                 pts.Add((u, vTop + dir * leg, zTop)); fit = +1;
             }
             return new Bar(part, d, pts.Count > 2 ? "kthese" : "drejt", pts, fit);
+        }
+
+        /// <summary>
+        /// Këmba mbetet në beton: kur nga kjo anë nuk ka soletë (hapësira e ashensorit, skaji i godinës, gropa) kthehet nga ana tjetër; kur nuk ka
+        /// as atje, mbetet brenda trashësisë së murit. <paramref name="straight"/> = pjesa tjetër e shufrës, që gjatësia e plotë të dalë numër fiks.
+        /// Kthen sa ulet maja (mm) kur këmba e shkurtër nuk e mbush vetë numrin fiks.
+        /// </summary>
+        double Fit(double u, double v, double z, double straight, double d, double cover, ref int dir, ref double leg)
+        {
+            double want = straight > 0 ? Num.Up(straight + leg, r.LengthStep) - straight : leg; Reach(u, v, z, want, cover, ref dir, out double a); if (a >= want) return 0;
+            if (straight <= 0) { leg = Math.Max(Num.Down(a, 10), 50); return 0; }
+            double x = Num.Down(straight + a, r.LengthStep) - straight; if (x >= BendLeg(d) - 10) { leg = x; return 0; }
+            leg = Math.Max(Num.Down(a, 10), 50); return straight + leg - Num.Down(straight + leg, r.LengthStep);
+        }
+
+        /// <summary>Sa beton ka këmba (pa mbulesën) nga ana <paramref name="dir"/>; kur nuk mjafton, ana tjetër nëse ka më shumë.</summary>
+        void Reach(double u, double v, double z, double want, double cover, ref int dir, out double a)
+        {
+            a = want; var q = s.At(u, v); var c = Concrete.Near(p, q, want + 600, z - 50, z + 50); if (!c.Has(q, z)) return;
+            // edhe 3 cm në të dy anët e shufrës: te skaji i soletës këmba nuk mbetet gjysma jashtë
+            double Free(int f) => new[] { -30, 0, 30 }.Select(d => s.At(u + d, v)).Where(x => c.Has(x, z)).Min(x => c.Room(x, z, s.N * f, want + cover + 10)) - cover;
+            a = Free(dir); if (a < want && Free(-dir) is var b && b > a) { dir = -dir; a = b; }
         }
 
         /// <summary>Ankeri nga themeli (ose soleta poshtë): këmba mbi rrjetën e poshtme, del l0 mbi kunjë.</summary>
@@ -1208,7 +1251,10 @@ public static partial class WallDetailer
                 if (zone) dir = -f;
                 else { foot = 0; zf = Math.Max(zf, st.Z0 - Lap(d)); }
             }
+            else if (!s.OnBeam && foot > 0) { int fd = dir < 0 ? -1 : 1; Fit(u, v, zf, 0, d, cf, ref fd, ref foot); dir = fd; }
             double zt = st.Z0 + pl.Kicker + Lap(d);
+            // muri i ulët (p.sh. 90 cm nën derën e katit sipër): ankeri nuk del në hapësirën e derës
+            if (zt > st.Z1 - pl.CoverTop && !Concrete.Near(p, s.At(u, v), 300, st.Z1, zt + 50).Has(s.At(u, v), zt - 1)) { double most = Math.Max(foot, 0) + st.Z1 - pl.CoverTop - zf; zt = st.Z1 - pl.CoverTop - (most - Num.Down(most, r.LengthStep)); }
             if (foot <= 0) return new Bar(WallPart.Starter, d, "drejt", new() { (u, v, zf), (u, v, zt) }, +1);
             return new Bar(WallPart.Starter, d, "L", new() { (u, v + dir * foot, zf), (u, v, zf), (u, v, zt) }, +1);
         }
@@ -1236,7 +1282,7 @@ public static partial class WallDetailer
                     if (L.Stub(a, b)) continue;
                     // copa që mbetet e tëra brenda kolonës (kolona ndërmjet dy dyerve): hekurin e ka kolona
                     if (st.Columns.Count > 0 && b - a - st.Columns.Sum(q => Math.Max(0, Math.Min(b, q.U1) - Math.Max(a, q.U0))) < 100) continue;
-                    if (hoops && HoopRow(st, a, b, ea, eb, z0 + zOff, items)) continue;
+                    if (hoops && ea.On <= 0 && eb.On <= 0 && HoopRow(st, a, b, ea, eb, z0 + zOff, items)) continue;
                     double z = crank ? z0 + zOff : z0;
                     var into = new[] { -1, 0, +1 }.Select(f => f == 0 ? new() : Into(L, f)).ToArray();      // kolonat ku horizontalja futet brenda kafazit të tyre
                     var za = crank ? ZoneNear(L, a, ea) : null;
@@ -1245,8 +1291,8 @@ public static partial class WallDetailer
                     {
                         double v = pl.VHor(st, f);
                         var path = crank || into[f + 1].Count > 0 ? CrankPath(L, a, b, run, gap, crank, pl.HoopDia(st), into[f + 1]) : null;
-                        double ua = za is not null ? HEnd(st, ea, a, c) : InColumn(ea, v, c) ?? HStart(ea, a, c);
-                        double ub = zb is not null ? HEnd(st, eb, b, c) : InColumn(eb, v, c) ?? HStart(eb, b, c);
+                        double ua = ea.On > 0 ? a - ea.In * Math.Min(Lap(pl.HorDia(st)), ea.On - c) : za is not null ? HEnd(st, ea, a, c) : InColumn(ea, v, c, st) ?? HStart(ea, a, c);
+                        double ub = eb.On > 0 ? b - eb.In * Math.Min(Lap(pl.HorDia(st)), eb.On - c) : zb is not null ? HEnd(st, eb, b, c) : InColumn(eb, v, c, st) ?? HStart(eb, b, c);
                         int dir = ub >= ua ? 1 : -1;
                         // thyerja: bari kalon brenda stafës pak para elementit skajor ose koloncinës së bashkimit (1:5)
                         double At(double u)
@@ -1272,8 +1318,8 @@ public static partial class WallDetailer
                         }
                         // skajet pa element skajor: kapëse U (skaj i lirë, anë dere, T) dhe L te qoshja e zotëruar
                         if (f != 1) continue;
-                        if (za is null) EndPiece(L, ea, a, z, items);
-                        if (zb is null) EndPiece(L, eb, b, z, items);
+                        if (za is null && ea.On <= 0) EndPiece(L, ea, a, b, z, items);
+                        if (zb is null && eb.On <= 0) EndPiece(L, eb, b, a, z, items);
                     }
                 }
             Emit(L, items, 2);
@@ -1385,9 +1431,17 @@ public static partial class WallDetailer
             : face + e.In * c;
 
         /// <summary>Kolona me kënd ndaj murit: horizontalja mbaron ku faqja e përtejme e kolonës pret vijën e saj, me mbulesë edhe te cepi.</summary>
-        double? InColumn(WallEnd e, double v, double c)
+        double? InColumn(WallEnd e, double v, double c, WallStorey st)
         {
-            if (e is not { Kind: EndKind.Column, Column: { Square: false } col }) return null;
+            if (e is not { Kind: EndKind.Column, Column: { } col }) return null;
+            if (col.Square)
+            {
+                // muri që e ka në kolonë vetëm një pjesë të trashësisë: horizontalja jashtë saj mbaron ku mbaron betoni i vetë murit
+                if (v >= col.V0 + 5 && v <= col.V1 - 5) return null;
+                double z = (st.Z0 + st.Z1) / 2, t = 0; var near = Concrete.Near(p, s.At(e.Face, v), Math.Abs(e.Far - e.Face) + 300, z - 50, z + 50);
+                while (t < Math.Abs(e.Far - e.Face) && near.Has(s.At(e.Face - e.In * (t + 10), v), z)) t += 10;
+                return e.Face - e.In * (t - c);
+            }
             var f = Beams.ColumnFootprint(col.El).Select(s.Local).ToList(); double res = e.Far;
             foreach (var y in new[] { v - c, v, v + c })
             {
@@ -1415,7 +1469,7 @@ public static partial class WallDetailer
             }
         }
 
-        void EndPiece(WallLevel L, WallEnd e, double face, double z, List<(double, Bar)> items)
+        void EndPiece(WallLevel L, WallEnd e, double face, double other, double z, List<(double, Bar)> items)
         {
             var st = L.St;
             double c = pl.CoverIn;
@@ -1426,7 +1480,11 @@ public static partial class WallDetailer
             // muri i hollë: U-ja nuk përkulet më ngushtë se mandrina (EC2 8.3: 4Ø, mbi Ø16 7Ø), prandaj vendoset e pjerrët, me krahët në dy lartësi
             List<(double, double, double)> U(double ul, double v0, double ub, double v1)
             {
-                double w = Math.Abs(v1 - v0), need = (d <= 16 ? 5 : 8) * d, dz = w >= need - 1 ? 0 : Math.Sqrt(need * need - w * w) / 2; return new() { (ul, v0, z - dz), (ub, v0, z - dz), (ub, v1, z + dz), (ul, v1, z + dz) };
+                double w = Math.Abs(v1 - v0), need = (d <= 16 ? 5 : 8) * d, dz = w >= need - 1 ? 0 : Math.Sqrt(need * need - w * w) / 2;
+                // krahu mbetet brenda murit edhe kur pjesa mes dy hapjeve është më e shkurtër se mbivendosja; gjatësia e plotë numër fiks
+                double back = Math.Sqrt(w * w + 4 * dz * dz), l = Math.Abs(ul - ub), room = Math.Abs(other - e.In * c - ub), tot = Num.Up(2 * l + back, r.LengthStep);
+                if (tot - l - back > room + 1 && Num.Down(2 * room + back, r.LengthStep) is var t && t - back > 200) ul = ub + e.In * (t - back) / 2;
+                return new() { (ul, v0, z - dz), (ub, v0, z - dz), (ub, v1, z + dz), (ul, v1, z + dz) };
             }
             switch (e.Kind)
             {
@@ -1448,7 +1506,7 @@ public static partial class WallDetailer
                     // ankorimi në kolonë: U që mbyll horizontalet te faqja e përtejme, brenda shufrave të kolonës
                     double In(int f) => Into(L, f).Where(q => ReferenceEquals(q.C, e.Column)).Select(q => q.In).DefaultIfEmpty(0).Max();
                     double ub = e.Far + e.In * c, ul = face + e.In * leg, wa = va - In(+1), wb = vb + In(-1);
-                    if (InColumn(e, wa, c) is { } ka && InColumn(e, wb, c) is { } kb) ub = e.In > 0 ? Math.Max(ka, kb) : Math.Min(ka, kb);
+                    if ((InColumn(e, wa, c, st), InColumn(e, wb, c, st)) is var (ka0, kb0) && (ka0 is not null || kb0 is not null) && (ka0 ?? ub) is var ka && (kb0 ?? ub) is var kb) ub = e.In > 0 ? Math.Max(ka, kb) : Math.Min(ka, kb);
                     items.Add((z, new Bar(WallPart.EndCap, d, "U", U(ul, wa, ub, wb), +1)));
                     break;
                 }

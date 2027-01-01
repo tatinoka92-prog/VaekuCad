@@ -829,7 +829,7 @@ public static class BeamSheet
             double w = TextMetrics.Width(cutNo(c.No).ToString(), 2.2, true) + 0.9;
             return c.Span.Right is { W: > 0 } && X(c.S) + w > X(c.Span.Face1) && X(c.S) - w > X(c.Span.S0);
         }
-        double past = double.MinValue;
+        double past = double.MinValue; (double X, string Size)? high = null;
         foreach (var sp in ln.Spans.Where(seg.HasSpan))
         {
             string lab = $"{sp.Label(g.Mark)}  {sp.B / 10:0}x{sp.H / 10:0}" + (sp.Sloped ? $"  i={Num.F(Math.Round(sp.Grade, 1), "0.#")}%" : "");
@@ -870,7 +870,13 @@ public static class BeamSheet
                     else { d.T(new P2(X(sp.Face0) + 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Left, VA.Bottom); past = X(sp.Face0) + 0.6 + tw; }
                     continue;
                 }
-                if (obst.Count == 0 && ln.Flat) { d.T(new P2(xm, yl + 2.6), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
+                if (obst.Count == 0 && ln.Flat)
+                {
+                    // dy hapësira gjysmë metri ngjitur (mes mureve): e dyta pa përmasën kur është e njëjta, përndryshe pak më djathtas
+                    string size = $"{sp.B / 10:0}x{sp.H / 10:0}", s0 = lab; double w0 = tw;
+                    if (high is { } p0 && xm - w0 / 2 < p0.X + 0.8 && p0.Size == size && !sp.Sloped) { s0 = sp.Label(g.Mark); w0 = TextMetrics.Width(s0, TH); }
+                    double x0 = high is { } p1 ? Math.Max(xm, p1.X + 0.8 + w0 / 2) : xm; d.T(new P2(x0, yl + 2.6), TH, s0, Layers.Text, HA.Center, VA.Bottom); high = (x0 + w0 / 2, size); continue;
+                }
             }
             var hit = cutsHere.Where(c => c.Span == sp && X(c.S) > xm - tw / 2 - 1.5 && X(c.S) < xm + tw / 2 + 4).Select(c => X(c.S)).ToList();
             double lx0 = hit.Count > 0 ? hit.Min() - 1.5 - tw : xm - tw / 2;

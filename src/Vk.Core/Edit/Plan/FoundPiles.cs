@@ -64,7 +64,7 @@ public static partial class FoundDraw
     {
         r = r.For(p.Info); double d = s.D, n0 = loads[col].N, sp = s.Spacing > 0 ? s.Spacing : Up(r.PileSpacing * d, 50), e = d / 2 + r.CapEdgeMin, min = Up(Math.Max(col.B, col.H) + 200, 100);
         // boshti i gjatë i kokës shkon pas anës së gjatë të kolonës
-        double a = AngleOf(p, new[] { col }) + (col.H > col.B + 1 ? Math.PI / 2 : 0) + s.Turn * Math.PI / 2; var c0 = Base(col).XY; double h = s.H > 0 ? s.H : Up(d + 200, 100); int at = 0; CapDesign? cd = null; bool pileBad = false; string pileWhy = ""; List<P2> piles = new(), poly = new(); double g = 0; int n = 1;
+        double a = AngleOf(p, new[] { col }) + (col.H > col.B + 1 ? Math.PI / 2 : 0) + s.Turn * Math.PI / 2; var c0 = Base(col).XY; double h = s.H > 0 ? s.H : Up(d + 200, 100); int at = 0; CapDesign? cd = null; bool pileBad = false; string pileWhy = ""; List<P2> piles = new(), poly = new(); double g = 0; int n = 1; (double H, CapDesign Cd, bool Bad, string Why, int N)? best = null;
         double Weight(double t) => 25 * Math.Abs(Geo.Area(poly)) / 1e6 * t / 1000;
         for (int i = 0; i < 60; i++)
         {
@@ -77,7 +77,11 @@ public static partial class FoundDraw
             if (cd is not null && Over(cd) && s.Count <= 0 && at < CapCounts.Length - 1) { at++; continue; }
             // momenti që mbetet pa mbajtës (një pilotë, një rresht) do pilota në të dy drejtimet
             if (cd is { Untied: true, Short: false } && s.Count <= 0 && at < CapCounts.Length - 1 && CapCounts[at] < 3) { at++; continue; }
-            if (cd is null || !cd.Short || Over(cd) || s.H > 0 || h >= 2500) break; h += 100;
+            if (cd is null || !cd.Short || Over(cd) || s.H > 0) break;
+            // lartësia që nuk ndihmon nuk rritet kot: mbetet më e vogla me më pak mangësi
+            if (best is null || best.Value.N != n || cd.Warnings.Count < best.Value.Cd.Warnings.Count) best = (h, cd, pileBad, pileWhy, n);
+            if (h >= 2500) { (h, cd, pileBad, pileWhy, _) = best.Value; g = Weight(h); break; }
+            h += 100;
         }
         bool load = n0 + g <= n * s.Capacity + 0.5; string why = !load ? $"{n0 + g:0} kN me peshën e kokës > {n} × {s.Capacity:0} kN" : cd is null ? "koka nuk u llogarit" : cd.Fail ? cd.Warnings.LastOrDefault() ?? "koka nuk kalon" : pileBad ? pileWhy : "";
         return new CapPlan { On = new() { col }, Poly = poly, Piles = piles, D = d, Length = s.Length, H = h, Spacing = sp, N = n0, G = g, Capacity = n * s.Capacity, Midas = loads[col].Midas, Theta = cd?.ThetaMin ?? 0, TieM = cd?.TieM ?? 0, Ok = load && cd is { Fail: false } && !pileBad, Why = why };
@@ -128,7 +132,7 @@ public static partial class FoundDraw
         r = r.For(p.Info); double d = s.D, sp = s.Spacing > 0 ? s.Spacing : Up(r.PileSpacing * d, 50), e = d / 2 + r.CapEdgeMin; var on = walls.Concat(walls.SelectMany(w => WallCols(p, w, z)).Select(x => x.C)).Distinct().ToList(); double n0 = loads.Sum(on);
         var u = walls.OrderByDescending(w => w.PlanLength).Select(w => (w.P2.XY - w.P1.XY).Unit).First(); double a = Math.Atan2(u.Y, u.X); var bb = Geo.BoundsOf(on.SelectMany(w => w.Cat == Cat.Wall ? Long(w, w.B / 2) : PlanEl.Outline(w)).Select(q => q.Rot(-a))); var mid = bb.Center;
         double Step(double w, int k) => Math.Max(sp, (w - d) / (k - 1)); double Half(double w, int k) => Math.Max(Step(w, k) * (k - 1) / 2 + e, w / 2 + 150); double Area(int i, int j) => 4 * Half(bb.W, i) * Half(bb.H, j) / 1e6;
-        double h = s.H > 0 ? s.H : Up(d + 200, 100), g = 0; int least = 0, nx = 2, ny = 2; var piles = new List<P2>(); var poly = new List<P2>(); string why = ""; bool ok = false; var clock = System.Diagnostics.Stopwatch.StartNew(); VkProject? bare = null;
+        double h = s.H > 0 ? s.H : Up(d + 200, 100), g = 0; int least = 0, nx = 2, ny = 2; var piles = new List<P2>(); var poly = new List<P2>(); string why = ""; bool ok = false; var clock = System.Diagnostics.Stopwatch.StartNew(); VkProject? bare = null; (double H, int Bad, string Why, int N)? best = null;
         // numrat që mbajnë forcën, nga më i liri; pilota jo më larg se 6Ø nga njëra-tjetra
         var tries = Enumerable.Range(2, 9).SelectMany(i => Enumerable.Range(2, 9).Select(j => (I: i, J: j))).Where(q => Step(bb.W, q.I) <= Math.Max(sp, 6 * d) && Step(bb.H, q.J) <= Math.Max(sp, 6 * d)).OrderBy(q => q.I * q.J * Math.PI * d * d / 4e6 * s.Length / 1000 + Area(q.I, q.J) * h / 1000).ToList();
         bool Holds((int I, int J) q) => n0 + 25 * Area(q.I, q.J) * h / 1000 <= q.I * q.J * s.Capacity + 0.5;
@@ -146,8 +150,11 @@ public static partial class FoundDraw
                 least = Math.Max(nx * ny + 1, (int)Math.Ceiling(nx * ny * Math.Min(2, most / s.Capacity))); why = $"pilota mban {most:0} > {s.Capacity:0} kN: këtu duhet radier mbi pilota ose pilota më të gjata"; continue;
             }
             var fd = SlabDesign.Run(trial, r, null, f => f.Lowest).FirstOrDefault(f => f.Raft); if (fd is null) { why = "pllaka nuk u llogarit"; break; }
-            var bad = Checks.SlabChecks.Lines(fd, "kafazi0", h).FirstOrDefault(l => !l.Ok); if (most > s.Capacity + 0.5) { why = $"pilota mban {most:0} > {s.Capacity:0} kN: shto pilota ose zgjati"; break; }
-            if (bad is null) { ok = true; why = ""; break; } why = $"{char.ToLower(bad.Name[0])}{bad.Name[1..]}: {bad.Value} {bad.Limit}"; if (s.H > 0 || h >= 2500 || clock.ElapsedMilliseconds > 4000) break; h += 100;
+            var bads = Checks.SlabChecks.Lines(fd, "kafazi0", h).Where(l => !l.Ok).ToList(); var bad = bads.FirstOrDefault(); if (most > s.Capacity + 0.5) { why = $"pilota mban {most:0} > {s.Capacity:0} kN: shto pilota ose zgjati"; break; }
+            if (bad is null) { ok = true; why = ""; break; } why = $"{char.ToLower(bad.Name[0])}{bad.Name[1..]}: {bad.Value} {bad.Limit}"; if (s.H > 0) break;
+            if (best is null || best.Value.N != piles.Count || bads.Count < best.Value.Bad) best = (h, bads.Count, why, piles.Count);
+            if (h >= 2500 || it == 11 || clock.ElapsedMilliseconds > 4000) { (h, _, why, _) = best.Value; g = 25 * Area(nx, ny) * h / 1000; break; }
+            h += 100;
         }
         return new CapPlan { On = on, Poly = poly, Piles = piles, D = d, Length = s.Length, H = h, Spacing = Math.Min(Step(bb.W, nx), Step(bb.H, ny)), N = n0, G = g, Capacity = piles.Count * s.Capacity, Midas = loads.Midas(on), Theta = 90, Ok = ok, Why = why, Core = true };
     }
@@ -173,8 +180,10 @@ public static partial class FoundDraw
                 if (!Taken(a)) return null; double t = 0; while (t < len && across.Any(q => Taken(a + way * t + way.Perp * q))) t += 10;
                 double f = t + e; while (f < len && lanes.Any(q => there.Any(k => (k - (a + way * f + way.Perp * q)).Len < sp - 1))) f += 10; return (t, f);
             }
-            var i0 = From(o, u); var i1 = From(w.P2.XY, u * -1); double a0 = i0?.First ?? d / 2, b0 = len - (i1?.First ?? d / 2); if (a0 > b0) a0 = b0 = i0 is null && i1 is null ? len / 2 : ((i0?.Edge ?? 0) + len - (i1?.Edge ?? 0)) / 2;
-            return (i0?.Edge ?? Math.Min(-100, a0 - e), i1 is { } x ? len - x.Edge : Math.Max(len + 100, b0 + e), a0, b0);
+            // pilota e qoshes nën vetë qoshen, me kokën deri te faqja e jashtme e kokës tjetër
+            double p0 = Past(p, w, w.P1.XY, u * -1, z, wide), p1 = Past(p, w, w.P2.XY, u, z, wide);
+            var i0 = From(o, u); var i1 = From(w.P2.XY, u * -1); double a0 = i0?.First ?? Math.Min(d / 2, e - p0), b0 = len - (i1?.First ?? Math.Min(d / 2, e - p1)); if (a0 > b0) a0 = b0 = i0 is null && i1 is null ? len / 2 : ((i0?.Edge ?? 0) + len - (i1?.Edge ?? 0)) / 2;
+            return (i0?.Edge ?? Math.Min(-Math.Max(100, p0), a0 - e), i1 is { } x ? len - x.Edge : Math.Max(len + Math.Max(100, p1), b0 + e), a0, b0);
         }
         var room = new[] { Room(1), Room(2) }; double Run(int rows) => room[rows - 1].B - room[rows - 1].A; int Most(int rows) => Math.Max(1, (int)Math.Floor(Run(rows) / sp) + 1);
         int most = Most(1), fewest = Math.Max(Run(1) + d > 2 * sp ? 2 : 1, (int)Math.Ceiling(Run(1) / (6 * d)) + 1); double Own(int rows) => 25 * (room[rows - 1].T1 - room[rows - 1].T0) * ((rows - 1) * sp + 2 * e) / 1e6 * h / 1000;
@@ -187,14 +196,17 @@ public static partial class FoundDraw
             for (int j = 0; j < rows; j++) for (int i = 0; i < n; i++) piles.Add(w.P1.XY + u * (n > 1 ? a + i * step : (a + b) / 2) + u.Perp * ((j - (rows - 1) / 2.0) * sp));
             poly = new[] { new P2(t0, -wide), new P2(t1, -wide), new P2(t1, wide), new P2(t0, wide) }.Select(q => w.P1.XY + u * q.X + u.Perp * q.Y).ToList();
         }
-        Lay();
+        Lay(); (double H, CapDesign Cd, int N)? best = null;
         for (int i = 0; i < 60; i++)
         {
             var (_, caps) = PileDesign.Run(Trial(p, r, loads, cs.Select(x => x.C).Prepend(w), Elements(new CapPlan { Poly = poly, Piles = piles, D = d, Length = s.Length, H = h }, r, z, Enumerable.Range(0, piles.Count + 1).Select(k => $"p{k}").ToList()), e => part.GetValueOrDefault(e, 1)), r);
             cd = caps.FirstOrDefault();
             // kolona e qoshes ngarkon më shumë skajin: shtohen pilota (pastaj një rresht i dytë), jo lartësi
             if (cd is not null && Over(cd) && s.Count <= 0 && (n < most || rows == 1)) { if (n < most) n++; else { rows = 2; most = Most(2); n = Math.Max(Math.Min(fewest, most), n / 2 + 1); } Lay(); continue; }
-            if (cd is null || !cd.Fail || Over(cd) || s.H > 0 || h >= 2500) break; h += 100;
+            if (cd is null || !cd.Short || Over(cd) || s.H > 0) break;
+            if (best is null || best.Value.N != piles.Count || cd.Warnings.Count < best.Value.Cd.Warnings.Count) best = (h, cd, piles.Count);
+            if (h >= 2500) { (h, cd, _) = best.Value; break; }
+            h += 100;
         }
         g = Own(rows); bool load = n0 + g <= piles.Count * s.Capacity + 0.5;
         // muri ngjitur me kafazin: shiriti bie mbi pllakën e tij edhe pasi skajet u shkurtuan

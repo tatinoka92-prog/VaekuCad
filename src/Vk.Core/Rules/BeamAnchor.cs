@@ -13,7 +13,9 @@ public static class BeamAnchor
     /// <summary>Një bashkësi shufrash: Have dhe Need me lidhje të mirë (mm), α1 dhe pjesa σsd/fyd.</summary>
     public sealed record Row(BeamSupport Support, bool Left, RebarSet Bar, double Have, double Need, double Alpha1, double Use)
     {
-        public bool Ok => Have >= Need - 10;
+        public bool Ok => Have >= Need - 10 || Shared;
+        /// <summary>Kjo shufër ka më pak se gjatësia e plotë, por bashkë me të tjerat e mbajnë forcën (secila sipas lidhjes që ka, EC2 9.2.1.3(3)).</summary>
+        public bool Shared { get; init; }
     }
 
     /// <summary>Rregullat për shufrën që ankorohet ose kalon te kjo mbështetje: betoni më i dobët i traut dhe i kolonës, murit a traut që e mban.</summary>
@@ -30,18 +32,46 @@ public static class BeamAnchor
             double face = left ? sp.Face0 : sp.Face1, dir = left ? -1 : 1;
             var cross = bars.Select(b => { var (l, leg) = Past(b.Q, face, dir, sp.H, r.Class == Ductility.DCH ? 5 * b.Bar.Dia : 0); return (b.Bar, Len: l, Leg: leg, Ends: left ? b.Q.Min(q => q.S) >= sup.Lo - 1 : b.Q.Max(q => q.S) <= sup.Hi + 1); }).Where(b => b.Len > 0).ToList();
             var ends = cross.Where(b => b.Ends).ToList(); if (ends.Count == 0) continue;
-            double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap, side = 1e4;
-            if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
-            double A1(RebarSet x) => Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)) > 3 * x.Dia ? 0.7 : 1;
+            double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap;
+            double A1(RebarSet x) => Math.Min(gap / 2, Beside(ln, sp, sup, x, left, cover + r.StirrupDia, 3 * x.Dia + 1, false)) > 3 * x.Dia ? 0.7 : 1;
             double fck = In(r, ln, sup).Fck; double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
             // ankorohen ato me këmbë; të drejtat që mbarojnë te mbështetja dhe ato që kalojnë mbajnë pjesën e tyre
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1));
             double bot = bars.Where(b => !BeamPart.IsTop(b.Bar.Part) && b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar));
             double need = sp.Req.Known && !(sp.Req.Est && sup.Critical) ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) - held : sup.Critical ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
-            foreach (var x in legs) { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; res.Add(new(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use)); }
+            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use); }).ToList()));
         }
         return res;
+    }
+
+    /// <summary>
+    /// Shufrat që nuk kanë gjatësinë e plotë mbajnë aq sa lidhja që kanë (forca rritet drejt përgjatë ankorimit): mjafton që të gjitha bashkë ta mbajnë
+    /// forcën, dhe secila të ketë gjatësinë më të vogël të lejuar.
+    /// </summary>
+    static List<Row> Share(List<Row> rows)
+    {
+        if (rows.Count < 2 || rows.All(x => x.Ok)) return rows; double As(Row x) => Math.Max(1, x.Bar.Count) * Urim.Area(x.Bar.Dia); double use = rows[0].Use;
+        if (use < 0.01 || rows.Any(x => x.Have < Math.Max(0.3 * x.Need / x.Alpha1, Math.Max(10 * x.Bar.Dia, 100)) - 10)) return rows;
+        return rows.Sum(x => As(x) * Math.Min(1, x.Have / x.Need * use)) < use * rows.Sum(As) * 0.99 ? rows : rows.Select(x => x.Ok ? x : x with { Shared = true }).ToList();
+    }
+
+    /// <summary>
+    /// Betoni anash shufrës së skajit te përkulja (c1, Tab. 8.2): mbulesa e traut, aq sa kolona del më e gjerë, dhe trau tërthor ose soleta kur e mbështjellin
+    /// nyjen. Më i vogli i dy anëve, deri në <paramref name="most"/>.
+    /// </summary>
+    static double Beside(BeamLine ln, BeamSpan sp, BeamSupport sup, RebarSet x, bool left, double cover, double most, bool bottom)
+    {
+        double side = sup.Kind == SupportKind.Column ? 0 : 1e4; if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
+        double own = cover + Math.Max(0, side); if (own > most || ln.Model is null) return own;
+        var q = left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(q), z = bottom ? x.Curve.Min(c => c.Z) + 4 * x.Dia : x.Curve.Max(c => c.Z) - 4 * x.Dia; var vs = Lanes(ln, x); double k = own;
+        while (k < most && ln.Solid(sup, s, vs.Max() + k + 10, z) && ln.Solid(sup, s, vs.Min() - k - 10, z)) k += 10; return k;
+    }
+
+    /// <summary>Pozitat anash (v) të shufrave të bashkësisë.</summary>
+    static List<double> Lanes(BeamLine ln, RebarSet x)
+    {
+        double v = (x.Curve[0].XY - ln.A).Dot(ln.V), d = x.Dist.XY.Dot(ln.V); int n = Math.Max(1, x.Count); return Enumerable.Range(0, n).Select(i => v + (n > 1 ? d * i / (n - 1) : 0)).ToList();
     }
 
     /// <summary>
@@ -59,9 +89,8 @@ public static class BeamAnchor
             double face = left ? sp.Face0 : sp.Face1, dir = left ? -1 : 1; bool hinge = sup.Kind == SupportKind.Column || sup is { Kind: SupportKind.Wall, El: { } wl } && Math.Abs((wl.P2.XY - wl.P1.XY).Unit.Dot(ln.U)) > 0.7;
             var cross = bars.Select(b => { var (l, leg) = Past(b.Q, face, dir, sp.H, r.Class == Ductility.DCH && hinge ? 5 * b.Bar.Dia : 0, true); return (b.Bar, Len: l, Leg: leg, Ends: left ? b.Q.Min(q => q.S) >= sup.Lo - 1 : b.Q.Max(q => q.S) <= sup.Hi + 1); }).Where(b => b.Len > 0).ToList();
             var ends = cross.Where(b => b.Ends).ToList(); if (ends.Count == 0) continue;
-            double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap, side = 1e4;
-            if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
-            double A1(RebarSet x, bool leg) => leg && Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)) > 3 * x.Dia ? 0.7 : 1;
+            double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap;
+            double A1(RebarSet x, bool leg) => leg && Math.Min(gap / 2, Beside(ln, sp, sup, x, left, cover + r.StirrupDia, 3 * x.Dia + 1, true)) > 3 * x.Dia ? 0.7 : 1;
             double fck = In(r, ln, sup).Fck; double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1)), fyd = r.Fyk / Eurocode.GammaS;
@@ -69,7 +98,7 @@ public static class BeamAnchor
             double mid = 0.25 * (sp.Req.Known ? sp.Req.BotM : bars.Where(b => b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar)));
             var es = Checks.Checker.EndSteel(ln, sp, cover); double half = hinge ? 0.5 * (left ? es.TopI : es.TopJ) : 0;
             double need = Math.Max(Math.Max(mid, half), Math.Max(tie, left ? sp.Req.BotI : sp.Req.BotJ)) - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
-            foreach (var x in legs) { double a1 = A1(x.Bar, x.Leg), lb = Lb(x.Bar) * use; res.Add(new(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use)); }
+            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar, x.Leg), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use); }).ToList()));
         }
         return res;
     }
@@ -103,16 +132,61 @@ public static class BeamAnchor
     }
 
     /// <summary>
+    /// Këmbët sipër te mbështetjet e hapësirës zbresin aq sa e kërkon ankorimi. Te trau më i gjerë se kolona shufrat anash saj nuk kanë beton poshtë traut:
+    /// këmba e tyre mbetet brenda traut dhe ato mbi kolonën zbresin më shumë, derisa të gjitha bashkë e mbajnë forcën; kur një bashkësi ka shufra të të dy
+    /// llojeve, ndahet, por vetëm nëse kështu forca mbahet.
+    /// </summary>
+    public static void Hold(BeamLine ln, BeamSpan sp, double cover, double dst, Urim r, Func<IReadOnlyList<RebarSet>> own)
+    {
+        foreach (bool left in new[] { true, false })
+        {
+            List<Row> Rows() => Top(ln, sp, own(), cover, r).Where(a => a.Left == left).ToList();
+            var rows = Rows(); foreach (var a in rows) if (!a.Ok) Lengthen(ln, a, a.Need - a.Have, cover, dst, r); if ((rows = Rows()).All(a => a.Ok)) continue;
+            double As(Row a) => Math.Max(1, a.Bar.Count) * Urim.Area(a.Bar.Dia); double use = rows[0].Use; if (use < 0.01) continue;
+            // sa mban secila kur këmbët mbi kolonën zbresin deri te gjatësia e plotë: nëse nuk mjafton, zgjedh projektuesi Ø tjetër
+            double Held(Row a) => Math.Min(1, a.Have / a.Need * use); double Most(Row a) { var v = Lanes(ln, a.Bar); return As(a) * v.Average(x => Room(ln, a, x, cover, dst, 50) >= 50 ? 1 : Held(a)); }
+            if (rows.Sum(Most) < use * rows.Sum(As) * 0.99) continue;
+            foreach (var a in rows)
+            {
+                var v = Lanes(ln, a.Bar); var on = v.Select(x => Room(ln, a, x, cover, dst, 50) >= 50).ToList(); if (on.All(x => x == on[0]) || ln.Elements.FirstOrDefault(e => e.Rebar.Contains(a.Bar)) is not { } el) continue;
+                int at = el.Rebar.IndexOf(a.Bar); el.Rebar.RemoveAt(at); int k = 0; double dx = v.Count > 1 ? v[1] - v[0] : 0; var groups = new List<List<int>> { Enumerable.Range(0, v.Count).Where(i => on[i]).ToList() };
+                var off = Enumerable.Range(0, v.Count).Where(i => !on[i]).ToList(); if (off.Count <= 2 || off.Zip(off.Skip(1), (i, j) => j - i).Distinct().Count() == 1) groups.Add(off); else groups.AddRange(off.Select(i => new List<int> { i }));
+                foreach (var g in groups)
+                {
+                    var c = a.Bar.Copy(); c.Id = a.Bar.Id + (k == 0 ? "" : "-" + k); k++; var move = new P3(ln.V.X, ln.V.Y, 0) * (v[g[0]] - v[0]); double d = v[g[^1]] - v[g[0]];
+                    c.Curve = a.Bar.Curve.Select(q => q + move).ToList(); c.Count = g.Count; c.Dist = new P3(ln.V.X, ln.V.Y, 0) * d; c.Spacing = g.Count > 1 ? Math.Round(Math.Abs(d) / (g.Count - 1)) : 0; el.Rebar.Insert(at++, c);
+                }
+            }
+            for (int it = 0; it < 40; it++)
+            {
+                rows = Rows(); if (rows.Count == 0 || rows.All(a => a.Ok)) break;
+                bool any = false; foreach (var a in rows.Where(a => a.Have / a.Need * use < 1)) any |= Lengthen(ln, a, 50, cover, dst, r); if (!any) break;
+            }
+        }
+    }
+
+    /// <summary>Sa mund të zbresë më tej këmba e shufrës në pozitën v (deri në <paramref name="most"/>): vetëm ku poshtë traut ka beton rreth saj.</summary>
+    static double Room(BeamLine ln, Row a, double v, double cover, double dst, double most)
+    {
+        var x = a.Bar; if (x.Curve.Count < 3) return 0; var e = a.Left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(e), z = new[] { x.Curve[0], x.Curve[^1] }.MinBy(q => Math.Abs(ln.PlanOf(q) - s)).Z, off = x.Dia / 2.0 + Math.Min(20, cover), k = 0;
+        if (a.Support is { Kind: SupportKind.Beam, El: { } g }) most = Math.Min(most, Num.Down(z - (Math.Min(g.P1.Z, g.P2.Z) - g.H + cover + dst), 50));
+        double far = a.Left ? -off : off; bool In(double y) => ln.Solid(a.Support, s, v + off, y) && ln.Solid(a.Support, s, v - off, y) && ln.Solid(a.Support, s + 0.7 * far, v + 0.7 * off, y) && ln.Solid(a.Support, s + 0.7 * far, v - 0.7 * off, y);
+        while (k < most && In(z - k - 50)) k += 50; return Math.Min(k, most);
+    }
+
+    /// <summary>A ka vend këmba e kësaj bashkësie të zbresë edhe 5 cm (përndryshe ndihmon vetëm Ø ose seksioni)?</summary>
+    internal static bool CanDrop(BeamLine ln, Row a, double cover, double dst) => Lanes(ln, a.Bar).Any(v => Room(ln, a, v, cover, dst, 50) >= 50);
+
+    /// <summary>
     /// Zgjat këmbën poshtë me hapa 5 cm derisa ankorimi mjafton (te kolona dhe muri këmba vazhdon poshtë traut, te trau kryesor deri te mbulesa e tij).
     /// Kthen false kur shufra s'ka këmbë, s'ka vend, ose do dilte mbi gjatësinë e lejuar.
     /// </summary>
-    public static bool Lengthen(BeamLine ln, Row a, double cover, double dst, Urim r)
+    static bool Lengthen(BeamLine ln, Row a, double by, double cover, double dst, Urim r)
     {
         var x = a.Bar; int n = x.Curve.Count; if (n < 3) return false;
         bool first = ln.SOf(x.Curve[0]) < ln.SOf(x.Curve[^1]) == a.Left; int e = first ? 0 : n - 1, b = first ? 1 : n - 2; var leg = x.Curve[e] - x.Curve[b];
         if (leg.Z >= 0 || leg.XY.Len > 0.5 * -leg.Z) return false;
-        double add = Num.Up(a.Need - a.Have, 50);
-        if (a.Support is { Kind: SupportKind.Beam, El: { } g }) add = Math.Min(add, Num.Down(x.Curve[e].Z - (Math.Min(g.P1.Z, g.P2.Z) - g.H + cover + dst), 50));
+        double add = Num.Up(by, 50); add = Math.Min(add, Lanes(ln, x).Min(v => Room(ln, a, v, cover, dst, add)));
         if (add < 50 || x.BarLength + add > r.MaxBarLength + 1) return false;
         x.Curve[e] = x.Curve[e] - new P3(0, 0, add); if (x.Length > 0) x.Length += add;
         return true;

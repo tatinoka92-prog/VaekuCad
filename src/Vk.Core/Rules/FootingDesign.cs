@@ -156,6 +156,40 @@ public sealed class FootingDesign
 /// <summary>Njohja, projektimi dhe grupimi i themeleve të veçuara, shiritave dhe trarëve lidhës.</summary>
 public static class Footings
 {
+    /// <summary>
+    /// Kolonat dhe muret që nuk kanë asgjë poshtë ndërsa të tjerat kanë themel (kafazi që nuk u vendos se pllaka e tij prek një themel tjetër, kolona e
+    /// harruar), dhe muret me më pak se gjysmën e gjatësisë mbi themel. Bosh kur themelet nuk janë vizatuar ende.
+    /// </summary>
+    internal static List<(Element E, string Name, P3 At, double Share)> Bare(VkProject p, Urim r)
+    {
+        var res = new List<(Element, string, P3, double)>(); var plates = Edit.FoundDraw.Plates(p).ToList(); if (plates.Count == 0) return res;
+        var floors = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3).Concat(plates).ToList();
+        bool Under(P2 q, double z) => floors.Any(e => e.Outline.Max(o => o.Z) < z - 1500 && Analysis.Columns.Inside(e.Outline, q));
+        foreach (var s in Analysis.Columns.Stacks(p, r).Where(s => s.Foundation is null && s.WallBelow is null && !Under(s.At, s.Storeys[0].Z0))) res.Add((s.Storeys[0].Col, $"{s.Storeys[0].Col.Mark} te {Analysis.GridRef.Label(p, s.At)}".Trim(), new(s.At.X, s.At.Y, s.Storeys[0].Z0), 0));
+        var pools = PoolDesign.PoolWallIds(p);
+        foreach (var s in Analysis.Walls.Build(p, r, true).Stacks.Where(s => s.Foundation is null or { Cat: Cat.Foundation } && !s.Base.Els.Any(e => pools.Contains(e.Id) || e.Role.Length > 0)))
+        {
+            var at = Enumerable.Range(0, 21).Select(i => s.At(s.U0 + (s.U1 - s.U0) * i / 20, s.Base.Off)).ToList(); var mid = at[10]; if (Under(mid, s.Base.Z0)) continue;
+            double on = at.Count(q => plates.Any(f => Math.Abs(f.Outline.Max(o => o.Z) - s.Base.Z0) <= 300 && Analysis.Columns.Inside(f.Outline, q))) / 21.0;
+            if (on < 0.5) res.Add((s.Base.El, $"{s.Mark} te {Analysis.GridRef.Label(p, mid)}", new(mid.X, mid.Y, s.Base.Z0), on));
+        }
+        return res;
+    }
+
+    /// <summary>Një rresht për kolonat dhe një për muret pa themel; bosh kur janë në rregull.</summary>
+    internal static List<(string Text, List<(Element E, string Name, P3 At, double Share)> On)> BareTexts(VkProject p, Urim r) => Bare(p, r).GroupBy(x => x.E.Cat).OrderBy(g => g.Key).Select(g =>
+    {
+        var l = g.OrderBy(x => x.Name, Analysis.NaturalComparer.Instance).ToList(); int n = l.Count; bool w = g.Key == Cat.Wall; int some = l.Count(x => x.Share > 0);
+        return ($"{n} {(w ? n == 1 ? "mur" : "mure" : n == 1 ? "kolonë" : "kolona")} pa themel{(some == n ? " nën më shumë se gjysmën e gjatësisë" : "")}: {string.Join(", ", l.Take(5).Select(x => x.Name))}{(n > 5 ? $" dhe {n - 5} të tjera" : "")}. Vizatoje themelin; kur nuk nxë pranë të tjerëve, një pllakë e përbashkët ose radier.", l);
+    }).ToList();
+
+    /// <summary>Trashësia më e vogël e themeleve me majën te kjo kuotë që kanë sipër një nga pikat (mm); 0 kur nuk ka.</summary>
+    internal static double Shallowest(VkProject p, IEnumerable<P2> at, double top)
+    {
+        var q = at.ToList();
+        return p.Around.Where(e => e.Cat == Cat.Foundation && e.B > 0 && e.Outline.Count >= 3 && !PileDesign.IsPile(e) && Math.Abs(e.Outline.Max(o => o.Z) - top) <= 50 && q.Any(x => Analysis.Columns.Inside(e.Outline, x))).Select(e => e.B).DefaultIfEmpty(0).Min();
+    }
+
     /// <summary>Lloji i ndryshimeve me dorë në vk_manual.json (çelësi = id e themelit).</summary>
     public const string Kind = "themel";
 

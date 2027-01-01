@@ -75,6 +75,18 @@ public static partial class FoundDraw
         return Feet(p, z).Where(c => On(w, c)).Select(c => (c, 1.0 / Math.Max(1, walls.Count(k => On(k, c))))).ToList();
     }
 
+    /// <summary>
+    /// Sa del themeli i një muri përtej skajit të tij: te qoshja deri te faqja e jashtme e themelit të murit tjetër (<paramref name="half"/>), te kolona e
+    /// skajit 10 cm pas saj. Përndryshe katrori i qoshes dhe gjysma e kolonës mbeten pa themel.
+    /// </summary>
+    internal static double Past(VkProject p, Element w, P2 end, P2 way, double z, double half)
+    {
+        double t = 0; var u = (w.P2.XY - w.P1.XY).Unit;
+        if (WallFeet(p, z).Any(o => o != w && Math.Abs((o.P2.XY - o.P1.XY).Unit.Cross(u)) > 0.3 && ((o.P1.XY - end).Len < 200 || (o.P2.XY - end).Len < 200))) t = half;
+        foreach (var c in Feet(p, z).Where(c => (Base(c).XY - end).Len < 1500)) { var o = PlanEl.Outline(c).Select(q => q - end).ToList(); if (o.Min(q => q.Dot(way)) < 50 && o.Min(q => q.Dot(way.Perp)) < 0 && o.Max(q => q.Dot(way.Perp)) > 0) t = Math.Max(t, o.Max(q => q.Dot(way)) + 100); }
+        return t;
+    }
+
     /// <summary>Kolonat që kanë nevojë për themelin e tyre: jo ato brenda një muri, që i merr shiriti nën të.</summary>
     public static List<Element> Alone(VkProject p, double z) { var on = WallFeet(p, z).SelectMany(w => WallCols(p, w, z)).Select(x => x.C).ToHashSet(); return Feet(p, z).Where(c => !on.Contains(c)).ToList(); }
 
@@ -175,13 +187,20 @@ public static partial class FoundDraw
         if (shut.Count >= 3)
         {
             var ring = Ring(shut.Select(w => CurveAxis.Of(w) is { } ax ? ax.Band(0, ax.Len, -w.B / 2, w.B / 2) : Band(w.P1.XY, w.P2.XY, w.B, w.B / 2)), 4e6);
-            if (ring is not null && Held(ring) >= 0.85) { var q = Tidy(ring, 300); if (!PlanEdit.SelfCuts(q)) return new(Grow(q), "muret e bazamentit"); }
+            if (ring is not null && Held(ring) >= 0.85) { var q = Tidy(ring, 300); if (!PlanEdit.SelfCuts(q) && Grow(q) is var g && !PlanEdit.SelfCuts(g)) return new(g, "muret e bazamentit"); }
         }
         if (feet.Count + walls.Count < 3) return null;
         // trarët e skajit të katit sipër me kolonat dhe muret
         double up = feet.Select(c => Math.Max(c.P1.Z, c.P2.Z)).Concat(walls.Select(w => Math.Min(w.P1.Z, w.P2.Z) + w.H)).Min();
-        var net = p.Of(Cat.Beam).Where(b => b.Role.Length == 0 && Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - up) < 700).Select(b => Band(b.P1.XY, b.P2.XY, b.B, b.B / 2)).Concat(walls.Select(w => PlanEl.Outline(w))).Concat(feet.Select(c => PlanEl.Outline(c))).ToList();
-        if (net.Count > feet.Count + walls.Count + 2 && Ring(net, 4e6) is { } edge && Held(edge) >= 0.95) { var q = Tidy(edge, 700); if (!PlanEdit.SelfCuts(q) && Held(q) >= 0.95) return new(Grow(q), "trarët dhe kolonat e skajit"); }
+        var net = p.Of(Cat.Beam).Where(b => b.Role.Length == 0 && Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - up) < 700).Select(b => Band(b.P1.XY, b.P2.XY, b.B, b.B / 2)).Concat(walls.Select(w => PlanEl.Outline(w))).Concat(feet.Select(c => PlanEl.Outline(c))).ToList(); int whole = net.Count;
+        // kafazi pak centimetra larg kolonës së skajit: hapësira mes tyre mbyllet, përndryshe kontura do të hynte prej saj brenda ndërtesës
+        static P2 Near(P2 q, Element w) { P2 a = w.P1.XY, d = w.P2.XY - a; double l = d.Dot(d); return l < 1 ? a : a + d * Math.Clamp((q - a).Dot(d) / l, 0, 1); }
+        foreach (var w in walls)
+        {
+            foreach (var c in feet) { P2 q = Base(c).XY, k = Near(q, w); double gap = (k - q).Len - w.B / 2 - Math.Max(c.B, c.H) / 2; if (gap > -200 && gap < 1000 && (k - q).Len > 50) net.Add(Band(q, k, Math.Max(w.B, Math.Min(c.B, c.H > 0 ? c.H : c.B)), 0)); }
+            foreach (var o in walls.Where(o => o != w)) foreach (var q in new[] { w.P1.XY, w.P2.XY }) { var k = Near(q, o); if ((k - q).Len is > 50 and < 1000) net.Add(Band(q, k, Math.Max(w.B, o.B), 0)); }
+        }
+        if (whole > feet.Count + walls.Count + 2 && Ring(net, 4e6) is { } edge && Held(edge) >= 0.95) { var q = Tidy(edge, 700); if (!PlanEdit.SelfCuts(q) && Held(q) >= 0.95 && Grow(q) is var g && !PlanEdit.SelfCuts(g)) return new(g, "trarët dhe kolonat e skajit"); }
         var hull = Dig.Hull(feet.Select(c => PlanEl.Outline(c)).Concat(walls.Select(w => PlanEl.Outline(w))).SelectMany(q => q));
         return hull.Count >= 3 && Math.Abs(Geo.Area(hull)) > 1e6 ? new(Grow(hull), "kolonat e skajit") : null;
     }

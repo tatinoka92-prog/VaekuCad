@@ -144,6 +144,21 @@ public sealed class BeamLine
     public string Family { get; set; } = "";
     /// <summary>Trarët që armohen njësoj me këtë (<see cref="Rules.BeamTypes"/>), me vetë linjën; null = armohet vetëm për kërkesat e veta.</summary>
     internal List<BeamLine>? Kin { get; set; }
+    /// <summary>Modeli nga erdhi linja, për betonin përreth mbështetjeve.</summary>
+    internal VkProject? Model { get; init; }
+    readonly Dictionary<BeamSupport, Concrete> around = new();
+    /// <summary>
+    /// A ka beton te kjo pikë pranë mbështetjes, te të gjithë trarët që armohen njësoj (përndryshe i njëjti tip do të dilte i ndryshëm)? Pa model: po.
+    /// </summary>
+    internal bool Solid(BeamSupport x, double s, double v, double z)
+    {
+        int i = Supports.IndexOf(x); bool Own(BeamLine k, BeamSupport y)
+        {
+            if (k.Model is not { } m) return true; double h = k.Spans.Max(q => q.H); if (!k.around.TryGetValue(y, out var c)) k.around[y] = c = Analysis.Concrete.Near(m, k.At(y.S, 0, 0).XY, y.W / 2 + k.Spans.Max(q => q.B) + 800, k.Z - h - 2500, k.Z + 100);
+            return c.Has(k.At(s, v, 0).XY, z - Z + k.Z);
+        }
+        return Kin is { } kin && i >= 0 ? kin.All(k => k == this ? Own(this, x) : i >= k.Supports.Count || Own(k, k.Supports[i])) : Own(this, x);
+    }
     /// <summary>Kërkesat e vetë linjës kur te hapësirat është mbështjellësja e tipit.</summary>
     internal Dictionary<BeamSpan, SpanReq> Own { get; } = new();
 
@@ -557,7 +572,7 @@ public static class Beams
         var d = chain[0].D; double off = chain.Average(x => x.Off);
         double t0 = chain.Min(x => x.T0), t1 = chain.Max(x => x.T1);
         var a = d * t0 + d.Perp * off;
-        var ln = new BeamLine { Z = chain.Max(x => x.Z), A = a, U = d, S0 = 0, S1 = t1 - t0 };
+        var ln = new BeamLine { Model = p, Z = chain.Max(x => x.Z), A = a, U = d, S0 = 0, S1 = t1 - t0 };
         ln.Elements.AddRange(chain.Select(x => x.E)); ln.Concrete = Rules.ConcreteClass.Own(p.Info, ln.Elements);
         double bmax = chain.Max(x => x.E.B);
         double ZAt(double s) => ChainZ(chain, s + t0);
