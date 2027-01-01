@@ -124,7 +124,7 @@ public sealed partial class PlanEditor
 
     FoundGhost RaftGhost(List<P2> poly, string from) { var k = FoundDraw.Check(S.Live, S.Rules, FootN, poly, RaftH, FoundZ); return new FoundGhost { Poly = poly, H = RaftH, Raft = k, Ok = k.Ok, Why = from, Text = $"h={Cm(RaftH)} · {Num.F(k.Area, "0.0")} m²" }; }
     static string Kn1(double n) => Num.F(n, "0");
-    static FoundGhost Of(PadPlan f) => new() { On = f.On, Poly = f.Poly, H = f.H, Pad = f, Ok = f.Ok, Why = f.Why, Text = $"{Kn1(f.Strip ? f.N : f.N)} kN{(f.Strip ? "/m" : "")} · {f.Size}" };
+    static FoundGhost Of(PadPlan f) => new() { On = f.On, Poly = f.Poly, H = f.H, Pad = f, Ok = f.Ok, Why = f.Why, Text = $"{Kn1(f.N)} kN{(f.Strip ? "/m" : "")} · {f.Size}" };
     static FoundGhost Of(CapPlan c) => new() { On = c.On, Poly = c.Poly, Piles = c.Piles, D = c.D, H = c.H, Cap = c, Ok = c.Ok, Why = c.Why, Text = $"{Kn1(c.N + c.G)} / {Kn1(c.Piles.Count > 0 ? c.Capacity / c.Piles.Count : 0)} kN → {c.Piles.Count} {(c.Piles.Count == 1 ? "pilotë" : "pilota")}" };
 
     /// <summary>Themeli për një kolonë, mur ose radier: nga propozimi, ose i rillogaritur kur aty ka tashmë një themel.</summary>

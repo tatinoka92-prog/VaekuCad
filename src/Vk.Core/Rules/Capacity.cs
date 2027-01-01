@@ -252,7 +252,7 @@ public static class Capacity
         double tp = plus.Sum(x => x.AsTop), bp = plus.Sum(x => x.AsBot), tm = minus.Sum(x => x.AsTop), bm = minus.Sum(x => x.AsBot);
         bool interior = plus.Count > 0 && minus.Count > 0;
         double as12 = interior ? Math.Max(tp + bm, tm + bp) : Math.Max(tp, tm);
-        double as2 = interior ? Math.Max(bp, bm) : Math.Max(bp, bm);
+        double as2 = Math.Max(bp, bm);
         var all = plus.Concat(minus).ToList();
         return (as12, as2, interior, all.Max(x => x.Beam.B), all.Max(x => x.Beam.H));
     }

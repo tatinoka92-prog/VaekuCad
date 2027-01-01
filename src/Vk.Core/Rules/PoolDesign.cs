@@ -284,7 +284,7 @@ public static class PoolDesign
     {
         double fck = r.Fck, fyk = r.Fyk, fyd = r.Fyd;
         var man = p.Manual.Get(Kind, pc.Id);
-        pc.CW = r.PoolCoverWater; pc.CE = pc.Suspended ? r.PoolCoverEarth : r.PoolCoverEarth; pc.CB = r.PoolCoverBottom;
+        pc.CW = r.PoolCoverWater; pc.CE = r.PoolCoverEarth; pc.CB = r.PoolCoverBottom;
         pc.Hw = Math.Max(0, pc.H - r.PoolFreeboard);
         double tw = pc.Tw, tn = pc.T.Min(), hb = pc.Hb;      // muret me trashësi të ndryshme: e njëjta rrjetë; momentin e vendos muri më i hollë, minimumin më i trashi
         double hs = (pc.H + hb / 2) / 1000, hwb = (pc.Hw + hb / 2) / 1000;
