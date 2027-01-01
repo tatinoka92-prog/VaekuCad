@@ -82,6 +82,8 @@ public static partial class RampSheet
     sealed class LongGeo
     {
         public List<P2> Concrete = new();
+        /// <summary>Vetëm pllaka, pa radierin në të cilin hyn, dhe deri ku shkon ai (s).</summary>
+        public List<P2> Slab = new(); public double Meet;
         public List<(PitBar B, List<P2> P)> Lines = new();
         public List<(P2 C, double D, PitBar B)> Dots = new();
         public List<List<P2>> Coming = new();
@@ -157,6 +159,7 @@ public static partial class RampSheet
             default: lo.Add(under[0]); break;
         }
         for (int j = under.Count - 2; j >= 1; j--) if (under[j].X > loX + 1 && under[j].X < hiX) poly.Add(under[j]);
+        g.Slab = poly.Where((q, i) => i > 0 || rc.EndLo != RampEnd.Thick || filled).Append(under[0]).ToList(); g.Meet = loX;
         poly.AddRange(lo);
         g.SMin = poly.Concat(g.Raft).Min(q => q.X); g.SMax = poly.Concat(g.Raft).Max(q => q.X);
         // shufrat: gjatësoret (vija), tërthoret (pika te shtresat e tyre)
@@ -249,7 +252,9 @@ public static partial class RampSheet
         double k = 1.0 / scale, a = win?.A ?? g.SMin, b = win?.B ?? g.SMax;
         var d = new Drawing("prerja a-a") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}", Parts = BarFields.Mark(RampDesign.Kind, rc.Bars) };
         P2 M(P2 q) => new((q.X - a) * k, q.Y * k);
-        var cp = ClipX(g.Concrete, a, b).Select(M).ToList();
+        // detaji i majës: radieri metra më poshtë nuk i përket (do e bënte fletën dy herë më të madhe)
+        bool far = win is not null && g.Raft.Count == 0 && rc.EndLo == RampEnd.Thick && a > g.Meet && RampProfile.AtS(rc.Bottom, Math.Clamp(a, 0, rc.Lh)).Q.Y > 400;
+        var cp = ClipX(far ? g.Slab : g.Concrete, a, b).Select(M).ToList();
         cp = Geo.Clean(cp, 0.01);
         if (g.Raft.Count > 0)
         {

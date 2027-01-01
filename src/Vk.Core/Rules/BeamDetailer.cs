@@ -107,8 +107,8 @@ public static class BeamDetailer
         int Weight(List<Checks.CheckLine> bad) => bad.Sum(l => l.Name.StartsWith(Tight, StringComparison.Ordinal) ? 10 : 1);
         // çdo provë mban propozimet e veta (lexohen nga hekuri i saj). Radha: ato të më të mirës, pastaj të atyre që i lënë po aq gabime, se një gabim shpesh
         // zgjidhet me dy hapa (momenti i ulur te skaji mban sipër, por poshtë do edhe një shufër)
-        var tried = new List<(Wish W, int Bad, List<string> Notes, List<Wish> Next)>(); var seen = new HashSet<string>(); int best = 0;
-        void Go(Wish w) { var t = Try(w); int b = Weight(t.Bad); tried.Add((w, b, t.Notes, b > 0 && !t.J.Manual ? t.J.Moves(w, t.Bad) : new())); }
+        var tried = new List<(Wish W, int Bad, List<string> Notes, List<Wish> Next)>(); var seen = new HashSet<string>(); int best = 0; bool manual = false;
+        void Go(Wish w) { var t = Try(w); int b = Weight(t.Bad); manual = t.J.Manual; tried.Add((w, b, t.Notes, b > 0 && !t.J.Manual ? t.J.Moves(w, t.Bad) : new())); }
         bool New(Wish w) => seen.Add($"{w with { Bot = Array.Empty<double>(), Ease = null }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))} {string.Join(' ', w.Ease ?? Array.Empty<(int, bool, double, bool, double)>())}");
         var first = new Wish(new double[ln.Spans.Count]); New(first); Go(first);
         for (int n = 0; n < 16 && tried[best].Bad > 0; n++)
@@ -116,7 +116,9 @@ public static class BeamDetailer
             if (tried.Where(t => t.Bad == tried[best].Bad).SelectMany(t => t.Next).FirstOrDefault(New) is not { } next) break;
             Go(next); if (tried[^1].Bad < tried[best].Bad) best = tried.Count - 1;
         }
-        if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes); return tried[^1].Bad;
+        if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes);
+        if (!manual) BeamTidy.Run(p, ln, r, () => Weight(ln.Spans.Where(s => s.El.Ground is null).SelectMany(s => Checks.Checker.BeamSpan(p, ln, s, r).Lines.Where(l => !l.Ok)).ToList()), tried[^1].Bad);
+        return tried[^1].Bad;
     }
     const string Tight = "Hapësira e lirë ndërmjet shufrave", CornerBar = "Një shufër në çdo kënd të stafës";
 
@@ -232,6 +234,8 @@ public static class BeamDetailer
                 foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99 && (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1) is var more && Bars(more, diaBot) <= 2 * PerRow(s, diaBot)) { grip = true; hold[i] = Math.Max(hold[i], more); } }
             }
             var big = new[] { 20, 25 }.Where(d => d > main).ToList();
+            // momenti i vlerësuar që skaji nuk e mban shkon te mesi para se shufrat të hollohen: Ø20 dhe Ø18 mbeten kryesoret
+            if (eased) res.Add(w with { Ease = ease.OrderBy(x => x.Key).Select(x => (x.Key.Span, x.Key.Left, x.Value.K, x.Value.Elastic, x.Value.Gain)).ToArray() });
             if (Has(Tight))
             {
                 if (!w.Stack) res.Add(w with { Stack = true });
@@ -248,7 +252,6 @@ public static class BeamDetailer
             }
             if (grip) res.Add(w with { Bot = hold });
             if (thin && leg <= 0) res.AddRange(r.BeamDia.Where(d => d < main).OrderByDescending(d => d).Select(d => w with { Dia = d }));
-            if (eased) res.Add(w with { Ease = ease.OrderBy(x => x.Key).Select(x => (x.Key.Span, x.Key.Left, x.Value.K, x.Value.Elastic, x.Value.Gain)).ToArray() });
             return res;
         }
         /// <summary>Ø i hekurit të vazhduar poshtë.</summary>

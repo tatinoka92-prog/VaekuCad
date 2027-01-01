@@ -15,14 +15,20 @@ public class DigTests
     static readonly DigSoil Sand = new("s", 18, 30, 0, 30000, 0, 100);
     static List<(double, double, DigSoil)> Soil => new() { (0, 1000, Sand) };
 
+    /// <summary>Ndërtesa e planeve me radier drejtkëndësh: gropa me katër anë (me L-në nën muret e rampës do të kishte gjashtë).</summary>
+    static VkProject Plans()
+    {
+        var p = Demo.Plans(); var f = p.Elements.Single(e => e.Id == "F1"); double z = f.Outline[0].Z; f.Outline = new() { new(-1200, -1200, z), new(30600, -1200, z), new(30600, 16700, z), new(-1200, 16700, z) }; return p;
+    }
+
     static Dig Pit(double h = 3700, double? water = null, string soil = "argjilë e ngurtë")
     {
-        var g = Dig.AroundRaft(Demo.Plans(), R)!; g.Id = "g1"; g.Bottom = g.Ground - h; g.Water = water is { } w ? g.Ground - w : null; g.Soil = new() { new DigLayer { Soil = soil } }; return g.Tidy();
+        var g = Dig.AroundRaft(Plans(), R)!; g.Id = "g1"; g.Bottom = g.Ground - h; g.Water = water is { } w ? g.Ground - w : null; g.Soil = new() { new DigLayer { Soil = soil } }; return g.Tidy();
     }
     static void Near(double a, double b) => Assert.InRange(b, a - 2e4, a + 2e4);
     static PlanEditor Ed(string level = "")
     {
-        var p = Demo.Plans(); var s = new PlanSession(p, new PlanFile(), null, R); var ed = new PlanEditor(s, s.Live.Levels.OrderBy(l => l.Elev).First(l => level.Length == 0 || l.Name == level)) { SnapOn = false, TrackOn = false }; return ed;
+        var p = Plans(); var s = new PlanSession(p, new PlanFile(), null, R); var ed = new PlanEditor(s, s.Live.Levels.OrderBy(l => l.Elev).First(l => level.Length == 0 || l.Name == level)) { SnapOn = false, TrackOn = false }; return ed;
     }
 
     // ================================================================= llogaritja
@@ -66,8 +72,8 @@ public class DigTests
     [Fact]
     public void Secant_piles_bite_and_alternate()
     {
-        var g = Pit(5500, 3000); for (int i = 0; i < 4; i++) { g.Sides[i].Kind = DigKind.Secant; g.Sides[i] = DigDesign.Fit(Demo.Plans(), g, i, g.Sides[i], R); }
-        var d = DigDesign.Run(Demo.Plans(), g, R); var q = d.Parts[0]; Assert.True(d.Ok, string.Join("; ", d.Parts.SelectMany(p => p.Checks).Where(c => c.Ok == false).Select(c => $"{c.Name} {c.Value} {c.Limit}")));
+        var g = Pit(5500, 3000); for (int i = 0; i < 4; i++) { g.Sides[i].Kind = DigKind.Secant; g.Sides[i] = DigDesign.Fit(Plans(), g, i, g.Sides[i], R); }
+        var d = DigDesign.Run(Plans(), g, R); var q = d.Parts[0]; Assert.True(d.Ok, string.Join("; ", d.Parts.SelectMany(p => p.Checks).Where(c => c.Ok == false).Select(c => $"{c.Name} {c.Value} {c.Limit}")));
         // një me armim, një pa; hapi më i vogël se diametri, edhe në fund mbeten të kafshuara (0.5 % larg vertikales secila)
         Assert.True(q.Step <= 0.85 * q.D); Assert.True(q.D - q.Step - 2 * 0.005 * q.Wall * 1000 > 0);
         for (int i = 1; i < q.Piles.Count; i++) Assert.NotEqual(q.Piles[i - 1].Steel, q.Piles[i].Steel);
@@ -81,7 +87,7 @@ public class DigTests
     [InlineData(DigKind.Diaphragm)] [InlineData(DigKind.SheetPile)] [InlineData(DigKind.Micropiles)] [InlineData(DigKind.Jet)] [InlineData(DigKind.Nails)] [InlineData(DigKind.Panels)]
     public void Every_method_solves_a_shallow_dry_pit(DigKind k)
     {
-        var p = Demo.Plans(); var g = Pit(); g.Sides[0].Kind = k; g.Sides[0] = DigDesign.Fit(p, g, 0, g.Sides[0], R); var q = DigDesign.Run(p, g, R).Parts[0];
+        var p = Plans(); var g = Pit(); g.Sides[0].Kind = k; g.Sides[0] = DigDesign.Fit(p, g, 0, g.Sides[0], R); var q = DigDesign.Run(p, g, R).Parts[0];
         Assert.True(q.Ok, string.Join("; ", q.Checks.Where(c => c.Ok == false).Select(c => $"{c.Name} {c.Value} {c.Limit}"))); Assert.NotEmpty(q.Label); Assert.NotEmpty(q.Phases); Assert.NotEmpty(q.Qty);
         if (g.Sides[0].Embedded) Assert.True(q.Embed >= q.Need - 0.01);
     }
@@ -89,7 +95,7 @@ public class DigTests
     [Fact]
     public void Leaking_walls_fail_under_water_and_the_program_says_why()
     {
-        var p = Demo.Plans(); var g = Pit(6000, 2000, "rërë mesatare"); foreach (var k in new[] { DigKind.Berlin, DigKind.Tangent, DigKind.Spaced, DigKind.Slope })
+        var p = Plans(); var g = Pit(6000, 2000, "rërë mesatare"); foreach (var k in new[] { DigKind.Berlin, DigKind.Tangent, DigKind.Spaced, DigKind.Slope })
         { g.Sides[0].Kind = k; Assert.Contains(DigDesign.Part(p, g, 0, R).Checks, c => c.Name.StartsWith("Uji") && c.Ok != true); Assert.False(DigDesign.Suggest(g, 0).First(x => x.Kind == k).Ok); }
         Assert.True(DigDesign.Suggest(g, 0)[0].Kind is DigKind.Secant or DigKind.SheetPile);
         g.Sides[0].Near = 1000; g.Sides[0].NearFloors = 5; Assert.Equal(DigKind.Secant, DigDesign.Suggest(g, 0)[0].Kind);
@@ -98,7 +104,7 @@ public class DigTests
     [Fact]
     public void Deeper_pit_needs_a_longer_wall_and_anchors()
     {
-        var p = Demo.Plans(); double last = 0; foreach (double h in new[] { 3000.0, 5500, 8000 }) { var g = Pit(h); g.Sides[0] = DigDesign.Fit(p, g, 0, g.Sides[0], R); var q = DigDesign.Part(p, g, 0, R); Assert.True(q.Wall > last); last = q.Wall; if (h > 5000) Assert.NotEmpty(q.Ties); }
+        var p = Plans(); double last = 0; foreach (double h in new[] { 3000.0, 5500, 8000 }) { var g = Pit(h); g.Sides[0] = DigDesign.Fit(p, g, 0, g.Sides[0], R); var q = DigDesign.Part(p, g, 0, R); Assert.True(q.Wall > last); last = q.Wall; if (h > 5000) Assert.NotEmpty(q.Ties); }
         // konsol i kërkuar me dorë: mbetet pa ankera edhe kur nuk kalon
         var c = Pit(8000); c.Sides[0].Held = DigHold.None; Assert.Equal(DigHold.None, DigDesign.Fit(p, c, 0, c.Sides[0], R).Hold);
     }
@@ -124,9 +130,11 @@ public class DigTests
     [Fact]
     public void Pit_goes_around_the_raft_with_working_space()
     {
-        var p = Demo.Plans(); var g = Dig.AroundRaft(p, R)!; Assert.True(Geo.Area(g.P) > 0); Assert.Equal(4, g.P.Count); Assert.InRange(g.Room(p)!.Value, R.DigSpace - 2, R.DigSpace + 2);
+        var p = Plans(); var g = Dig.AroundRaft(p, R)!; Assert.True(Geo.Area(g.P) > 0); Assert.Equal(4, g.P.Count); Assert.InRange(g.Room(p)!.Value, R.DigSpace - 2, R.DigSpace + 2);
         double low = Dig.Base(p).Min(e => e.Outline[0].Z - e.B); Assert.Equal(low - R.DigLean, g.Bottom, 0); Assert.Equal("", g.Error);
         Assert.Null(Dig.AroundRaft(new VkProject(), R));
+        // radieri L: gropa ndjek edhe krahun e rampës, me të njëjtën hapësirë pune
+        var l = Demo.Plans(); var h = Dig.AroundRaft(l, R)!; Assert.Equal(6, h.P.Count); Assert.InRange(h.Room(l)!.Value, R.DigSpace - 2, R.DigSpace + 2); Assert.Equal("", h.Error);
     }
 
     [Fact]
@@ -200,7 +208,7 @@ public class DigTests
     public void Pile_bars_stay_within_20_cm_of_each_other(double dia)
     {
         // EC2 9.8.5(3): ≥ 6 shufra, largësia e lirë ≤ 200 mm në perimetër; As ≥ tab. 9.6N
-        var p = Demo.Plans(); var g = Dig.AroundRaft(p, R)!.Tidy(); foreach (var s in g.Sides) { s.Kind = DigKind.Secant; s.Auto = false; s.D = dia; s.Step = 0.8 * dia; s.Len = 9000; }
+        var p = Plans(); var g = Dig.AroundRaft(p, R)!.Tidy(); foreach (var s in g.Sides) { s.Kind = DigKind.Secant; s.Auto = false; s.D = dia; s.Step = 0.8 * dia; s.Len = 9000; }
         var q = DigDesign.Run(p, g, R).Parts[0]; double rad = dia / 2 - R.PileCover - (dia <= 600 ? 8 : dia <= 1000 ? 10 : 12) - q.Dia / 2, free = 2 * Math.PI * rad / q.Bars - q.Dia;
         Assert.True(q.Bars >= 6 && free is >= 79 and <= 201, $"{q.Steel}: {free:0} mm"); Assert.True(q.Bars * Urim.Area(q.Dia) >= PileDesign.AsMinPile(dia) - 1, q.Steel);
         g.Sides[0].Bars = "6Ø28"; if (dia >= 1000) Assert.Contains(DigDesign.Run(p, g, R).Parts[0].Checks, c => c.Name == "Mes shufrave" && c.Ok == false);
@@ -209,7 +217,7 @@ public class DigTests
     [Fact]
     public void Claude_makes_changes_and_removes_a_pit()
     {
-        var p = Demo.Plans(); var s = new PlanSession(p, new PlanFile(), null, R); string low = s.Live.Levels.OrderBy(l => l.Elev).First().Name;
+        var p = Plans(); var s = new PlanSession(p, new PlanFile(), null, R); string low = s.Live.Levels.OrderBy(l => l.Elev).First().Name;
         (bool Ok, string Text) Go(string js) => PlanScript.Run(s, (System.Text.Json.Nodes.JsonArray)System.Text.Json.Nodes.JsonNode.Parse(js)!, low);
         var a = Go("""[{"do":"dig","depth":550,"water":300,"soil":[{"name":"mbushje","t":150},{"name":"argjilë e ngurtë","phi":26,"e":25}],"sides":[{"side":0,"kind":"secant"},{"side":2,"near":150,"floors":5}]}]"""); Assert.True(a.Ok, a.Text);
         var d = Assert.Single(s.Notes.Digs); Assert.Equal(5500, d.H, 0); Assert.Equal(d.Ground - 3000, d.Water!.Value, 0); Assert.All(d.Sides, x => Assert.Equal(DigKind.Secant, x.Kind)); Assert.True(d.Sides[1].HasNear); Assert.Equal(26, d.Soil[1].Values.Phi); Assert.Contains("ana 4", a.Text); Assert.Contains("| kalon |", a.Text);
@@ -228,7 +236,7 @@ public class DigTests
     [InlineData("Secant,Diaphragm,Berms,SheetPile", 8000, 0, "Struts,Slabs")]
     public void Sheets_show_plan_and_sections_without_clashes(string kinds, double h, double water, string holds)
     {
-        var p = Demo.Plans(); var g = Pit(h, water > 0 ? water : null, "argjilë mesatare"); g.Soil.Insert(0, new DigLayer { Soil = "mbushje", T = 1500 }); var ks = kinds.Split(',').Select(Enum.Parse<DigKind>).ToArray(); var hs = holds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Enum.Parse<DigHold>).ToArray();
+        var p = Plans(); var g = Pit(h, water > 0 ? water : null, "argjilë mesatare"); g.Soil.Insert(0, new DigLayer { Soil = "mbushje", T = 1500 }); var ks = kinds.Split(',').Select(Enum.Parse<DigKind>).ToArray(); var hs = holds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Enum.Parse<DigHold>).ToArray();
         for (int i = 0; i < 4; i++) { g.Sides[i].Kind = ks[i]; if (i < hs.Length) g.Sides[i].Held = hs[i]; if (i == 0) { g.Sides[i].Near = 2000; g.Sides[i].NearFloors = 4; } g.Sides[i] = DigDesign.Fit(p, g, i, g.Sides[i], R); }
         var n = new PlanNotes(); n.Digs.Add(g); var log = new List<string>(); var l = Pipeline.DigSheets(p, R, log, 1, new SheetOptions { Plan = n });
         Assert.True(l.Count >= 6); Assert.Equal(5, l.Count(s => s.Page is null)); Assert.Equal(DetailPage.Dig, l[5].Page); Assert.Equal("K-GR-06", l[5].Code); Assert.Equal("K-GR-01", l[0].Code); Assert.Contains("PLANI I GËRMIMIT", l[0].Title); Assert.Single(log); Assert.All(l.Skip(1).Take(4), s => Assert.StartsWith("PRERJA", s.Title));
@@ -241,7 +249,7 @@ public class DigTests
 
     static (VkProject P, SheetOptions O, Dig G) Sheeted(DigKind k, double h = 5500, DigHold? hold = null)
     {
-        var p = Demo.Plans(); var g = Pit(h); for (int i = 0; i < g.Sides.Count; i++) { g.Sides[i].Kind = k; if (hold is { } x) g.Sides[i].Held = x; g.Sides[i] = DigDesign.Fit(p, g, i, g.Sides[i], R); } var n = new PlanNotes(); n.Digs.Add(g); return (p, new SheetOptions { Plan = n }, g);
+        var p = Plans(); var g = Pit(h); for (int i = 0; i < g.Sides.Count; i++) { g.Sides[i].Kind = k; if (hold is { } x) g.Sides[i].Held = x; g.Sides[i] = DigDesign.Fit(p, g, i, g.Sides[i], R); } var n = new PlanNotes(); n.Digs.Add(g); return (p, new SheetOptions { Plan = n }, g);
     }
     static List<Sheet> Gr(VkProject p, SheetOptions o) => Pipeline.DigSheets(p, R, new(), 1, o);
     static List<string> Ids(SheetOptions o) { var c = o.Copy(); c.Plan = o.Plan; c.Settle(); return c.Details.Where(d => d.Sheet == DetailPage.Dig).Select(d => d.Detail).ToList(); }
@@ -301,6 +309,6 @@ public class DigTests
     [Fact]
     public void Setting_out_is_only_for_the_base()
     {
-        var p = Demo.Plans(); Pipeline.Detail(p, R, new List<string>()); var l = Pipeline.SettingOutSheets(p, R, new List<string>(), 1, new SheetOptions()); Assert.NotEmpty(l); Assert.Equal("PIKETIMI 1", l[0].Key); Assert.Contains("PIKETIMI", l[0].Title); Assert.Contains("(THEMELI)", l[0].Title); Assert.Single(l, s => s.Title.StartsWith("PLANI I PIKETIMIT", StringComparison.Ordinal));
+        var p = Plans(); Pipeline.Detail(p, R, new List<string>()); var l = Pipeline.SettingOutSheets(p, R, new List<string>(), 1, new SheetOptions()); Assert.NotEmpty(l); Assert.Equal("PIKETIMI 1", l[0].Key); Assert.Contains("PIKETIMI", l[0].Title); Assert.Contains("(THEMELI)", l[0].Title); Assert.Single(l, s => s.Title.StartsWith("PLANI I PIKETIMIT", StringComparison.Ordinal));
     }
 }

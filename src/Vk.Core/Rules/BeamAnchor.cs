@@ -74,11 +74,11 @@ public static class BeamAnchor
         var e = left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(e), z = sp.Plane(ln.SOf(e), -sp.H - 100).Y; return Lanes(ln, x).Any(v => Around(ln, sup, s, v, z, x.Dia, left, cover, true));
     }
 
-    /// <summary>A ka beton rreth shufrës (këmbës) te kjo pikë: anash dhe nga faqja e jashtme, sa mbulesa.</summary>
+    /// <summary>A ka beton rreth shufrës (këmbës) te kjo pikë: anash, nga faqja e jashtme dhe (këmba nën tra) nga ana e hapësirës, sa mbulesa.</summary>
     static bool Around(BeamLine ln, BeamSupport sup, double s, double v, double z, double d, bool left, double cover, bool alone = false)
     {
         double off = d / 2 + Math.Min(20, cover), far = left ? -off : off;
-        bool In(double a, double b) => ln.Solid(sup, a, b, z, alone); return In(s, v + off) && In(s, v - off) && In(s + 0.7 * far, v + 0.7 * off) && In(s + 0.7 * far, v - 0.7 * off);
+        bool In(double a, double b) => ln.Solid(sup, a, b, z, alone); return In(s, v + off) && In(s, v - off) && In(s + 0.7 * far, v + 0.7 * off) && In(s + 0.7 * far, v - 0.7 * off) && (alone || In(s - far, v));
     }
 
     /// <summary>

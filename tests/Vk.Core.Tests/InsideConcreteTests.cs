@@ -58,7 +58,7 @@ public class InsideConcreteTests(ITestOutputHelper output)
     }
 
     /// <summary>Shufrat me mbulesë nën <paramref name="least"/> mm (0 = vetëm ato që dalin nga betoni), një rresht për çdo bashkësi.</summary>
-    static List<string> Faults(VkProject p, Urim r, double least = 0)
+    internal static List<string> Faults(VkProject p, Urim r, double least = 0)
     {
         const double cell = 2000; var grid = new Dictionary<(int, int), List<Mass>>(); var all = Concrete(p, r); var res = new List<string>();
         bool In(P3 q)
@@ -139,12 +139,20 @@ public class InsideConcreteTests(ITestOutputHelper output)
         var p = Wide(250, b, h); var r = Urim.Default.Copy(); Pipeline.Detail(p, r, new List<string>()); var bad = Faults(p, r, 15); foreach (var x in bad) output.WriteLine(x); Assert.Empty(bad);
         // kolonat e njëjta marrin të njëjtat shufra, kudo që janë
         static string Key(Element e) => string.Join("|", e.Rebar.Select(x => $"{x.Part} {x.Dia} {x.Count} {x.Length:0}").OrderBy(x => x)); Assert.Single(p.Of(Cat.Column).Select(Key).Distinct());
+        // gjatësia në numër fiks, këmba në centimetra të plotë; deri te Ø20 këmba rri te e njëjta kuotë (30 + 320, jo 31 + 319 sipas diametrit)
+        foreach (var x in p.Of(Cat.Column).SelectMany(e => e.Rebar).Where(x => x.Role == BarRole.Long && x.Curve.Count >= 3))
+        {
+            var (q0, q1) = x.Curve[0].Z > x.Curve[^1].Z ? (x.Curve[1], x.Curve[0]) : (x.Curve[^2], x.Curve[^1]); if (Math.Abs(q0.Z - q1.Z) > 1) continue;
+            double leg = Math.Round((q1.XY - q0.XY).Len); output.WriteLine($"{x.Part} Ø{x.Dia} L={x.Length:0} këmba {leg:0}"); Assert.Equal(0, leg % 10); Assert.Equal(0, Math.Round(x.Length) % r.LengthStep); double top = p.Of(Cat.Column).Max(e => e.P2.Z); if (x.Dia <= 20) { double low = Math.Round(top - p.Info.CoverColumn - q0.Z); Assert.InRange(low, 0, 50); Assert.Equal(0, low % 10); }
+        }
     }
 
     [Theory]
     [InlineData(900)]
     [InlineData(1200)]
     [InlineData(1500)]
+    [InlineData(1380)]
+    [InlineData(1730)]
     public void TheLastStirrupOfAShortColumnIsInTheColumn(double height)
     {
         var p = new VkProject(); p.Levels.AddRange(new[] { new Level { Name = "THEMELI", Elev = -height }, new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3000 } });
@@ -155,6 +163,8 @@ public class InsideConcreteTests(ITestOutputHelper output)
         var z = low.Rebar.Where(x => x.Role == BarRole.Stirrup).SelectMany(x => new[] { x.Curve[0].Z, x.Curve[0].Z + x.Dist.Z }).ToList(); Assert.NotEmpty(z); Assert.InRange(z.Min(), -height - 600, 0); Assert.InRange(z.Max(), -height, 0);
         // pa boshllëk te maja: stafa e fundit deri 15 cm nga nyja
         Assert.True(z.Max() >= -150 - 1, $"stafa e fundit te {z.Max():0}");
+        // zonat e stafave në numra fiks (me hapin 7.5 cm edhe gjysmë centimetri, p.sh. 13×7.5 = 97.5)
+        foreach (var q in Columns.StirrupZones(Columns.Stacks(p, r).Single().Storeys[0])) Assert.Equal(0, Math.Round(q.Z1 - q.Z0) % 25);
     }
 
     // ------------------------------------------------------------------------------------------------ themelet

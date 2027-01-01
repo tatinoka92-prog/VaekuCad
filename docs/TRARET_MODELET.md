@@ -285,7 +285,7 @@ Skema tipike në Shqipëri dhe në Evropë:
 2. Kur edhe një hapësirë e vetme e kalon 12 m, mbivendosja vihet në 1/3 e mesme të asaj hapësire (paralajmërim).
 3. **Shufrat lart të vazhdueshme.** Mbivendosja në mes të hapësirës, jashtë shtesave të mbështetjes.
 4. Kur ka ≥ 4 shufra, mbivendosjet e shufrave fqinje mund të zhvendosen ≥ 0.3·l0 ose të kalojnë në hapësira të ndryshme (opsion; atëherë α6 = 1.4).
-5. Gjatësitë rrumbullakohen lart në 5 cm. Copat e njëjta marrin të njëjtin pozicion. Stafat e njëjta në vende të ndryshme të prerjes (dy të brendshmet e traut 70 cm) janë një pozicion me sasinë e të gjithave.
+5. Gjatësitë rrumbullakohen lart në 5 cm. Copat e njëjta marrin të njëjtin pozicion. Stafat e njëjta në vende të ndryshme të prerjes (dy të brendshmet e traut 70 cm) janë një pozicion me sasinë e të gjithave. Te kolona e pjerrët, e rrumbullakët ose te qoshja e dy mureve betoni mbaron për çdo shufër në një vend tjetër: shufrat e së njëjtës pjesë që do ndryshonin deri 20 cm mbarojnë bashkë, te më e shkurtra, me të njëjtën këmbë, kur mbeten në beton dhe asnjë kontroll i traut nuk prishet. Këmba mbetet më e gjatë vetëm aty ku poshtë ka mur ose kolonë dhe ankorimi e kërkon.
 6. Kthimet në skaje: 45 cm për trarët 50 cm (praktikë VAEKU / Objekti D).
 
 **Si e bën pluginu:** ndjek skemën dhe algoritmin më lart. Shtesat mbi mbështetje vizatohen si pozicione të veçanta, të kuotuara nga aksi. Mbivendosjet kuotohen me l0.

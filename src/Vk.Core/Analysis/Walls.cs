@@ -742,13 +742,16 @@ public static class Walls
 
     static bool CoreWord(WallStack s) => CoreWords.Any(w => Words(s).Contains(w));
 
-    /// <summary>Kafazi: sipas emrit, ose të paktën 3 mure të lidhura (U ose kuti) me përmasa ashensori në plan (<paramref name="shape"/>).</summary>
+    /// <summary>
+    /// Kafazi: sipas emrit, ose të paktën 3 mure të lidhura (U ose kuti) me përmasa ashensori në plan (<paramref name="shape"/>). Muret që vetëm vazhdojnë
+    /// njëri-tjetrin (I: harku i rampës me copat e drejta) nuk bëjnë kafaz.
+    /// </summary>
     static bool IsCore(List<WallStack> l, out bool shape)
     {
         var u = l[0].U;
         var bb = Box.Empty;
         foreach (var s in l) foreach (var q in s.Outline(s.Base)) bb.Add(new P2(q.Dot(u), q.Dot(u.Perp)));
-        shape = l.Count >= 3 && bb.W is >= 1200 and <= 5500 && bb.H is >= 1200 and <= 5500 && l.Count(s => s.Joints.Count >= 1) >= 3;
+        shape = l.Count >= 3 && bb.W is >= 1200 and <= 5500 && bb.H is >= 1200 and <= 5500 && l.Count(s => s.Joints.Any(j => j.Kind != "I")) >= 3;
         return shape || l.Any(CoreWord);
     }
 

@@ -83,6 +83,17 @@ public class SpecialSheetsTests
         Assert.Empty(Faults(s, "K-RA K-SP", 0.1));
     }
 
+    /// <summary>Muri anësor i rampës me hark (copë e drejtë, hark, copë e drejtë) vazhdon vetë: është mur kundër dheut, jo kafaz ashensori, sado i vogël të jetë.</summary>
+    [Theory]
+    [InlineData(300, 765)]
+    [InlineData(400, 815)]
+    public void TheSideWallsOfACurvedRampAreNotALiftCore(int width, int radius)
+    {
+        var s = Frame(1);
+        Must(s, $"{{\"do\":\"add_ramp\",\"shape\":\"corner\",\"points\":[[1900,20],[1900,690],[2570,690]],\"width\":{width},\"t\":30,\"radius\":{radius},\"walls\":\"both\",\"wall\":30}}", "PERDHE");
+        var w = Vk.Core.Analysis.Walls.Build(s.Live, s.Rules, true); Assert.Empty(w.Cores); Assert.Contains(w.Stacks, x => x.Joints.Any(j => j.Kind == "I")); Assert.DoesNotContain(w.Assemblies, a => a.Mark.StartsWith("KAFAZ"));
+    }
+
     /// <summary>Hapja e shkallës mbaron te trau mes pushimit: përmasa e saj dhe kuota e pushimit gjejnë secila vendin e vet.</summary>
     [Theory]
     [InlineData(135, 60)]

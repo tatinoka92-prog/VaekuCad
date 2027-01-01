@@ -428,7 +428,8 @@ public static class ColumnDetailer
             else
             {
                 double hook = r.ColumnTop == "drejt" ? 0 : r.TopHook(d);
-                double zk = hook > 0 ? zTop - d / 2.0 : zTop;      // kthimi horizontal ka mbi vete gjithë mbulesën
+                // mbi kthimin horizontal mbetet mbulesa pa shmangien e lejuar 10 mm (EC2 4.4.1.3): deri Ø20 maja rri te mbulesa, që gjatësitë të dalin numra fiks
+                double zk = hook > 0 && d > 20 ? zTop - 10 : zTop;
                 double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * Columns.InJoint(r, st).Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zk) + hook;
                 if (hook > 0)
                 {
@@ -1183,9 +1184,11 @@ public static class ColumnDetailer
             double sa = Math.Min(z.SCrit, Math.Min(sTop, sJ));
             if (zones.Count == 0)
             {
-                // stafa e fundit rri te zD: kur hapi nuk e ndan saktë lartësinë, hapësira e fundit del më e vogël (stafa nuk del nga betoni)
-                int c = (int)Math.Floor((zD - zA) / sa + 1e-9); double e0 = zA + c * sa;
-                zones.Add((zA, e0, sa, "kritike")); if (zD - e0 >= 50) zones.Add((zD, zD, sa, "kritike"));
+                // kur hapi nuk e ndan saktë lartësinë, stafa e fundit mbetet në beton: kolona që vazhdon e mban deri te kuota e katit, përndryshe deri te mbulesa;
+                // kur as atje nuk nxë, hapësira e fundit del më e vogël (gjatësia e zonës në shumëfish të 5 cm)
+                double most = idx0 + 1 < s.Storeys.Count ? st.Z1 - 10 : Math.Max(zD, st.Z1 - p.Info.CoverColumn - d / 2.0);
+                int c = (int)Math.Ceiling((zD - zA) / sa - 1e-9); if (zA + c * sa > most) c--; double e0 = zA + c * sa, zL = zA + Num.Down(most - zA, 50);
+                zones.Add((zA, e0, sa, "kritike")); if (zL - e0 >= 50) zones.Add((zL, zL, sa, "kritike"));
             }
             else
             {

@@ -1019,7 +1019,7 @@ public static class BeamSheet
         // kuota e mbivendosjes me copën para saj, në rreshtin e copës
         (double, double)? LapOf(Piece pc, params List<Piece>[] seqs)
         {
-            foreach (var q in seqs) if (q.IndexOf(pc) is var i && i > 0 && q[i - 1].B - pc.A >= 5 && pc.A >= W(pc).Lo - 0.5 && q[i - 1].B <= W(q[i - 1]).Hi + 0.5) return (X(pc.A), X(q[i - 1].B));
+            foreach (var q in seqs) if (q.IndexOf(pc) is var i && i > 0 && LapWith(q, i) is var j && j >= 0 && pc.A >= W(pc).Lo - 0.5 && q[j].B <= W(q[j]).Hi + 0.5) return (X(pc.A), X(q[j].B));
             return null;
         }
         double yb0 = yBelow - 3.6;
@@ -1255,19 +1255,30 @@ public static class BeamSheet
         d.T(new P2(ha == HA.Left ? tx + 1.2 : tx - 1.2, y - 0.2), 1.8, Num.Level(z), Layers.Text, ha, VA.Bottom);
     }
 
+    /// <summary>
+    /// Copa para kësaj me të cilën mbivendoset (−1: asnjë). Shufrat paralele të së njëjtës pjesë, me gjatësi pak të ndryshme (kolona e pjerrët), nuk janë
+    /// mbivendosje.
+    /// </summary>
+    static int LapWith(List<Piece> seq, int i)
+    {
+        for (int j = i - 1; j >= 0; j--)
+            if (Math.Min(seq[j].B, seq[i].B) - seq[i].A is var o && o >= 5 && o < 0.6 * Math.Min(seq[j].B - seq[j].A, seq[i].B - seq[i].A)) return j;
+        return -1;
+    }
+
     /// <summary>Mbivendosjet e copave njëpasnjëshme (rreshti i copës së dytë), me vijë të hollë nga skaji i copës së parë.</summary>
     static void LapDims(Drawing d, List<Piece> seq, Func<int, double> yOf, Func<double, double> X, int es, Func<Piece, (double Lo, double Hi)> win)
     {
         for (int i = 1; i < seq.Count; i++)
         {
-            double a = seq[i].A, b = seq[i - 1].B;
-            if (b - a < 5 || a < win(seq[i]).Lo - 0.5 || b > win(seq[i - 1]).Hi + 0.5) continue;
+            int j = LapWith(seq, i); if (j < 0) continue; double a = seq[i].A, b = seq[j].B;
+            if (a < win(seq[i]).Lo - 0.5 || b > win(seq[j]).Hi + 0.5) continue;
             // copat në kuota të ndryshme (ndryshimi i lartësisë së trarit) ankorohen në mbështetje: nuk është mbivendosje
-            if (Math.Abs(Flat(seq[i]) - Flat(seq[i - 1])) > 2 * seq[i].Dia + 10) continue;
-            double y1 = yOf(i), y0 = yOf(i - 1);
+            if (Math.Abs(Flat(seq[i]) - Flat(seq[j])) > 2 * seq[i].Dia + 10) continue;
+            double y1 = yOf(i), y0 = yOf(j);
             // vija e skajit të copës së parë deri te rreshti i copës së dytë
             d.L(new P2(X(b), y0), new P2(X(b), y1), Layers.Thin);
-            d.L(new P2(X(a), yOf(i - 1)), new P2(X(a), y1), Layers.Thin);
+            d.L(new P2(X(a), y0), new P2(X(a), y1), Layers.Thin);
             d.Add(new Dim(new P2(X(a), y1), new P2(X(b), y1), -3.4, es, Layers.Dim));
         }
     }
