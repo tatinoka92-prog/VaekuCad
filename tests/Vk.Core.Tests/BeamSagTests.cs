@@ -57,6 +57,19 @@ public class BeamSagTests
         Assert.InRange(c.Sag!.Flange, 1050, 1300);
     }
 
+    /// <summary>EC2 5.3.2.1(2), figura 5.2: l0 = 0.85·l te hapësira e skajit dhe 0.7·l te ajo e brendshme, në të dy drejtimet e njësoj.</summary>
+    [Fact]
+    public void The_slab_that_works_with_an_inner_span_is_narrower_than_at_the_end_span()
+    {
+        var p = new VkProject(); p.Levels.Add(new Level { Name = "KATI 0", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3000 });
+        foreach (double y in new[] { 0.0, 5000 }) for (int i = 0; i < 4; i++) p.Elements.Add(new Element { Id = $"C{i}{y}", Cat = Cat.Column, B = 400, H = 400, P1 = new P3(6000 * i, y, 0), P2 = new P3(6000 * i, y, 3000) });
+        foreach (double y in new[] { 0.0, 5000 }) for (int i = 0; i < 3; i++) p.Elements.Add(new Element { Id = $"B{i}{y}", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(6000 * i, y, 3000), P2 = new P3(6000 * i + 6000, y, 3000) });
+        p.Elements.Add(new Element { Id = "S", Cat = Cat.Slab, B = 200, Outline = new() { new(0, 0, 3000), new(18000, 0, 3000), new(18000, 5000, 3000), new(0, 5000, 3000) } });
+        Pipeline.Detail(p, R(), new List<string>()); var c = Checker.Run(p, R(), Cat.Beam); double Beff(int i) => c.Single(x => x.Ids.Contains($"B{i}0")).Sag!.Flange;
+        // drita 5.6 m; fusha 4.7 m mes trarëve: beff,i = min(0.2·(4700/2) + 0.1·l0; 0.2·l0), hapi i leximit 10 cm
+        Assert.Equal(Beff(0), Beff(2), 0); Assert.InRange(Beff(0), 470 + 476 - 12, 470 + 476 + 12); Assert.InRange(Beff(1), 784 - 2, 784 + 2);
+    }
+
     [Fact]
     public void A_cantilever_is_measured_at_its_tip_with_twice_its_length()
     {

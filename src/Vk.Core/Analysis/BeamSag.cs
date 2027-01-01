@@ -83,7 +83,7 @@ public static class BeamSag
     /// <summary>Pjesa e soletës në çdo anë që shtypet bashkë me traun: gjerësia beff,i = min(0.2·bi + 0.1·l0; 0.2·l0; bi) dhe trashësia (EC2 5.3.2.1).</summary>
     static List<(double W, double H)> Flange(VkProject p, BeamLine ln, BeamSpan sp, Urim r)
     {
-        var res = new List<(double, double)>(); if (sp.Cantilever || sp.Sloped) return res; double l0 = (sp.Left!.S > ln.S0 + 1 && sp.I > 0 ? 1 : 0) + (sp.I < ln.Spans.Count - 1 ? 1 : 0) switch { 2 => 0.7, 1 => 0.85, _ => 1.0 } * sp.Ln, far = 6000, top = sp.TopAt(sp.Mid);
+        var res = new List<(double, double)>(); if (sp.Cantilever || sp.Sloped) return res; double l0 = ((sp.Left!.S > ln.S0 + 1 && sp.I > 0 ? 1 : 0) + (sp.I < ln.Spans.Count - 1 ? 1 : 0)) switch { 2 => 0.7, 1 => 0.85, _ => 1.0 } * sp.Ln, far = 6000, top = sp.TopAt(sp.Mid);
         var c = ln.A + ln.U * sp.Plane(sp.Mid, 0).X; var n = ln.U.Perp; P2 lo = new(Math.Min(c.X - Math.Abs(n.X) * far, c.X), Math.Min(c.Y - Math.Abs(n.Y) * far, c.Y)), hi = new(c.X + Math.Abs(n.X) * far, c.Y + Math.Abs(n.Y) * far);
         bool Near(IEnumerable<P2> o) { double x0 = o.Min(q => q.X), x1 = o.Max(q => q.X), y0 = o.Min(q => q.Y), y1 = o.Max(q => q.Y); return x0 <= hi.X && x1 >= lo.X && y0 <= hi.Y && y1 >= lo.Y; }
         var slabs = p.Of(Cat.Slab).Where(s => s.Outline.Count > 2 && Math.Abs(s.Outline.Max(q => q.Z) - top) <= 50).Select(s => (E: s, O: s.Outline.Select(q => q.XY).ToList())).Where(s => Near(s.O)).ToList(); if (slabs.Count == 0) return res;
