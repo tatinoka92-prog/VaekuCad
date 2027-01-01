@@ -30,6 +30,12 @@ public sealed class BeamDemand
     public double PerKn { get; init; }
     /// <summary>Pjesa e dritës me stafa të dendura te çdo skaj (<see cref="Urim.BeamDenseFraction"/>): kufiri mes prerjes së skajeve dhe të mesit.</summary>
     public double Dense { get; init; } = 0.25;
+    /// <summary>Momenti i vlerësuar i skajit i ulur, se shufrat nuk e ankorojnë dot (<see cref="BeamGravity.Ease"/>): nga–deri përgjatë linjës dhe sa pjesë mbeti.</summary>
+    public IReadOnlyList<(double S0, double S1, double K)> Eased { get; private init; } = Array.Empty<(double, double, double)>();
+
+    /// <summary>E njëjta kërkesë me momentet e lehtësuara dhe me momentin Mq për plasaritjen.</summary>
+    internal BeamDemand With(IReadOnlyList<(double, double, double)> eased, double[] mq) =>
+        new() { S = S, MMax = MMax, MMin = MMin, Mq = mq, Own = Own, V = V, Vg = Vg, T = T, AsTop = AsTop, AsBot = AsBot, Quake = Quake, PerKn = PerKn, Dense = Dense, Eased = eased };
 
     /// <summary>Vlera më e madhe e një madhësie ndërmjet dy vendeve, me interpolim te kufijtë.</summary>
     public static double Peak(double[] s, double[] v, double a, double b)
@@ -267,15 +273,15 @@ public static class ForceDesign
     /// <param name="est">Nga vlerësimi i ngarkesave (<see cref="Element.Gravity"/>) në vend të forcave të analizës.</param>
     internal static SpanReq? Span(BeamLine ln, BeamSpan sp, bool est = false)
     {
-        double a = sp.Face0, b = sp.Face1, q1 = a + (b - a) / 4, q3 = b - (b - a) / 4; if (b - a < 1) return null; double[] top = new double[3], bot = new double[3], v = new double[3], g = new double[3]; double mt = 0, mb = 0, t = 0, kn = 0; bool any = false, quake = false;
+        double a = sp.Face0, b = sp.Face1, q1 = a + (b - a) / 4, q3 = b - (b - a) / 4; if (b - a < 1) return null; double[] top = new double[3], bot = new double[3], v = new double[3], g = new double[3]; double mt = 0, mb = 0, t = 0, kn = 0, ease = 1; bool any = false, quake = false;
         foreach (var e in ln.Elements)
         {
-            if ((est ? e.Gravity : e.Req?.Beam) is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; var s = d.S.Select(x => s0 + (s1 - s0) * x / l).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; any = true; quake |= d.Quake; kn = Math.Max(kn, d.PerKn);
+            if ((est ? e.Gravity : e.Req?.Beam) is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; var s = d.S.Select(x => s0 + (s1 - s0) * x / l).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; any = true; quake |= d.Quake; foreach (var q in d.Eased) if (q.S0 < (a + b) / 2 && q.S1 > (a + b) / 2) ease = Math.Min(ease, q.K); kn = Math.Max(kn, d.PerKn);
             foreach (var (k, x0, x1) in new[] { (0, a, q1), (1, q1, q3), (2, q3, b) }) { void Up(double[] to, double[] of) => to[k] = Math.Max(to[k], BeamDemand.Peak(s, of, x0, x1)); Up(top, d.AsTop); Up(bot, d.AsBot); }
             double w = (b - a) * d.Dense; foreach (var (k, x0, x1) in new[] { (0, a, a + w), (1, a + w, b - w), (2, b - w, b) }) { v[k] = Math.Max(v[k], BeamDemand.Peak(s, d.V, x0, x1)); g[k] = Math.Max(g[k], BeamDemand.Peak(s, d.Vg, x0, x1)); }
             mt = Math.Max(mt, BeamDemand.Peak(s, d.MMin.Select(x => -x).ToArray(), a, b)); mb = Math.Max(mb, BeamDemand.Peak(s, d.MMax, a, b)); t = Math.Max(t, BeamDemand.Peak(s, d.T, a, b));
         }
-        if (!any) return null; var f = new SpanForce(v[0], v[1], v[2], g[0], g[1], g[2], mt, mb, t, quake); return new SpanReq(top[0], top[1], top[2], bot[0], bot[1], bot[2], f.V * kn, true) { F = f, Est = est };
+        if (!any) return null; var f = new SpanForce(v[0], v[1], v[2], g[0], g[1], g[2], mt, mb, t, quake); return new SpanReq(top[0], top[1], top[2], bot[0], bot[1], bot[2], f.V * kn, true) { F = f, Est = est, Ease = ease };
     }
 
     // ================================================================= për pamjen

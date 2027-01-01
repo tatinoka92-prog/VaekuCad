@@ -128,7 +128,7 @@ public static class RebarEditor
             // boshti i harkut dhe emri i shufrës me dorë nuk shkruhen te skedari: pa to muri me hark do të vizatohej sipas kordës
             var from = p.Elements[i].Rebar; var to = c.Elements[i].Rebar; for (int k = 0; k < from.Count && k < to.Count; k++) { to[k].Axis = from[k].Axis; to[k].AxisStep = from[k].AxisStep; to[k].Bar = from[k].Bar; }
         }
-        c.Manual = p.Manual.Clone(); c.Results = p.Results;
+        c.Manual = p.Manual.Clone(); c.Results = p.Results; c.GravityForces = p.GravityForces;
         // tipat e përbashkët (kolonat dhe trarët e njëjtë): pa ta elementi i hapur do të armohej vetëm me forcat e veta, ndryshe nga fletët
         foreach (var (k, v) in p.ColumnShare) c.ColumnShare[k] = v; foreach (var (k, v) in p.BeamKin) c.BeamKin[k] = v;
         if (chosen) foreach (var kv in p.Chosen) c.Chosen[kv.Key] = new Dictionary<string, string>(kv.Value);

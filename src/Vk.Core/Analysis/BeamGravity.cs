@@ -34,6 +34,57 @@ internal static class BeamGravity
         foreach (var (id, x) in res) want[id].Gravity = x.D; p.GravityForces = res.ToDictionary(x => x.Key, x => x.Value.M); return res.Count;
     }
 
+    /// <summary>
+    /// Ul momentin e vlerësuar sipër te skajet ku shufrat nuk e ankorojnë dot, dhe e çon te hapësira: momenti i çdo rasti × K te faqja, ndryshimi bie drejt deri te
+    /// mbështetja tjetër, prerja me të (ekuilibri mbahet). Te kolona dhe muri në drejtim të traut është rishpërndarja e EC2 5.5(4), δ ≥ 0.7, dhe plasaritja mbetet me
+    /// momentin elastik; muri tërthor dhe trau nuk e pengojnë rrotullimin, atje ndryshon vetë skema (5.3.2.2(2)).
+    /// </summary>
+    public static void Ease(VkProject p, BeamLine ln, Urim r, IReadOnlyList<(int Span, bool Left, double K, bool Elastic, double Gain)> at)
+    {
+        if (p.GravityForces is not { } raw) return; r = r.For(p.Info); var of = new List<(Element E, MemberForces M, double[] S)>();
+        foreach (var e in ln.Elements)
+        {
+            if (e.Gravity is null || !raw.TryGetValue(e.Id, out var m) || m.S.Length < 2) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? m.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; of.Add((e, m, m.S.Select(x => s0 + (s1 - s0) * x / l).ToArray()));
+        }
+        if (of.Count == 0 || at.Count == 0 && of.All(x => x.E.Gravity!.Eased.Count == 0)) return;
+        // momenti i çdo rasti te faqja që lehtësohet
+        double Face(double x, double inside, int c)
+        {
+            foreach (var (_, m, s) in of) for (int i = 0; i + 1 < s.Length; i += 2) if (Math.Min(s[i], s[i + 1]) - 1 <= x && Math.Max(s[i], s[i + 1]) + 1 >= x && ((s[i] + s[i + 1]) / 2 - x) * (inside - x) >= 0) return m.F[c][i * MemberForces.Comp + 4] + (m.F[c][(i + 1) * MemberForces.Comp + 4] - m.F[c][i * MemberForces.Comp + 4]) * (Math.Abs(s[i + 1] - s[i]) < 1 ? 0 : Math.Clamp((x - s[i]) / (s[i + 1] - s[i]), 0, 1));
+            // faqja e murit të pjerrët mund të bjerë pak para fillimit të traut: vlera te skaji i tij
+            return of.SelectMany(o => o.S.Select((s, i) => (D: Math.Abs(s - x), V: o.M.F[c][i * MemberForces.Comp + 4]))).MinBy(o => o.D).V;
+        }
+        var ends = at.Select(x => { var sp = ln.Spans[x.Span]; double a = x.Left ? sp.Face0 : sp.Face1, b = x.Left ? sp.Face1 : sp.Face0, back = x.Left ? sp.S0 : sp.S1; return (A: a, B: b, Back: back, x.K, x.Elastic, D: Enumerable.Range(0, Cases).Select(c => (1 - x.K) * Math.Max(0, -Face(a, b, c))).ToArray()); }).ToList();
+        foreach (var (e, m, s) in of)
+        {
+            var f = m.F.Select(q => (double[])q.Clone()).ToList(); var hold = new bool[s.Length]; var eased = new List<(double, double, double)>();
+            foreach (var x in ends)
+            {
+                double lo = Math.Min(x.Back, Math.Min(x.A, x.B)) - 1, hi = Math.Max(x.Back, Math.Max(x.A, x.B)) + 1; bool any = false;
+                for (int i = 0; i + 1 < s.Length; i += 2)
+                {
+                    double mid = (s[i] + s[i + 1]) / 2; if (mid < lo || mid > hi) continue; any = true; double K(double q) => Math.Clamp(1 - (q - x.A) / (x.B - x.A), 0, 1); double k0 = K(s[i]), k1 = K(s[i + 1]), dx = (m.S[i + 1] - m.S[i]) / 1000;
+                    for (int c = 0; c < Cases && c < f.Count; c++)
+                    {
+                        int a = i * MemberForces.Comp, b = (i + 1) * MemberForces.Comp; f[c][a + 4] += x.D[c] * k0; f[c][b + 4] += x.D[c] * k1; if (Math.Abs(dx) < 1e-6) continue;
+                        // shenja e prerjes lexohet nga vetë forcat: V = ±dM/dx
+                        double dv = x.D[c] * (k1 - k0) / dx * Sign(m, c); f[c][a + 2] += dv; f[c][b + 2] += dv;
+                    }
+                    if (x.Elastic) hold[i] = hold[i + 1] = true;
+                }
+                if (any) eased.Add((Math.Min(x.A, x.B), Math.Max(x.A, x.B), x.K));
+            }
+            if (ForceDesign.Beam(e, new MemberForces { S = m.S, F = f }, Mixes, 1, p.Info.CoverBeam, r, null, Weight) is not { } d || ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r, null, Weight) is not { } was) continue;
+            e.Gravity = d.With(eased, d.Mq.Select((q, i) => hold[i] && was.Mq[i] < 0 ? Math.Min(q, was.Mq[i]) : q).ToArray());
+        }
+        foreach (var sp in ln.Spans) if (sp.Req.Est && ForceDesign.Span(ln, sp, true) is { } q) sp.Req = q;
+    }
+
+    static int Sign(MemberForces m, int c)
+    {
+        double sum = 0; var v = m.F[c]; for (int i = 0; i + 1 < m.S.Length; i += 2) { int a = i * MemberForces.Comp, b = (i + 1) * MemberForces.Comp; sum += (v[a + 2] + v[b + 2]) * (v[b + 4] - v[a + 4]) * Math.Sign(m.S[i + 1] - m.S[i]); } return sum < 0 ? -1 : 1;
+    }
+
     /// <summary>Rasti i peshës vetjake të strukturës (pa shtresat dhe parapetet) dhe sa raste ka gjithsej.</summary>
     const int Weight = 4, Cases = 5;
     /// <summary>Rastet: G, Q te fushat çift, Q te fushat tek, ψ2·Q, pesha vetjake.</summary>

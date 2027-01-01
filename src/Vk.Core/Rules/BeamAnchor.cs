@@ -6,7 +6,7 @@ namespace Vk.Core.Rules;
 /// Ankorimi i shufrave të sipërme që mbarojnë në mbështetjen e skajit ose te nyja e ndarë (EC2 8.4.2–8.4.4, EC8 5.6.1, 5.6.2.2(1)P).
 /// Gjatësia matet nga faqja e mbështetjes përgjatë shufrës: pjesa horizontale te gjysma e sipërme ka lidhje të dobët (η1 = 0.7 kur h &gt; 25 cm),
 /// këmba vertikale lidhje të mirë (fig. 8.2a); kërkohet α1·(Ø/4)·σsd/fbd me α1 = 0.7 vetëm kur cd = min(a/2; c1) &gt; 3Ø (Tab. 8.2).
-/// σsd = fyd·As,nev/As,vend kur As,nev dihet; te nyjet e tërmetit pa As,nev nga analiza (edhe kur ka vetëm vlerësimin e ngarkesave) merret fyd, te trau mbi tra ¼ e hekurit të mesit (9.2.1.2(1)).
+/// σsd = fyd·As,nev/As,vend kur As,nev dihet; te nyjet e tërmetit (kolona, muri në drejtim të traut) pa As,nev nga analiza (edhe kur ka vetëm vlerësimin e ngarkesave) merret fyd, te trau mbi tra dhe te muri tërthor vlerësimi, jo më pak se ¼ e hekurit të mesit (9.2.1.2(1)).
 /// </summary>
 public static class BeamAnchor
 {
@@ -16,10 +16,19 @@ public static class BeamAnchor
         public bool Ok => Have >= Need - 10 || Shared;
         /// <summary>Kjo shufër ka më pak se gjatësia e plotë, por bashkë me të tjerat e mbajnë forcën (secila sipas lidhjes që ka, EC2 9.2.1.3(3)).</summary>
         public bool Shared { get; init; }
+        /// <summary>Shufra qëndron mbi vetë mbështetjen: poshtë traut ka betonin e saj.</summary>
+        internal bool Over { get; init; } = true;
+        /// <summary>Hekuri (mm², me fyd) që duhet të mbajnë bashkë shufrat me këmbë.</summary>
+        internal double Target { get; init; }
+        /// <summary>Nyja e tërmetit pa forca nga analiza: ato mbi mbështetje ankorohen me fyd, ato anash saj mbajnë sa lidhja që kanë.</summary>
+        internal bool Joint { get; init; }
     }
 
     /// <summary>Rregullat për shufrën që ankorohet ose kalon te kjo mbështetje: betoni më i dobët i traut dhe i kolonës, murit a traut që e mban.</summary>
     internal static Urim In(Urim r, BeamLine ln, BeamSupport s) => s.El is { } e ? r.Of(ln.Elements.Append(e)) : r;
+
+    /// <summary>Nyja plastike e traut: te kolona dhe te muri në drejtim të traut. Muri tërthor përkulet jashtë planit të vet dhe nuk e mban momentin e saj.</summary>
+    internal static bool Hinge(BeamLine ln, BeamSupport sup) => sup.Kind == SupportKind.Column || sup is { Kind: SupportKind.Wall, El: { } wl } && Math.Abs((wl.P2.XY - wl.P1.XY).Unit.Dot(ln.U)) > 0.7;
 
     /// <param name="own">Shufrat gjatësore që punojnë në këtë hapësirë.</param>
     public static List<Row> Top(BeamLine ln, BeamSpan sp, IReadOnlyList<RebarSet> own, double cover, Urim r)
@@ -39,10 +48,37 @@ public static class BeamAnchor
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1));
             double bot = bars.Where(b => !BeamPart.IsTop(b.Bar.Part) && b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar));
-            double need = sp.Req.Known && !(sp.Req.Est && sup.Critical) ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) - held : sup.Critical ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
-            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use); }).ToList()));
+            bool hinge = sup.Critical && Hinge(ln, sup);
+            double need = sp.Req.Known && !(sp.Req.Est && hinge) ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, hinge ? 0 : 0.25 * sp.Req.BotM) - held : hinge ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
+            // trau më i gjerë se kolona: shufrat anash saj kanë vetëm betonin e traut tërthor (këmba jashtë stafave të kolonës, EC8 5.6.2.2(1)P). Te nyja e tërmetit
+            // ankorohen me fyd ato mbi kolonën; të gjitha bashkë mbajnë sa kërkon vlerësimi, dhe të paktën gjysmën e hekurit
+            bool joint = hinge && !(sp.Req.Known && !sp.Req.Est); double target = joint ? Math.Max(sp.Req.Known ? (left ? sp.Req.TopI : sp.Req.TopJ) - held : 0, 0.5 * prov) : use * prov;
+            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use) { Over = !joint || Over(ln, sp, sup, x.Bar, left, cover), Target = target, Joint = joint }; }).ToList()));
         }
         return res;
+    }
+
+    /// <summary>
+    /// Sa pjesë e momentit të vlerësuar mbahet nga shufrat ashtu siç ankorohen te ky skaj, kur kjo është më pak se sa duhet; 1 kur mbahet, ose kur ulja e momentit nuk
+    /// e ndihmon (hekuri më i pakët, shufra mbi kolonë që nuk arrin fyd). Share: forca që mbajnë mesatarisht, pjesë e fyd.
+    /// </summary>
+    internal static (double Held, double Share) Grip(IReadOnlyList<Row> rows)
+    {
+        if (rows.Count == 0 || rows.All(a => a.Ok) || rows.Any(a => a.Joint && a.Over && !a.Ok)) return (1, 1); double As(Row a) => Math.Max(1, a.Bar.Count) * Urim.Area(a.Bar.Dia); double all = rows.Sum(a => As(a) * Math.Min(1, a.Have / a.Need * a.Use));
+        return (Math.Min(1, all / Math.Max(rows[0].Target, 1)), all / rows.Sum(As));
+    }
+
+    /// <summary>A qëndron të paktën një nga shufrat mbi vetë mbështetjen: 10 cm nën tra, te këmba e saj, ka beton?</summary>
+    static bool Over(BeamLine ln, BeamSpan sp, BeamSupport sup, RebarSet x, bool left, double cover)
+    {
+        var e = left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(e), z = sp.Plane(ln.SOf(e), -sp.H - 100).Y; return Lanes(ln, x).Any(v => Around(ln, sup, s, v, z, x.Dia, left, cover, true));
+    }
+
+    /// <summary>A ka beton rreth shufrës (këmbës) te kjo pikë: anash dhe nga faqja e jashtme, sa mbulesa.</summary>
+    static bool Around(BeamLine ln, BeamSupport sup, double s, double v, double z, double d, bool left, double cover, bool alone = false)
+    {
+        double off = d / 2 + Math.Min(20, cover), far = left ? -off : off;
+        bool In(double a, double b) => ln.Solid(sup, a, b, z, alone); return In(s, v + off) && In(s, v - off) && In(s + 0.7 * far, v + 0.7 * off) && In(s + 0.7 * far, v - 0.7 * off);
     }
 
     /// <summary>
@@ -51,9 +87,9 @@ public static class BeamAnchor
     /// </summary>
     static List<Row> Share(List<Row> rows)
     {
-        if (rows.Count < 2 || rows.All(x => x.Ok)) return rows; double As(Row x) => Math.Max(1, x.Bar.Count) * Urim.Area(x.Bar.Dia); double use = rows[0].Use;
+        if (rows.All(x => x.Ok) || rows.Any(x => x.Joint && x.Over && !x.Ok)) return rows; double As(Row x) => Math.Max(1, x.Bar.Count) * Urim.Area(x.Bar.Dia); double use = rows[0].Use;
         if (use < 0.01 || rows.Any(x => x.Have < Math.Max(0.3 * x.Need / x.Alpha1, Math.Max(10 * x.Bar.Dia, 100)) - 10)) return rows;
-        return rows.Sum(x => As(x) * Math.Min(1, x.Have / x.Need * use)) < use * rows.Sum(As) * 0.99 ? rows : rows.Select(x => x.Ok ? x : x with { Shared = true }).ToList();
+        return rows.Sum(x => As(x) * Math.Min(1, x.Have / x.Need * use)) < rows[0].Target * 0.99 ? rows : rows.Select(x => x.Ok ? x : x with { Shared = true }).ToList();
     }
 
     /// <summary>
@@ -86,7 +122,7 @@ public static class BeamAnchor
         foreach (bool left in new[] { true, false })
         {
             if ((left ? sp.Left : sp.Right) is not { Kind: SupportKind.Column or SupportKind.Wall or SupportKind.Beam, W: > 0 } sup) continue;
-            double face = left ? sp.Face0 : sp.Face1, dir = left ? -1 : 1; bool hinge = sup.Kind == SupportKind.Column || sup is { Kind: SupportKind.Wall, El: { } wl } && Math.Abs((wl.P2.XY - wl.P1.XY).Unit.Dot(ln.U)) > 0.7;
+            double face = left ? sp.Face0 : sp.Face1, dir = left ? -1 : 1; bool hinge = Hinge(ln, sup);
             var cross = bars.Select(b => { var (l, leg) = Past(b.Q, face, dir, sp.H, r.Class == Ductility.DCH && hinge ? 5 * b.Bar.Dia : 0, true); return (b.Bar, Len: l, Leg: leg, Ends: left ? b.Q.Min(q => q.S) >= sup.Lo - 1 : b.Q.Max(q => q.S) <= sup.Hi + 1); }).Where(b => b.Len > 0).ToList();
             var ends = cross.Where(b => b.Ends).ToList(); if (ends.Count == 0) continue;
             double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap;
@@ -98,7 +134,7 @@ public static class BeamAnchor
             double mid = 0.25 * (sp.Req.Known ? sp.Req.BotM : bars.Where(b => b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar)));
             var es = Checks.Checker.EndSteel(ln, sp, cover); double half = hinge ? 0.5 * (left ? es.TopI : es.TopJ) : 0;
             double need = Math.Max(Math.Max(mid, half), Math.Max(tie, left ? sp.Req.BotI : sp.Req.BotJ)) - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
-            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar, x.Leg), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use); }).ToList()));
+            res.AddRange(Share(legs.Select(x => { double a1 = A1(x.Bar, x.Leg), lb = Lb(x.Bar) * use; return new Row(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use) { Target = use * prov }; }).ToList()));
         }
         return res;
     }
@@ -145,7 +181,7 @@ public static class BeamAnchor
             double As(Row a) => Math.Max(1, a.Bar.Count) * Urim.Area(a.Bar.Dia); double use = rows[0].Use; if (use < 0.01) continue;
             // sa mban secila kur këmbët mbi kolonën zbresin deri te gjatësia e plotë: nëse nuk mjafton, zgjedh projektuesi Ø tjetër
             double Held(Row a) => Math.Min(1, a.Have / a.Need * use); double Most(Row a) { var v = Lanes(ln, a.Bar); return As(a) * v.Average(x => Room(ln, a, x, cover, dst, 50) >= 50 ? 1 : Held(a)); }
-            if (rows.Sum(Most) < use * rows.Sum(As) * 0.99) continue;
+            if (rows.Sum(Most) < rows[0].Target * 0.99 && !(sp.Req.Est && ln.Kin is null)) continue;      // momenti i vlerësuar mund të ulet pastaj sa ta mbajnë
             foreach (var a in rows)
             {
                 var v = Lanes(ln, a.Bar); var on = v.Select(x => Room(ln, a, x, cover, dst, 50) >= 50).ToList(); if (on.All(x => x == on[0]) || ln.Elements.FirstOrDefault(e => e.Rebar.Contains(a.Bar)) is not { } el) continue;
@@ -168,10 +204,9 @@ public static class BeamAnchor
     /// <summary>Sa mund të zbresë më tej këmba e shufrës në pozitën v (deri në <paramref name="most"/>): vetëm ku poshtë traut ka beton rreth saj.</summary>
     static double Room(BeamLine ln, Row a, double v, double cover, double dst, double most)
     {
-        var x = a.Bar; if (x.Curve.Count < 3) return 0; var e = a.Left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(e), z = new[] { x.Curve[0], x.Curve[^1] }.MinBy(q => Math.Abs(ln.PlanOf(q) - s)).Z, off = x.Dia / 2.0 + Math.Min(20, cover), k = 0;
+        var x = a.Bar; if (x.Curve.Count < 3) return 0; var e = a.Left ? x.Curve.MinBy(ln.PlanOf) : x.Curve.MaxBy(ln.PlanOf); double s = ln.PlanOf(e), z = new[] { x.Curve[0], x.Curve[^1] }.MinBy(q => Math.Abs(ln.PlanOf(q) - s)).Z, k = 0;
         if (a.Support is { Kind: SupportKind.Beam, El: { } g }) most = Math.Min(most, Num.Down(z - (Math.Min(g.P1.Z, g.P2.Z) - g.H + cover + dst), 50));
-        double far = a.Left ? -off : off; bool In(double y) => ln.Solid(a.Support, s, v + off, y) && ln.Solid(a.Support, s, v - off, y) && ln.Solid(a.Support, s + 0.7 * far, v + 0.7 * off, y) && ln.Solid(a.Support, s + 0.7 * far, v - 0.7 * off, y);
-        while (k < most && In(z - k - 50)) k += 50; return Math.Min(k, most);
+        while (k < most && Around(ln, a.Support, s, v, z - k - 50, x.Dia, a.Left, cover)) k += 50; return Math.Min(k, most);
     }
 
     /// <summary>A ka vend këmba e kësaj bashkësie të zbresë edhe 5 cm (përndryshe ndihmon vetëm Ø ose seksioni)?</summary>

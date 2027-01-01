@@ -1056,7 +1056,7 @@ public static partial class Demo
         List<P3> Poly(double z, params double[] xy) { var r = new List<P3>(); for (int k = 0; k < xy.Length; k += 2) r.Add(new P3(xy[k], xy[k + 1], z)); return r; }
 
         // radieri: ndërtesa + shiriti i rampës deri te kthesa e poshtme
-        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 80", B = 800, Outline = Poly(lv[0], -1200, -1200, 30600, -1200, 30600, 16700, -1200, 16700) });
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 80", B = 800, Outline = Poly(lv[0], -1200, -1200, 30600, -1200, 30600, 21300, 26200, 21300, 26200, 16700, -1200, 16700) });       // edhe nën muret e rampës
         // kafazi 2.60 × 2.60 m (aks–aks), mure 25 cm, dera 90/210 në murin verior
         double cx0 = 10500, cx1 = 13100, cy0 = 5500, cy1 = 8100;
         void Wall(string type, P2 a, P2 b, int f, List<Opening>? ops = null)

@@ -98,26 +98,34 @@ public static class BeamDetailer
         (Job J, List<string> Notes, List<Checks.CheckLine> Bad) Try(Wish w)
         {
             foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
+            // trarët e një tipi kanë mbështjellësen e përbashkët: kërkesa e tyre nuk llogaritet sërish këtu
+            if (ln.Kin is null) BeamGravity.Ease(p, ln, r, w.Ease ?? Array.Empty<(int, bool, double, bool, double)>());
             var notes = new List<string>(); var j = new Job(p, ln, r, notes, w); j.Run();
             return (j, notes, ln.Spans.Where(s => s.El.Ground is null).SelectMany(s => Checks.Checker.BeamSpan(p, ln, s, r).Lines.Where(l => !l.Ok)).ToList());
         }
         // shufrat që nuk nxënë numërohen më shumë: ato nuk vendosen dot
         int Weight(List<Checks.CheckLine> bad) => bad.Sum(l => l.Name.StartsWith(Tight, StringComparison.Ordinal) ? 10 : 1);
-        var best = new Wish(new double[ln.Spans.Count]); var now = Try(best); var top = now; bool last = true; var seen = new HashSet<string>();
-        for (int n = 0; n < 16 && top.Bad.Count > 0 && !top.J.Manual;)
+        // çdo provë mban propozimet e veta (lexohen nga hekuri i saj). Radha: ato të më të mirës, pastaj të atyre që i lënë po aq gabime, se një gabim shpesh
+        // zgjidhet me dy hapa (momenti i ulur te skaji mban sipër, por poshtë do edhe një shufër)
+        var tried = new List<(Wish W, int Bad, List<string> Notes, List<Wish> Next)>(); var seen = new HashSet<string>(); int best = 0;
+        void Go(Wish w) { var t = Try(w); int b = Weight(t.Bad); tried.Add((w, b, t.Notes, b > 0 && !t.J.Manual ? t.J.Moves(w, t.Bad) : new())); }
+        bool New(Wish w) => seen.Add($"{w with { Bot = Array.Empty<double>(), Ease = null }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))} {string.Join(' ', w.Ease ?? Array.Empty<(int, bool, double, bool, double)>())}");
+        var first = new Wish(new double[ln.Spans.Count]); New(first); Go(first);
+        for (int n = 0; n < 16 && tried[best].Bad > 0; n++)
         {
-            var next = top.J.Moves(best, top.Bad).FirstOrDefault(w => seen.Add($"{w with { Bot = Array.Empty<double>() }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))}")); if (next is null) break;
-            n++; now = Try(next); last = Weight(now.Bad) < Weight(top.Bad); if (last) (best, top) = (next, now);
+            if (tried.Where(t => t.Bad == tried[best].Bad).SelectMany(t => t.Next).FirstOrDefault(New) is not { } next) break;
+            Go(next); if (tried[^1].Bad < tried[best].Bad) best = tried.Count - 1;
         }
-        if (!last) top = Try(best); log.AddRange(top.Notes); return Weight(top.Bad);
+        if (best < tried.Count - 1) Go(tried[best].W); log.AddRange(tried[^1].Notes); return tried[^1].Bad;
     }
     const string Tight = "Hapësira e lirë ndërmjet shufrave", CornerBar = "Një shufër në çdo kënd të stafës";
 
     /// <summary>
     /// Çka i kërkon armimit prova tjetër: hekuri më i pakët poshtë te çdo hapësirë (mm²), Ø i detyruar (0 = i zgjedhur), këmba shtesë te skajet (mm), copat që
-    /// mbivendosen mbi njëra-tjetrën (jo krah), pa montim poshtë / sipër (çdo kënd stafe me shufër kryesore).
+    /// mbivendosen mbi njëra-tjetrën (jo krah), pa montim poshtë / sipër (çdo kënd stafe me shufër kryesore), skajet ku momenti i vlerësuar ulet (K) dhe sa herë më
+    /// shumë hekur se ai i momentit të ulur vihet atje, se çdo shufër mban vetëm një pjesë të fyd (Gain).
     /// </summary>
-    sealed record Wish(double[] Bot, int Dia = 0, double Leg = 0, bool Stack = false, bool FullBot = false, bool FullTop = false);
+    sealed record Wish(double[] Bot, int Dia = 0, double Leg = 0, bool Stack = false, bool FullBot = false, bool FullTop = false, (int Span, bool Left, double K, bool Elastic, double Gain)[]? Ease = null);
 
     /// <summary>Kthimi (këmba) në skajin e trarit: h − 2(c + Øst), poshtë në shumëfish të 5 cm.</summary>
     public static double Leg(double h, double cover, double dst) => Math.Max(150, Num.Down(h - 2 * (cover + dst), 50));
@@ -196,7 +204,7 @@ public static class BeamDetailer
         /// <summary>Provat e tjera për atë që nuk kaloi, nga më e lira.</summary>
         public List<Wish> Moves(Wish w, List<Checks.CheckLine> bad)
         {
-            var res = new List<Wish>(); double[] floor = (double[])w.Bot.Clone(), over = (double[])w.Bot.Clone(), hold = (double[])w.Bot.Clone(); bool any = false, full = false, thin = false, grip = false; double leg = 0;
+            var res = new List<Wish>(); double[] floor = (double[])w.Bot.Clone(), over = (double[])w.Bot.Clone(), hold = (double[])w.Bot.Clone(); bool any = false, full = false, thin = false, grip = false; double leg = 0; var ease = (w.Ease ?? Array.Empty<(int Span, bool Left, double K, bool Elastic, double Gain)>()).ToDictionary(x => (x.Span, x.Left), x => (x.K, x.Elastic, x.Gain)); bool eased = false;
             bool Has(string name, string value = "") => bad.Any(l => l.Name.StartsWith(name, StringComparison.Ordinal) && l.Value.Contains(value, StringComparison.Ordinal));
             foreach (var (s, i) in ln.Spans.Select((s, i) => (s, i)).Where(x => x.s.El.Ground is null))
             {
@@ -205,6 +213,20 @@ public static class BeamDetailer
                     if (Math.Max(0.5 * top, top - k0) is var need && x is { Critical: true } && bot < need - 1 && need > over[i] + 1) { over[i] = need; if (Bars(need, diaBot) > 2 * PerRow(s, diaBot)) full = true; else { floor[i] = need; any = true; } }
                 var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList();
                 if (own.Count > 0) foreach (var a in BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (BeamAnchor.CanDrop(ln, a, c, dst)) leg = Math.Max(leg, Num.Up(a.Need - a.Have, 50)); }
+                // momenti nga vlerësimi që skaji nuk e mban dot ulet dhe shkon te mesi: te nyja e tërmetit deri 30% (EC2 5.5(4)), te muri tërthor edhe më shumë
+                if (s.Req is { Known: true, Est: true } && ln.Kin is null && p.GravityForces is not null && own.Count > 0)
+                    foreach (var g in BeamAnchor.Top(ln, s, own, c, r).GroupBy(a => a.Left))
+                    {
+                        bool hinge = BeamAnchor.Hinge(ln, g.First().Support); double was = ease.TryGetValue((i, g.Key), out var q) ? q.K : 1, gain = q.Gain > 0 ? q.Gain : 1; var (held, share) = BeamAnchor.Grip(g.ToList()); if (held >= 1) continue;
+                        double k = Math.Max(hinge ? 0.7 : 0.3, Math.Floor(was * held * 20) / 20); gain = Math.Clamp(1 / Math.Max(share, 0.1), gain, 2); if (k < was - 0.01 || gain > q.Gain + 0.02) { ease[(i, g.Key)] = (k, hinge, gain); eased = true; }
+                    }
+                // te muri i pjerrët jo çdo shufër arrin faqen: momenti i vlerësuar ulet sa e mbajnë ato që arrijnë
+                if (s.Req is { Known: true, Est: true } && ln.Kin is null && p.GravityForces is not null && own.Count > 0)
+                    foreach (bool left in new[] { true, false })
+                    {
+                        if ((left ? s.Left : s.Right) is not { Critical: true } sup) continue; double at = left ? s.Face0 : s.Face1, few = BeamCurve.Of(ln, s, own, c, r).Where(x => Math.Abs(x.S - at) < 60 && x.ReqTop > x.Top + 1 && x.Top > 1).Select(x => x.Top / x.ReqTop).DefaultIfEmpty(1).Min(); if (few > 0.98) continue;
+                        bool hinge = BeamAnchor.Hinge(ln, sup); var q = ease.GetValueOrDefault((i, left), (K: 1, Elastic: hinge, Gain: 1)); double k = Math.Max(hinge ? 0.7 : 0.3, Math.Floor(q.K * few * 20) / 20); if (k < q.K - 0.01) { ease[(i, left)] = (k, hinge, Math.Clamp(1 / k, q.Gain, 2)); eased = true; }
+                    }
                 // ankorimi poshtë: këmba s'zgjatet mbi pllakë, ndaj më shumë shufra (kur forca dihet) ose Ø më i vogël; vetëm sa nxënë dy shtresa, se te një
                 // hapësirë fare e shkurtër shufra ka pak milimetra dhe "duhet / ka" del qindra herë
                 foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99 && (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1) is var more && Bars(more, diaBot) <= 2 * PerRow(s, diaBot)) { grip = true; hold[i] = Math.Max(hold[i], more); } }
@@ -217,7 +239,7 @@ public static class BeamDetailer
             }
             if (Has(CornerBar, "poshtë") && !w.FullBot) res.Add(w with { FullBot = true }); if (Has(CornerBar, "sipër") && !w.FullTop) res.Add(w with { FullTop = true });
             // më shumë se dy shtresa poshtë: Ø më i madh, përndryshe seksioni është i vogël
-            if (any) res.Add(w with { Bot = floor }); if (full) res.AddRange(big.Select(d => w with { Bot = over, Dia = d }));
+            if (any) res.Add(w with { Bot = floor }); if (full) res.AddRange((w.Dia > 0 ? big.Prepend(w.Dia) : big).Select(d => w with { Bot = over, Dia = d }));
             if (leg > 0)
             {
                 // këmba nuk u zgjat dot se copa dilte mbi 12 m: prerja tjetër i lë vend; pastaj Ø më i vogël
@@ -226,6 +248,7 @@ public static class BeamDetailer
             }
             if (grip) res.Add(w with { Bot = hold });
             if (thin && leg <= 0) res.AddRange(r.BeamDia.Where(d => d < main).OrderByDescending(d => d).Select(d => w with { Dia = d }));
+            if (eased) res.Add(w with { Ease = ease.OrderBy(x => x.Key).Select(x => (x.Key.Span, x.Key.Left, x.Value.K, x.Value.Elastic, x.Value.Gain)).ToArray() });
             return res;
         }
         /// <summary>Ø i hekurit të vazhduar poshtë.</summary>
@@ -304,9 +327,10 @@ public static class BeamDetailer
                     return n % 2 == 1 && !Centre(s, nTc[Part(s)], TopCn(Part(s)), dT, d) ? n + 1 : n;
                 }
                 // te skaji mbi tra: aq hekur sa ankorohet te gjerësia e tij
+                double Gain(BeamSpan? s, bool left) => wish.Ease?.FirstOrDefault(q => s is not null && ln.Spans[q.Span] == s && q.Left == left).Gain ?? 0;
                 double Held(BeamSpan? s, BeamSupport x, double req, double need) => s is { Req.Known: true } && (LeftOf(x) is null || RightOf(x) is null) ? Math.Max(need, BeamAnchor.OnBeam(ln, s, x, d, c, dst, r) * Math.Max(req, 0.25 * s.Req.BotM)) : need;
-                nTl = sup.Select((x, i) => Of(LeftOf(x), Held(LeftOf(x), x, LeftOf(x)?.Req.TopJ ?? 0, topL[i]))).ToArray();
-                nTr = sup.Select((x, i) => Of(RightOf(x), Held(RightOf(x), x, RightOf(x)?.Req.TopI ?? 0, topR[i]))).ToArray();
+                nTl = sup.Select((x, i) => Of(LeftOf(x), Math.Max(Gain(LeftOf(x), false) * (LeftOf(x)?.Req.TopJ ?? 0), Held(LeftOf(x), x, LeftOf(x)?.Req.TopJ ?? 0, topL[i])))).ToArray();
+                nTr = sup.Select((x, i) => Of(RightOf(x), Math.Max(Gain(RightOf(x), true) * (RightOf(x)?.Req.TopI ?? 0), Held(RightOf(x), x, RightOf(x)?.Req.TopI ?? 0, topR[i])))).ToArray();
             }
             // një shufër në çdo kënd stafe (EC2 8.5(1)): kryesoret aq sa duhen, këndet që mbeten i zë montimi, që numërohet edhe ai te As
             int TopCn(int i) => segT[i].Max(Corners);
@@ -862,13 +886,14 @@ public static class BeamDetailer
             {
                 // shtresa e parë, pastaj e dyta (ku mund të ketë edhe shufra vazhduese), pastaj e treta
                 double q0 = Math.Max(x.A.S, ln.Spans[x.I0].S0), q1 = Math.Min(x.B.S, ln.Spans[x.I1].S1);
-                int left = x.N; var vs1 = Gaps(BeamPart.TopCont, q0, q1, dT, d, ref left); var vs2 = Gaps(BeamPart.TopLayer2, q0, q1, dT, d, ref left);
+                double over = Math.Min(Over(x.A, d), Over(x.B, d));
+                int left = x.N; var vs1 = Gaps(BeamPart.TopCont, q0, q1, dT, d, ref left, over); var vs2 = Gaps(BeamPart.TopLayer2, q0, q1, dT, d, ref left, over);
                 if (left % 2 == 1 && vs1.RemoveAll(v => Math.Abs(v) < 2) == 1) left++;    // ajo e mesit dhe e vetmja poshtë saj: të dyja në cepat e shtresës tjetër
                 if (left == 1) left = 2;    // një e vetme në shtresën tjetër do të rrinte në një cep: dy, në të dy cepat
                 double z1 = DeepOf(BeamPart.TopCont, q0, q1, d1), z2 = DeepOf(BeamPart.TopLayer2, q0, q1, z1 + dT / 2.0 + Math.Max(r.MinClearSpacing, d) + d / 2.0);
-                var vs3 = new List<double>(); int cap2 = MaxPerLayer(x.Bw, c, dst, d, r.MinClearSpacing);
-                if (left > 0 && !ContOf(BeamPart.TopLayer2, q0, q1).Any()) { int m = Math.Min(left, cap2); if (left - m == 1) left++; vs2 = Slots(x.Bw, d, m); left -= m; }
-                if (left > 0) vs3 = Slots(x.Bw, d, Math.Max(2, left));
+                var vs3 = new List<double>(); double wide = Math.Min(x.Bw, 2 * (over + c + dst + d / 2.0)); int cap2 = MaxPerLayer(wide, c, dst, d, r.MinClearSpacing);
+                if (left > 0 && !ContOf(BeamPart.TopLayer2, q0, q1).Any()) { int m = Math.Min(left, cap2); if (left - m == 1) left++; vs2 = Slots(wide, d, m); left -= m; }
+                if (left > 0) vs3 = Slots(wide, d, Math.Max(2, left));
                 // lartësia e pjesës ku bën pjesë shtesa (jo e fqinjës përtej nyjes së ndarë)
                 double h0 = ln.Spans[x.I0].H, h1 = ln.Spans[x.I1].H;
                 // shtesa mbi 12 m (konsol i gjatë): copa me mbivendosje l0 (ngjitje e dobët)
@@ -896,6 +921,17 @@ public static class BeamDetailer
                         foreach (var v in vs.OrderBy(v => v)) Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, z, v, -1, Leg(h0, c, dst) - 50, Leg(h1, c, dst) - 50);
                 }
             }
+        }
+
+        /// <summary>
+        /// Shtesat që kthehen te kolona e skajit qëndrojnë mbi të, brenda stafave të saj (EC8 5.6.2.2(1)P): gjysma e gjerësisë që u mbetet, nga aksi i traut.
+        /// Pa kufi kur trau nuk del anash mbështetjes, ose kur ajo është shumë mënjanë.
+        /// </summary>
+        double Over(End e, int d)
+        {
+            if (!e.Hook || ln.Supports.FirstOrDefault(q => q.W > 0 && e.S >= q.Lo - 1 && e.S <= q.Hi + 1) is not { Kind: SupportKind.Column or SupportKind.Wall, El: { } el }) return 1e6;
+            var v = (el.Cat == Cat.Wall ? Beams.WallFootprint(el) : Beams.ColumnFootprint(el)).Select(q => (q - ln.A).Dot(ln.V)).ToList(); double half = Math.Min(v.Max(), -v.Min()) - (el.Cat == Cat.Wall ? p.Info.CoverWall : p.Info.CoverColumn) - r.StirrupDia - d / 2.0;
+            return half < 100 ? 1e6 : half;
         }
 
         /// <summary>
@@ -954,7 +990,7 @@ public static class BeamDetailer
         /// hapësirë të lirë ≥ max(Ø; 25 mm); sipas copës që kalon aty (ajo e zhvendosur nga brenda ka boshllëqe më të ngushta).
         /// <paramref name="left"/>: sa mbeten pa vend.
         /// </summary>
-        List<double> Gaps(string part, double s0, double s1, int dT, int d, ref int left)
+        List<double> Gaps(string part, double s0, double s1, int dT, int d, ref int left, double over = 1e6)
         {
             List<double> Narrow(string of) => ContOf(of, s0, s1).GroupBy(q => (Math.Round(q.Curve.Min(z => ln.SOf(z)) / 10), Math.Round(q.Curve.Max(z => ln.SOf(z)) / 10)))
                                            .Select(g => g.SelectMany(q => Enumerable.Range(0, q.Count).Select(i => ln.VOf(q.Curve[0] + q.Offset(i)))).OrderBy(v => v).ToList())
@@ -967,12 +1003,12 @@ public static class BeamDetailer
             var k = BeamLanes.Share(cont, room, left);
             for (int turn = 0; turn < 40; turn++)
             {
-                int bad = Enumerable.Range(0, k.Length).FirstOrDefault(g => k[g] > 0 && Enumerable.Range(1, k[g]).Select(j => cont[g] + (cont[g + 1] - cont[g]) * j / (k[g] + 1)).Any(v => near.Any(q => Math.Abs(q.V - v) - (q.Dia + d) / 2 < Math.Max(Math.Max(q.Dia, d), r.MinClearSpacing) - 1)), -1);
+                int bad = Enumerable.Range(0, k.Length).FirstOrDefault(g => k[g] > 0 && Enumerable.Range(1, k[g]).Select(j => cont[g] + (cont[g + 1] - cont[g]) * j / (k[g] + 1)).Any(v => Math.Abs(v) > over + 1 || near.Any(q => Math.Abs(q.V - v) - (q.Dia + d) / 2 < Math.Max(Math.Max(q.Dia, d), r.MinClearSpacing) - 1)), -1);
                 if (bad < 0) break; room[bad] = Math.Max(0, k[bad] - 1); room[k.Length - 1 - bad] = Math.Min(room[k.Length - 1 - bad], room[bad]); k = BeamLanes.Share(cont, room, left);
             }
             left -= k.Sum();
             // numri tek me dorë dhe një shufër e vazhduar në mes: e fundit te boshllëku më i gjerë, sa më afër mesit
-            if (left == 1 && Enumerable.Range(0, k.Length).Where(g => k[g] < room[g]).OrderByDescending(g => Math.Round((cont[g + 1] - cont[g]) / (k[g] + 1))).ThenBy(g => Math.Round(Math.Abs(cont[g] + cont[g + 1]))).Select(g => (int?)g).FirstOrDefault() is { } f) { k[f]++; left = 0; }
+            if (left == 1 && Enumerable.Range(0, k.Length).Where(g => k[g] < room[g] && Enumerable.Range(1, k[g] + 1).All(j => Math.Abs(cont[g] + (cont[g + 1] - cont[g]) * j / (k[g] + 2)) <= over + 1)).OrderByDescending(g => Math.Round((cont[g + 1] - cont[g]) / (k[g] + 1))).ThenBy(g => Math.Round(Math.Abs(cont[g] + cont[g + 1]))).Select(g => (int?)g).FirstOrDefault() is { } f) { k[f]++; left = 0; }
             return BeamLanes.Between(cont, k);
         }
 
@@ -1028,14 +1064,33 @@ public static class BeamDetailer
         void Bar(string part, int d, End ea, End eb, int i0, int i1, int face, double depth, double v, int dir,
                  double leg0, double leg1, int setCount = 1, double dist = 0)
         {
+            // kur njëra shufër e bashkësisë nuk hyn fare te mbështetja (muri i pjerrët, ose që mbulon vetëm një pjesë të traut), ato që hyjnë nuk ndalen bashkë me të
+            if (setCount > 1)
+            {
+                var at = Enumerable.Range(0, setCount).Select(i => v + dist * i / (setCount - 1)).ToList();
+                foreach (var (e, side, i, leg) in new[] { (ea, -1, i0, leg0), (eb, 1, i1, leg1) })
+                {
+                    if (ln.Supports.FirstOrDefault(q => q.W > 0 && e.S >= q.Lo - 1 && e.S <= q.Hi + 1) is not { Kind: SupportKind.Wall } x) continue; double edge = side < 0 ? x.Hi : x.Lo;
+                    bool In(IReadOnlyList<double> q) => side * (Pull(e, side, ln.Spans[i], leg, q).S - edge) > 50; if (In(at)) continue;
+                    var on = at.Select(q => In(new[] { q })).ToList(); if (!on.Contains(true)) continue;
+                    foreach (bool way in new[] { true, false })
+                    {
+                        var of = at.Where((_, j) => on[j] == way).ToList(); bool even = of.Count < 3 || of.Zip(of.Skip(1), (p0, p1) => p1 - p0).All(q => Math.Abs(q - (of[1] - of[0])) < 1);
+                        if (even) Bar(part, d, ea, eb, i0, i1, face, depth, of[0], dir, leg0, leg1, of.Count, of[^1] - of[0]); else foreach (var q in of) Bar(part, d, ea, eb, i0, i1, face, depth, q, dir, leg0, leg1);
+                    }
+                    return;
+                }
+            }
             // faqja e jashtme nuk është gjithmonë e drejtë: te kolona e rrumbullakët a L shufrat mbarojnë ku mbaron betoni i saj, dhe te muri që trau
             // e prek vetëm me një cep kthehen brenda vetë traut
-            End Pull(End e, int side, BeamSpan sp, double leg)
+            End Pull(End e, int side, BeamSpan sp, double leg, IReadOnlyList<double>? lanes = null)
             {
                 bool last = side < 0 ? i0 == 0 && e.S <= ln.Supports[0].Hi + 1 : i1 == ln.Spans.Count - 1 && e.S >= ln.Supports[^1].Lo - 1;      // edhe skaji i drejtë (hekurat anësorë) te mbështetja e fundit
                 if (!e.Hook && !last || ln.Supports.FirstOrDefault(q => q.W > 0 && e.S >= q.Lo - 1 && e.S <= q.Hi + 1) is not { Kind: SupportKind.Column or SupportKind.Wall } x) return e;
-                double z = sp.Plane(e.S, Zr(sp, face, depth)).Y; var zs = new[] { z, z + dir * (leg + (leg > 0 ? 20 : 0)) }; var vs = Enumerable.Range(0, Math.Max(1, setCount)).Select(i => v + (setCount > 1 ? dist * i / (setCount - 1) : 0)).ToList();
-                double m = c + dst - 3; bool In(double s, double q, double y) => ln.Solid(x, s + side * m, q, y) && ln.Solid(x, s + side * 0.7 * m, q + 0.7 * m, y) && ln.Solid(x, s + side * 0.7 * m, q - 0.7 * m, y);
+                double z = sp.Plane(e.S, Zr(sp, face, depth)).Y; var zs = new[] { z, z + dir * (leg + (leg > 0 ? 20 : 0)) }; var vs = lanes ?? Enumerable.Range(0, Math.Max(1, setCount)).Select(i => v + (setCount > 1 ? dist * i / (setCount - 1) : 0)).ToList();
+                // muri pak më i hollë se trau që vjen në drejtim të tij (25 me 30): shufra e cepit përkulet deri 3.5 cm nga brenda sa hyn
+                double mid = 0, slim = 0; if (x is { Kind: SupportKind.Wall, El: { } wl } && BeamAnchor.Hinge(ln, x)) { var q = Beams.WallFootprint(wl).Select(t => (t - ln.A).Dot(ln.V)).ToList(); mid = (q.Max() + q.Min()) / 2; if (wl.B < sp.B - 1 && wl.B > sp.B - 70) slim = 35; }
+                double m = c + dst - 3; bool In(double s, double q, double y) => At(s, q, y) || slim > 0 && Enumerable.Range(1, (int)(slim / 5)).Any(t => At(s, q + Math.Sign(mid - q) * Math.Min(t * 5, Math.Abs(mid - q)), y)); bool At(double s, double q, double y) => ln.Solid(x, s + side * m, q, y) && ln.Solid(x, s + side * 0.7 * m, q + 0.7 * m, y) && ln.Solid(x, s + side * 0.7 * m, q - 0.7 * m, y);
                 double K(IReadOnlyList<double> at) { for (double k2 = 0; k2 <= x.W + 2 * m; k2 += 10) if (vs.All(q => at.All(y => In(e.S - side * k2, q, y)))) return k2; return -1; }
                 double k0 = K(zs); if (k0 < 0) return e;
                 // këmba që zgjatet poshtë traut për ankorimin mbetet në kolonën vetë: te kolona e rrumbullakët aty nuk ka më qoshe trarësh

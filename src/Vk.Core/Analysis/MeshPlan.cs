@@ -177,25 +177,46 @@ public sealed class MeshPlan
         /// <summary>Fushat mes brinjëve të detyruara; merren ato me më shumë soletë se boshllëk, dhe brezat e ngushtë mes dy akseve që i kanë dy anët në soletë.</summary>
         void Zones(int big)
         {
-            for (int t = 0; t < _v.Count; t++) _z[t] = -2; int zone = 0; var thin = new List<List<int>>();
+            for (int t = 0; t < _v.Count; t++) _z[t] = -2; int zone = 0; var thin = new List<List<int>>(); var leak = new List<List<int>>();
             for (int t = 0; t < _v.Count; t++)
             {
                 if (_dead[t] || _z[t] != -2) continue; var l = new List<int> { t }; _z[t] = -3; bool open = false;
                 for (int k = 0; k < l.Count; k++) { int x = l[k]; open |= _v[x].Any(v => v >= big); for (int i = 0; i < 3; i++) { int u = _n[x][i]; if (u >= 0 && _z[u] == -2 && !_fixed.Contains(Key(_v[x][(i + 1) % 3], _v[x][(i + 2) % 3]))) { _z[u] = -3; l.Add(u); } } }
-                double off = 0, on = 0;
-                if (!open) foreach (int x in l)
-                    {
-                        P2 a = _q[_v[x][0]], b = _q[_v[x][1]], c = _q[_v[x][2]]; double s = (b - a).Cross(c - a) / 2; int n = s > 4 * _h * _h / 1e6 ? 6 : 2, hit = 0, no = 0, cnt = 0;
-                        for (int i = 0; i < n; i++) for (int j = 0; j < n - i; j++) { double u = (i + 1.0 / 3) / n, v = (j + 1.0 / 3) / n; cnt++; int w = _in((a + (b - a) * u + (c - a) * v) * 1000 + _o); if (w > 0) hit++; else if (w == 0) no++; }
-                        off += s * no / cnt; on += s * hit / cnt;
-                    }
-                int z = on > 1e-6 && on > off ? zone++ : -1; foreach (int x in l) _z[x] = z; if (!open && z < 0 && off < 1e-6) thin.Add(l);
+                double off = 0, on = 0; if (!open) foreach (int x in l) { var (i, o) = Cover(x); on += i; off += o; }
+                int z = on > 1e-6 && on > off ? zone++ : -1; foreach (int x in l) _z[x] = z; if (!open && z < 0 && off < 1e-6) thin.Add(l); else if (z < 0 && (open || on > 0.5)) leak.Add(l);
             }
+            foreach (var l in leak) zone = Save(l, big, zone);
             foreach (var l in thin)
             {
                 double all = 0, ok = 0; foreach (int x in l) for (int i = 0; i < 3; i++) { int u = _n[x][i], a = _v[x][(i + 1) % 3], b = _v[x][(i + 2) % 3]; if (!_fixed.Contains(Key(a, b))) continue; double s = (_q[b] - _q[a]).Len; all += s; if (u >= 0 && _z[u] >= 0) ok += s; }
                 if (ok > 0.8 * all) { foreach (int x in l) _z[x] = zone; zone++; }
             }
+        }
+
+        /// <summary>Sa nga trekëndëshi bie mbi soletë dhe sa mbi boshllëk (m²).</summary>
+        (double On, double Off) Cover(int x)
+        {
+            P2 a = _q[_v[x][0]], b = _q[_v[x][1]], c = _q[_v[x][2]]; double s = (b - a).Cross(c - a) / 2; int n = s > 4 * _h * _h / 1e6 ? 6 : 2, hit = 0, no = 0, cnt = 0;
+            for (int i = 0; i < n; i++) for (int j = 0; j < n - i; j++) { double u = (i + 1.0 / 3) / n, v = (j + 1.0 / 3) / n; cnt++; int w = _in((a + (b - a) * u + (c - a) * v) * 1000 + _o); if (w > 0) hit++; else if (w == 0) no++; }
+            return (s * hit / cnt, s * no / cnt);
+        }
+
+        /// <summary>
+        /// Fusha që nuk mbyllet plotësisht (një hapje e vogël te kontura e soletës) lidhet me jashtë. Ajo nuk hidhet e gjitha: trekëndëshat mbi soletë mbahen një nga
+        /// një, dhe rrjeta mbyllet te brinja e Delaunay-t përmes hapjes. Merren vetëm pjesët nga gjysmë metri katror e lart.
+        /// </summary>
+        int Save(List<int> l, int big, int zone)
+        {
+            var keep = new HashSet<int>(); var bare = new List<int>(); foreach (int x in l) { if (_v[x].Any(v => v >= big)) continue; var (on, off) = Cover(x); if (on > off && on > 1e-7) keep.Add(x); else if (on + off < 1e-9) bare.Add(x); }
+            if (keep.Count == 0) return zone; bool Wall(int x, int i) => _fixed.Contains(Key(_v[x][(i + 1) % 3], _v[x][(i + 2) % 3]));
+            // trekëndëshi mbi trupin e një trau a muri, i mbyllur mes soletës dhe aksit, shkon me soletën
+            for (bool more = true; more;) { more = false; foreach (int x in bare) if (!keep.Contains(x)) { int near = 0, shut = 0; for (int i = 0; i < 3; i++) if (Wall(x, i)) shut++; else if (_n[x][i] >= 0 && keep.Contains(_n[x][i])) near++; if (near > 0 && near + shut >= 2) { keep.Add(x); more = true; } } }
+            foreach (int t in keep.OrderBy(t => t).ToList())
+            {
+                if (_z[t] >= 0) continue; var part = new List<int> { t }; var seen = new HashSet<int> { t }; for (int k = 0; k < part.Count; k++) for (int i = 0; i < 3; i++) { int u = _n[part[k]][i]; if (u >= 0 && keep.Contains(u) && _z[u] < 0 && !Wall(part[k], i) && seen.Add(u)) part.Add(u); }
+                if (part.Sum(x => Cover(x).On) > 0.5) { foreach (int x in part) _z[x] = zone; zone++; for (int k = 0; k < part.Count; k++) for (int i = 0; i < 3; i++) { int u = _n[part[k]][i]; if (u < 0 || _z[u] != _z[part[k]]) _fixed.Add(Key(_v[part[k]][(i + 1) % 3], _v[part[k]][(i + 2) % 3])); } } else foreach (int x in part) keep.Remove(x);
+            }
+            return zone;
         }
 
         /// <summary>Pikat brenda çdo fushe: rrjetë katrore me këndin e brinjëve të saj dhe hap sa <see cref="_h"/>.</summary>

@@ -28,7 +28,7 @@ public static class BeamCurve
         if (sp.Left is null or { Kind: SupportKind.Knee }) a += sp.CutIn(true, cover, r.StirrupDia); if (sp.Right is null or { Kind: SupportKind.Knee }) b -= sp.CutIn(false, cover, r.StirrupDia);
         var req = Required(ln, sp, cover, r); var bars = own.Where(x => x.Part != BeamPart.Side && x.Curve.Count > 1).Select(x => new Bar(ln, sp, x, r)).ToList();
         // bashkësitë e së njëjtës copë (kryesoret te këndet e stafave dhe ato mes tyre) mblidhen; copat që mbivendosen jo
-        var ids = new List<Bar>(); foreach (var x in bars) { x.Piece = ids.FindIndex(o => o.Part == x.Part && Math.Abs(o.From - x.From) < 8 && Math.Abs(o.To - x.To) < 8); if (x.Piece < 0) { x.Piece = ids.Count; ids.Add(x); } }
+        var ids = new List<Bar>(); foreach (var x in bars) { x.Piece = ids.FindIndex(o => o.Part == x.Part && Together(o.From, o.To, x.From, x.To)); if (x.Piece < 0) { x.Piece = ids.Count; ids.Add(x); } }
         // një matje çdo 5 cm për çdo tra: çelësat dhe listat bëhen një herë, jo te çdo pikë
         for (int i = 0; i < bars.Count; i++) { bars[i].Cont = Cont(bars[i].Part); bars[i].Key = bars[i].Cont ? -1 - bars.FindIndex(o => o.Part == bars[i].Part) : i; }
         var part = new Dictionary<(int, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>(); var dia = new List<(double, double)>[] { new(), new() };
@@ -53,6 +53,12 @@ public static class BeamCurve
         }
         return res;
     }
+    /// <summary>
+    /// Dy bashkësi të së njëjtës copë: nisin dhe mbarojnë në të njëjtin vend, ose shkallë-shkallë sipas faqes së murit të pjerrët a të kolonës së rrumbullakët
+    /// (deri 60 cm). Copat që mbivendosen nisin shumë më larg njëra-tjetrës.
+    /// </summary>
+    internal static bool Together(double a0, double a1, double b0, double b1) { double near = Math.Max(8, Math.Min(600, 0.3 * Math.Min(a1 - a0, b1 - b0))); return Math.Abs(a0 - b0) < near && Math.Abs(a1 - b1) < near; }
+
     static bool Cont(string part) => part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 or BeamPart.BotFit or BeamPart.TopFit;
 
     /// <summary>Një bashkësi shufrash e matur përgjatë vijës së vet.</summary>

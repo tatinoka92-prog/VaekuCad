@@ -124,6 +124,7 @@ rrjetë, radieri mbi susta, skajet e poshtme të kolonave të inkastruara. Pamja
 - **Për ty**: vetëm ajo që programi nuk e vendos dot vetë. P.sh. trau që mbaron 7 cm para një tjetri: **Zgjate te trau** ose **Lëre konsol**. Elementi që
   nuk takon asgjë është gabim dhe e ndal dërgimin: **Mos e dërgo** (mbetet te plani dhe te fletët) ose **Fshije**. Klikimi mbi rresht e hap në 3D me katet
   sipër të prera; klikimi i dytë kthen gjithë modelin. **Prano propozimet** i zbaton të gjitha bashkë; Ctrl+Z i kthen.
+- **Pllaka e gjitha te rrjeta**: kontura e soletës ose e radierit mbyllet te akset e trarëve e mureve; kur mbetet një hapje e vogël, humbet vetëm ajo dhe jo fusha (`Analysis/MeshPlan.cs`). Nëse prapë mbi 1 m² pllakë mbetet jashtë, programi thotë sa m² dhe ku, para dërgimit.
 - **Rregullat e lidhjes** (rregulli **RG-08**): bashko nyjet deri 5 cm, pyet deri 30 cm, rrjeta 50 cm, ngurtësia e plasaritur 0.5 E (EC8 4.3.1(7)).
 - **Travetat në një drejtim**: peshën dhe ngarkesat i marrin trarët që mbajnë brinjët. Shtresa mbi blloqe shkon si pllakë pa peshë dhe pa ngarkesë, me trashësinë e saj, dhe e bën
   katin diafragmë: pa të çdo kornizë lëvizte më vete. Vrimat, pusetat dhe pjesët e ndara mbeten të ndara; asgjë nuk quhet e mbështetur mbi të. Hiqet te rregulli **RG-08**. Nën 7 cm

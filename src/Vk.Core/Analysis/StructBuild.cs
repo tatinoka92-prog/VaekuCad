@@ -344,20 +344,29 @@ internal sealed class StructBuild
         foreach (var s in pl.Slabs) foreach (var ring in s.Holes.Prepend(s.Outer))
             {
                 var o = Thin(ring); int n = o.Count; if (n < 3) continue; double s0 = 0, per = Enumerable.Range(0, n).Sum(i => (o[(i + 1) % n] - o[i]).Len); var got = new List<(double S0, int A, double S1, int B)>();
+                var open = new List<(int I, P2 A, P2 V, double Len, double S0, double From, double To)>();
                 for (int i = 0; i < n; i++)
                 {
                     P2 a = o[i], b = o[(i + 1) % n], v = b - a; double len = v.Len; if (len < 20) { s0 += len; continue; } v = v / len; int k = Math.Max(1, (int)Math.Ceiling(len / 50)); double from = -1;
                     for (int j = 0; j <= k; j++)
                     {
-                        bool open = j < k && !body(a + v * (len * (j + 0.5) / k), 60); if (open && from < 0) from = len * j / k; if (open || from < 0) continue; double to = len * j / k; if ((to - from > 150 || to - from > len - 1) && Put(a, v, len, from, to) is { } g) got.Add((s0 + from, g.A, s0 + to, g.B)); from = -1;
+                        bool clear = j < k && !body(a + v * (len * (j + 0.5) / k), 60); if (clear && from < 0) from = len * j / k; if (clear || from < 0) continue; open.Add((i, a, v, len, s0, from, len * j / k)); from = -1;
                     }
                     s0 += len;
+                }
+                // copa nën 15 cm nuk duhet, veç kur është bishti i një skaji të hapur te qoshja: pa të kontura nuk mbyllet dhe gjithë brezi jashtë mureve do të humbiste
+                bool Long((int I, P2 A, P2 V, double Len, double S0, double From, double To) x) => x.To - x.From > 150 || x.To - x.From > x.Len - 1;
+                for (int i = 0; i < open.Count; i++)
+                {
+                    var x = open[i]; var (y, z) = (open[(i + 1) % open.Count], open[(i - 1 + open.Count) % open.Count]); double Ring(double s) => Math.Min((s % per + per) % per, (-s % per + per) % per);
+                    bool tail = x.To > x.Len - 1 && y.From < 1 && Long(y) && Ring(y.S0 - x.S0 - x.Len) < 21 || x.From < 1 && z.To > z.Len - 1 && Long(z) && Ring(x.S0 - z.S0 - z.Len) < 21;
+                    if (Long(x) || tail && y.I != x.I) { var g = Put(x.A, x.V, x.Len, x.From, x.To); got.Add((x.S0 + x.From, g.A, x.S0 + x.To, g.B)); }
                 }
                 // pjesa e shkurtër mes dy copave (kolona ose fundi i murit te skaji) mbyllet, që fusha të mos mbetet e hapur
                 for (int i = 0; i < got.Count; i++) { var x = got[i]; var y = got[(i + 1) % got.Count]; double gap = (y.S0 - x.S1 + per) % per; if (x.B != y.A && gap < 1500) res.Add(new Seg(x.B, y.A, "", Kind.Edge)); }
             }
         return res;
-        (int A, int B)? Put(P2 a, P2 v, double len, double t0, double t1)
+        (int A, int B) Put(P2 a, P2 v, double len, double t0, double t1)
         {
             int x = End(a + v * t0, v * -1, t0 > 1), y = End(a + v * t1, v, t1 < len - 1); if (x == y) return (x, y); res.Add(new Seg(x, y, "", Kind.Edge)); return (x, y);
         }
@@ -394,7 +403,25 @@ internal sealed class StructBuild
         foreach (var z in Enumerable.Range(0, fs.Count).GroupBy(i => m.Zone[i])) { var main = z.Where(i => fs[i].Slab is not null).GroupBy(i => fs[i].Slab).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? sl.OrderBy(x => Geo.DistToPoly(x.S.Outer, fs[z.First()].C)).First().S; foreach (int i in z) fs[i].Slab ??= main;
             // konsoli i plotë përtej traut të një dyshemeje me traveta njëdrejtimëshe: brezi mbi traun është i konsolit, përndryshe ai mbetet pa lidhje me traun (travetat njëdrejtimëshe nuk janë pllakë)
             if (main.Kind != SlabKind.JoistOne) foreach (int i in z) if (fs[i].Slab!.Kind == SlabKind.JoistOne && body(fs[i].C, 0)) fs[i].Slab = main; }
-        pl.Faces = fs;
+        pl.Faces = fs; Lost(pl, m, Which, body);
+    }
+
+    /// <summary>
+    /// Pjesa e një plake që nuk mori rrjetë (kontura nuk u mbyll): thuhet me sipërfaqen dhe vendin, se përndryshe pesha dhe ngurtësia e saj do të mungonin pa u
+    /// vënë re. Rrjeta shkon deri te akset, ndaj rripi i ngushtë përtej tyre nuk është mungesë: numërohet kur ka pjesë më larg se 40 cm prej saj, jashtë trupit të trarëve e mureve.
+    /// </summary>
+    void Lost(Plane pl, MeshPlan m, Func<P2, PlanSheet.SlabEl?> which, Func<P2, double, bool> body)
+    {
+        const double cell = 1000, near = 400; var at = new Dictionary<(int, int), List<List<P2>>>();
+        foreach (var f in m.Faces) { var q = f.Select(i => m.Pts[i]).ToList(); var b = Geo.BoundsOf(q); for (int i = (int)Math.Floor((b.MinX - near) / cell); i <= (int)Math.Floor((b.MaxX + near) / cell); i++) for (int j = (int)Math.Floor((b.MinY - near) / cell); j <= (int)Math.Floor((b.MaxY + near) / cell); j++) { if (!at.TryGetValue((i, j), out var l)) at[(i, j)] = l = new(); l.Add(q); } }
+        bool In(P2 q, double gap) => at.TryGetValue(((int)Math.Floor(q.X / cell), (int)Math.Floor(q.Y / cell)), out var l) && l.Any(t => Geo.Inside(t, q) || Geo.DistToPoly(t, q) < gap);
+        foreach (var s in pl.Slabs)
+        {
+            double all = Math.Abs(Geo.Area(s.Outer)) - s.Holes.Sum(h => Math.Abs(Geo.Area(h))); if (all < 1e6) continue; double d = Math.Max(250, Math.Sqrt(all / 4000)); var b = Geo.BoundsOf(s.Outer); var none = new List<P2>();
+            for (double x = b.MinX + d / 2; x < b.MaxX; x += d) for (double y = b.MinY + d / 2; y < b.MaxY; y += d) { var q = new P2(x, y); if (!In(q, 20) && which(q)?.Id == s.Id) none.Add(q); }
+            double lost = none.Count * d * d / 1e6; if (none.Count(q => !In(q, near) && !body(q, 0)) * d * d < 1e6) continue; var c = none.Aggregate(new P2(0, 0), (u, q) => u + q) / none.Count; c = none.MinBy(q => (q - c).Len);
+            _m.Issues.Add(new(IssueKind.Ask, $"{Num.F(lost)} m² nga {Num.F(all / 1e6)} m² të pllakës nuk hynë te modeli i analizës: kontura e saj nuk mbyllet te akset e trarëve ose mureve. Zgjate deri te ato, ose ndaje pllakën", new[] { s.Id }, new P3(pl.Back(c).X, pl.Back(c).Y, pl.Z), IssueCode.Other));
+        }
     }
 
     // ================================================================= elementet

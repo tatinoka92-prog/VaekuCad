@@ -1415,7 +1415,7 @@ public static class Checker
                 if (rt[j] > 0) ec.Lines.Add(new($"As sipër në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{top[j]:0} mm²", $"≥ {rt[j]:0} mm²", top[j] >= rt[j] - 1, $"{imj[j]} sipër: " + Deficit(rt[j] - top[j], mainD)));
                 if (rb[j] > 0) ec.Lines.Add(new($"As poshtë në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{bot[j]:0} mm²", $"≥ {rb[j]:0} mm²", bot[j] >= rb[j] - 1, $"{imj[j]} poshtë: " + Deficit(rb[j] - bot[j], mainD)));
             }
-        if (q.Est) ec.Lines.Add(new("Forcat e traut", "EN 1990 6.4.3.2", "vlerësim nga ngarkesat vertikale", "pa tërmet", true, "merr forcat nga MIDAS") { Warn = true });
+        if (q.Est) ec.Lines.Add(new("Forcat e traut", "EN 1990 6.4.3.2", "vlerësim nga ngarkesat vertikale" + (q.Ease < 0.995 ? $"; momenti i skajit × {q.Ease:0.00}, pjesa tjetër te mesi (EC2 5.5)" : ""), "pa tërmet", true, "merr forcat nga MIDAS") { Warn = true });
         else if (!q.Known) ec.Lines.Add(new("Forcat e traut", "MIDAS", "mungojnë: vetëm hekuri më i pakët", "As,nev I/M/J", true, "merr forcat nga MIDAS ose vendos ngarkesat") { Warn = true });
         // konsoli: skaji i lirë s'ka moment – minimumi i sipërm kërkohet te rrënja dhe mesi
         int[] jj = sp.Cantilever ? (sp.Left is null ? new[] { 1, 2 } : new[] { 0, 1 }) : new[] { 0, 1, 2 };
@@ -2144,7 +2144,7 @@ public static class Checker
     /// <summary>
     /// As sipër/poshtë që kalon prerjen x të trarit. Copat vazhduese të së njëjtës pjesë (PV, SV) që mbivendosen në prerje
     /// numërohen një herë (merret copa më e madhe): në mbivendosje forca kalon nga njëra te tjetra, nuk mblidhet. Bashkësitë e së njëjtës
-    /// copë (e njëjta shtrirje) mblidhen.
+    /// copë (e njëjta shtrirje) mblidhen, edhe kur te muri i pjerrët a te kolona e rrumbullakët secila mbaron pak më tutje se tjetra.
     /// </summary>
     public static (double Top, double Bot, List<double> TopD, List<double> BotD) AsAcross(IEnumerable<RebarSet> lng, P2 a, P2 u, double x, double zc, double zMin = double.MinValue)
     {
@@ -2163,7 +2163,7 @@ public static class Checker
             if (z.Part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 || BeamPart.IsFit(z.Part))
             {
                 double f = z.Curve.Min(q => (q.XY - a).Dot(u)), t = z.Curve.Max(q => (q.XY - a).Dot(u));
-                int i = parts.FindIndex(o => o.Part == z.Part && Math.Abs(o.From - f) < 8 && Math.Abs(o.To - t) < 8);
+                int i = parts.FindIndex(o => o.Part == z.Part && BeamCurve.Together(o.From, o.To, f, t));
                 if (i < 0) parts.Add((z.Part, f, t, at, ab)); else parts[i] = parts[i] with { Top = parts[i].Top + at, Bot = parts[i].Bot + ab };
             }
             else { top += at; bot += ab; }
