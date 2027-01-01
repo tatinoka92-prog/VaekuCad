@@ -44,12 +44,18 @@ public static partial class PlanLevels
                 var t = c.Old.FirstOrDefault(l => l.Id == to[j]);
                 if (t is null) { Say(p.Levels.FirstOrDefault(l => l.Id == to[j])?.Name ?? to[j], "nuk është kat i këtij objekti", "", Impact.Warn); continue; }
                 if (t == from) continue;
+                // kolona ose muri që kalon disa kate është tashmë edhe te katet në mes
+                bool Within(Level l) => hi is not null && src.Cat != Cat.Stair && l.Elev > from.Elev && l.Elev < hi.Elev;
+                if (Within(t)) { Say(t.Name, $"{name(src)} kalon tashmë përmes këtij kati", "", Impact.Info, src.Id); continue; }
                 Func<double, double> f = z => z + t.Elev - from.Elev; Level? th = null;
                 if (hi is not null)
                 {
                     int k = c.Old.IndexOf(t), n = Math.Max(1, c.Old.IndexOf(hi) - c.Old.IndexOf(from));
                     if (k + 1 >= c.Old.Count) { Say(t.Name, "nuk ka kat sipër: kolonat dhe muret nuk ngrihen", "", Impact.Warn); continue; }
-                    th = c.Old[Math.Min(k + n, c.Old.Count - 1)]; double z0 = from.Elev, z1 = hi.Elev, t0 = t.Elev, t1 = th.Elev;
+                    th = c.Old[Math.Min(k + n, c.Old.Count - 1)];
+                    // e larta ndalet aty ku nis kopja tjetër: dy kopje të njëpasnjëshme nuk mbulojnë njëra-tjetrën
+                    if (n > 1 && src.Cat != Cat.Stair && c.Old.Where(l => l.Elev > t.Elev && l.Elev < th.Elev && (l == from || to.Contains(l.Id) && !Within(l))).MinBy(l => l.Elev) is { } stopAt) th = stopAt;
+                    double z0 = from.Elev, z1 = hi.Elev, t0 = t.Elev, t1 = th.Elev;
                     f = z => PlanSheet.LevelOf(z, new[] { from, hi }) is { } l ? z + (l == from ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
                     if (src.Cat != Cat.Stair && Math.Abs(t1 - t0 - z1 + z0) > 0.5) Say(t.Name, "lartësia e katit", $"{Num.F((z1 - z0) / 1000, "0.00")} → {Num.F((t1 - t0) / 1000, "0.00")} m", Impact.Info);
                 }
@@ -59,6 +65,8 @@ public static partial class PlanLevels
                 if (p.Elements.FirstOrDefault(o => Below(q, o)) is { } fo) { Say(t.Name, $"aty është themeli: {Kind(src)} nuk kopjohet mbi të", name(fo), Impact.Warn); continue; }
                 var on = p.Elements.Where(o => !gone.Contains(o) && Over(p, q, o)).ToList();
                 if (on.Count > 0 && !op.Over) { Say(t.Name, $"ka tashmë {Kind(src)} në atë vend", name(on[0]), Impact.Warn); continue; }
+                // kolona ose muri që zë edhe kate të tjera do të mungonte atje
+                if (src.Cat is Cat.Column or Cat.Wall && on.FirstOrDefault(o => Base(o) < Base(q) - 600 || Top(o) > Top(q) + 600) is { } tall) { Say(t.Name, $"{name(tall)} kalon disa kate: nuk zëvendësohet, ndaje më parë", "", Impact.Warn, tall.Id); continue; }
                 foreach (var o in on) { gone.Add(o); Say(t.Name, $"zëvendësohet {name(o)}", "", Impact.Info); }
                 add.Add(q); Fits(q, src, res);
             }
@@ -69,6 +77,9 @@ public static partial class PlanLevels
         int floors = add.Select(q => Storey(p, q).From?.Name).Distinct().Count();
         res.Effects.Insert(0, new PlanEffect("", "Elemente të reja", $"{add.Count} në {floors} {(floors == 1 ? "kat" : "kate")}, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn));
     }
+
+    static double Base(Element e) => Math.Min(e.P1.Z, e.P2.Z);
+    static double Top(Element e) => e.Cat == Cat.Wall ? PlanLevel.Top(e) : Math.Max(e.P1.Z, e.P2.Z);
 
     static string Kind(Element e) => e.Cat switch { Cat.Column => "kolonë", Cat.Beam => "tra", Cat.Wall => "mur", Cat.Slab => "soletë", Cat.Stair => "shkallë", _ => "element" };
 

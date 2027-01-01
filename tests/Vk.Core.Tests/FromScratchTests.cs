@@ -368,6 +368,21 @@ public class FromScratchTests
         Assert.Equal(k == 2 ? 3 * 12 : 4 * 12 + (k == 0 ? 4 : 0), s.Live.Of(Cat.Beam).Count()); Assert.Equal(s.Live.Elements.Count, s.Live.Elements.Select(e => e.Id).Distinct().Count());
     }
 
+    /// <summary>Kopja në kate e një kolone që kalon disa kate: katet në mes e kanë tashmë, kopjet sipër ndalen te njëra-tjetra dhe origjinali mbetet.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CopyingATallColumnToAllFloorsLeavesOnePerFloor(bool replace)
+    {
+        var p = Frame(new[] { 0.0, 3200, 6400, 9600, 12800, 16000, 19200 }, 2, 2); p.Elements.RemoveAll(e => e.Cat == Cat.Column && e.P1.X < 1 && e.P1.Y < 1);
+        p.Elements.Add(new Element { Id = "x", Cat = Cat.Column, Type = "K 50x50", B = 500, H = 500, P1 = new P3(0, 0, 3200), P2 = new P3(0, 0, 9600) });
+        var s = new PlanSession(p, new PlanFile(), null, Urim.Default.Copy()); Must(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[\"x\"],\"to\":\"all\",\"replace\":{(replace ? "true" : "false")}}}", "KATI 3200");
+        var c = s.Live.Of(Cat.Column).Where(e => e.P1.X < 1 && e.P1.Y < 1).OrderBy(e => e.P1.Z).ToList(); Assert.Contains(c, e => e.Id == "x"); Assert.Empty(SamePlace.Find(s.Live, Cat.Column));
+        Assert.Equal(0, c[0].P1.Z, 0); Assert.Equal(19200, c[^1].P2.Z, 0); for (int i = 1; i < c.Count; i++) Assert.Equal(c[i - 1].P2.Z, c[i].P1.Z, 0);
+        // kolona e një kati mbi atë që kalon dy: nuk e fshin
+        var (ok, text) = Do(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[\"{c[0].Id}\"],\"to\":[\"KATI 6400\"],\"replace\":true}}", "KATI 0"); Assert.True(!ok || text.Contains("kalon disa kate"), text); Assert.Contains(s.Live.Elements, e => e.Id == "x");
+    }
+
     /// <summary>Copa e traut që nuk prek asgjë: kontrolli thotë se nuk e mban asgjë, jo se i mungon hekuri.</summary>
     [Fact]
     public void ABeamThatTouchesNothingSaysSo()
