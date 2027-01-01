@@ -368,6 +368,22 @@ public class FromScratchTests
         Assert.Equal(k == 2 ? 3 * 12 : 4 * 12 + (k == 0 ? 4 : 0), s.Live.Of(Cat.Beam).Count()); Assert.Equal(s.Live.Elements.Count, s.Live.Elements.Select(e => e.Id).Distinct().Count());
     }
 
+    /// <summary>Nëntokë e re me strukturë mbi nëntoka bosh: kolona që i kalon nuk dyfishohet; pa to, çdo nëntokë e re ka kolonat e veta.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ANewBasementDoesNotDoubleTheColumns(int empties)
+    {
+        var s = New(above: 2, below: 1); Must(s, Cols(3, 3)); foreach (var l in s.Live.Levels.Select(l => l.Name).ToList()) Do(s, Axes, l); string Low() => s.Live.Levels.OrderBy(l => l.Elev).Last(l => l.Elev < -100).Name;
+        if (empties > 0) Must(s, $"{{\"do\":\"level_add\",\"above\":\"{Low()}\",\"h\":280,\"count\":{empties},\"empty\":true}}");
+        foreach (var way in new[] { "above", "below" })
+        {
+            Must(s, $"{{\"do\":\"level_add\",\"{way}\":\"{Low()}\",\"h\":280,\"count\":1,\"empty\":false}}"); Assert.Empty(SamePlace.Find(s.Live, Cat.Column));
+            var lv = s.Live.Levels.Select(l => l.Elev).OrderBy(z => z).ToList(); for (int i = 0; i + 1 < lv.Count; i++) { double z = (lv[i] + lv[i + 1]) / 2; Assert.Equal(9, s.Live.Of(Cat.Column).Count(e => e.P1.Z < z && e.P2.Z > z)); }
+        }
+    }
+
     /// <summary>Numri i kateve kur kolonat kalojnë kate bosh: katet hiqen dhe shtohen njëkohësisht, çdo kat ka çdo kolonë një herë.</summary>
     [Theory]
     [InlineData("THEMELI", "THEMELI", 4, 0)]

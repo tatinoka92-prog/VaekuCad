@@ -177,14 +177,15 @@ public static partial class PlanLevels
             bool over = !mine.Skip(i + 1).Any(x => x.Was is not null);
             var up = over ? (From: lower.L, To: n) : (From: n, To: upper.L);
             bool under = newOf.TryGetValue(src, out var srcNow) && n.Elev < srcNow.Elev && ch.Prev(src) is not null;
-            var last = mine.Take(i).LastOrDefault(x => x.Was is not null).Was ?? src;
+            var foot = mine.Take(i).LastOrDefault(x => x.Was is not null).Was; var last = foot ?? src;
             var stand = under ? new() : at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && (ch.Next(src) == h || h.Elev <= last.Elev) || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
             Raise(stand, up.From, up.To, over ? "p" : "");
             if (ch.Prev(src) is { } pr)
             {
                 // edhe ajo që nis më poshtë dhe kalon një kat bosh para se të mbajë modelin
                 var below = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo is { } a && x.Hi == src && a.Elev < src.Elev).ToList();
-                if (under) Raise(below, n, upper.L, "");
+                // nëntokë e re: kolona që kalon përmes saj (nuk ndalet te soleta e re) nuk merr një të dytë
+                if (under) Raise(below.Where(x => foot is null || x.Lo!.Elev > foot.Elev || stop.ContainsKey(x.E)).ToList(), n, upper.L, "");
                 else
                 {
                     // soleta e re mbahet nga e njëjta strukturë si ajo e modelit: edhe nga ajo që te modeli nuk ngrihet më lart (mbi tarracë vazhdon
