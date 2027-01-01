@@ -89,6 +89,19 @@ public class ColumnAnalysisTests
         Assert.Contains("e hollë", tallC.Governing!.Note);
     }
 
+    /// <summary>
+    /// EC2 5.8.8.3(2): me shufra edhe anash d = h/2 + is, jo h − d'. Kolona 400x400, l0 = 8 m, N = 1000 kN, M = 20 kNm i njëjtë në të dy skajet: MEd e njehsuar me dorë.
+    /// </summary>
+    [Fact]
+    public void The_curvature_uses_the_depth_of_all_the_bars()
+    {
+        var s = Section.Rect(400, 400); var r = R; double l0 = 8000; var f = new[] { "I", "J" }.Select(e => new ColumnForce { Combo = "A", End = e, N = 1000, Mb = 20 }).ToList();
+        var a = ColumnAnalysis.Run(s, f, l0 / r.ColumnL0Factor, r, 30); var g = a.Governing!; Assert.Contains("e hollë", g.Note); _out.WriteLine(g.ToString()); bool ei = g.Note.StartsWith("ei sipas b");
+        var pos = SectionDesign.Design(s, r.RhoMinColumn * 400 * 400, 30, r).Pos; Assert.Contains(pos, q => Math.Abs(q.X) < 100); double isr = Math.Sqrt(pos.Average(q => q.X * q.X)), d = 200 + isr; Assert.True(d < 340);
+        double n = 1000e3 / (160000 * 20), w = a.AsStrength * (500 / 1.15) / (160000 * 20), kr = Math.Min(1, (1 + w - n) / (1 + w - 0.4)), lam = l0 / (400 / Math.Sqrt(12)), kphi = Math.Max(1, 1 + (0.35 + 30 / 200.0 - lam / 150) * r.ColumnPhiEf);
+        double m2 = 1000 * kr * kphi * (500 / 1.15 / 200000) / (0.45 * d) * l0 * l0 / 10 / 1000, want = 20 + (ei ? 1000 * l0 / 400 / 1000 : 0) + m2; _out.WriteLine($"is = {isr:0}, d = {d:0}, M2 = {m2:0.0}, MEd = {g.Mb:0.0} / {want:0.0}"); Assert.Equal(want, g.Mb, 1);
+    }
+
     [Fact]
     public void Spectrum_envelopes_are_combined_in_all_corners_and_seismic_n_drives_nu()
     {

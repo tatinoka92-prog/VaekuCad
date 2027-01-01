@@ -33,6 +33,7 @@ Shtylla **Burimi** i tabelave tregon për çdo rregull nëse është konfirmuar 
 | Ngujimi | α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035 (te baza DCM, në çdo zonë kritike DCH; μφ = 2q0 − 1, ×1.5 për B500B); ωwd ≥ 0.08 DCM, ≥ 0.12 DCH | EC8 5.4.3.2.2(8)(9), 5.2.3.4 | ✓ |
 | Forca aksiale | νd = NEd/(Ac·fcd) ≤ 0.65 DCM, ≤ 0.55 DCH (NEd nga MIDAS) | EC8 5.4.3.2.1(3)P, 5.5.3.2.1(3)P | ✓ |
 | MRd për N dhe M në dy drejtime | diagrama parabolë–drejtkëndësh (`ConcreteLaw`), e integruar saktë në konturin e prerjes për çdo formë dhe kënd; 24 drejtime të aksit neutral për çdo N. Blloku drejtkëndor do të kërkonte ulje kur zona e shtypur ngushtohet (3.1.7(3)): te kolona shumë e shtypur që përkulet pjerrtas dilte deri 9% më e fortë. Njësoj te muret | EC2 3.1.7(1), 5.8.9, 6.1 | ✓ |
+| Rendi i dytë | λ > 20·A·B·C/√n: 1/r = Kr·Kφ·εyd/(0.45·d), M2 = NEd·l0²/(10·r), MEd = max(M02; M0e + M2; M01 + 0.5·M2); d = h/2 + is kur shufrat janë edhe anash (is = rrezja e inercisë e gjithë hekurit) | EC2 5.8.3.1, 5.8.8 | ✓ |
 | Kolonë e fortë – tra i dobët | ΣMRc ≥ 1.3·ΣMRb në çdo nyje, të dy drejtimet dhe kahet; jo në katin e fundit | EC8 4.4.2.3(4)(6) | ✓ |
 | Prerja nga kapaciteti | VEd = γRd·ΣMRc·min(1, ΣMRb/ΣMRc)/lcl, γRd = 1.1 DCM / 1.3 DCH; VRd,s = Asw/s·z·fyd·cotθ, VRd,max | EC8 5.4.2.3, 5.5.2.2, EC2 6.2.3 | ✓ |
 | Stafat në nyje | si në zonën kritike; trarë nga katër anët me b ≥ ¾ e kolonës → hapi ×2, ≤ 150 mm | EC8 5.4.3.3(1)(2) | ✓ |

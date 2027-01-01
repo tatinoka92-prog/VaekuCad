@@ -73,7 +73,7 @@ public sealed class ColumnAnalysisResult
 ///  - imperfeksioni ei = l0/400 në një drejtim në një kohë (EC2 5.2(7), 5.8.9(2)), ekscentriciteti minimal e0 = max(h/30, 20 mm) (6.1(4));
 ///  - hollësia λ = l0/i kundrejt λlim = 20·A·B·C/√n (5.8.3.1), me C = 1.7 − rm; kolona e hollë: kurbatura nominale (5.8.8),
 ///    MEd = max(M02, M0e + M2, M01 + 0.5·M2);
-///  - prerja: kontrolli biaksial me shpërndarjen e deformimeve (εcu3, pivoti εc3), bllok drejtkëndor λ·x me η·fcd, çelik elastik–plastik,
+///  - prerja: kontrolli biaksial me shpërndarjen e deformimeve (εcu2, pivoti εc2), betoni sipas diagramës parabolë–drejtkëndësh, çelik elastik–plastik,
 ///    për çdo kombinim rrezja (MEd,b, MEd,h) kundrejt konturit MRd(N) në 24 drejtime të aksit neutral;
 ///  - As,nev: shufrat e një shpërndarjeje reference (rregullat e Urimit) me sipërfaqe të njëjtë, sa më pak që shfrytëzimi ≤ 1.
 /// </summary>
@@ -174,7 +174,7 @@ public static class ColumnAnalysis
         var cases = Cases(st.Col.Req!.Forces!);
         var arr = bars.Select(b => new Bar(b.At, Urim.Area(b.Dia))).ToArray();
         double om = arr.Sum(b => b.A) * prep.M.Fyd / (prep.G.A * prep.M.Fcd);
-        var pts = Points(prep, cases, om, r);
+        var pts = Points(prep, cases, om, r, arr);
         var (u, gov) = Check(prep, arr, pts, exact: true);
         lock (res.Provided) res.Provided[sig] = (u, gov);
         return (u, gov);
@@ -248,7 +248,7 @@ public static class ColumnAnalysis
         {
             var bars = pos.Select(q => new Bar(q, As / pos.Count)).ToArray();
             double om = As * prep.M.Fyd / (prep.G.A * prep.M.Fcd);
-            var pts = Points(prep, cases, om, r);
+            var pts = Points(prep, cases, om, r, bars);
             var (u, g) = Check(prep, bars, pts, exact);
             return (u, g, pts.Count);
         }
@@ -292,7 +292,7 @@ public static class ColumnAnalysis
             var pos = prep.Ref;
             double As = 0.025 * b * h;
             var bars = pos.Select(q => new Bar(q, As / pos.Count)).ToArray();
-            var pts = Points(prep, cases, As * r.Fyd / (b * h * r.Fcd), r);
+            var pts = Points(prep, cases, As * r.Fyd / (b * h * r.Fcd), r, bars);
             if (Check(prep, bars, pts, exact: false).U <= 1)
             {
                 res.SuggestB = b; res.SuggestH = h; res.Suggest = $"{Num.Cm(b)}×{Num.Cm(h)}";
@@ -344,19 +344,30 @@ public static class ColumnAnalysis
     }
 
     /// <summary>Pikat e projektimit me ω të dhënë (për Kr): çdo kombinim × N i dy skajeve × imperfeksioni sipas b ose h.</summary>
-    static List<DesignPoint> Points(Prep pr, List<Case> cases, double omega, Urim r)
+    static List<DesignPoint> Points(Prep pr, List<Case> cases, double omega, Urim r, Bar[] bars)
     {
-        var pts = new List<DesignPoint>(cases.Count * 4);
+        var pts = new List<DesignPoint>(cases.Count * 4); var (db, dh) = Depths(pr, bars);
         foreach (var c in cases)
             foreach (var (n, end) in c.NI == c.NJ ? new[] { (c.NI, "I") } : new[] { (c.NI, "I"), (c.NJ, "J") })
                 for (int imp = 0; imp < 2; imp++)
                 {
-                    var (mb, nb) = Dir(pr, c.MbI, c.MbJ, n, pr.IB, pr.DB, pr.E0B, imp == 0, omega, r);
-                    var (mh, nh) = Dir(pr, c.MhI, c.MhJ, n, pr.IH, pr.DH, pr.E0H, imp == 1, omega, r);
+                    var (mb, nb) = Dir(pr, c.MbI, c.MbJ, n, pr.IB, db, pr.E0B, imp == 0, omega, r);
+                    var (mh, nh) = Dir(pr, c.MhI, c.MhJ, n, pr.IH, dh, pr.E0H, imp == 1, omega, r);
                     string note = (imp == 0 ? "ei sipas b" : "ei sipas h") + (nb.Length > 0 ? ", " + nb : "") + (nh.Length > 0 ? ", " + nh : "");
                     pts.Add(new DesignPoint(c.Label, end, n, mb, mh, note));
                 }
         return pts;
+    }
+
+    /// <summary>
+    /// Lartësia e punës për kurbaturën (EC2 5.8.8.3(2), (5.35)): kur shufrat nuk janë vetëm te dy faqet përballë, d = h/2 + is, me is rrezen e inercisë së
+    /// gjithë hekurit; me shufra vetëm te dy faqet del h − d'.
+    /// </summary>
+    static (double B, double H) Depths(Prep pr, Bar[] bars)
+    {
+        if (bars.Length == 0) return (pr.DB, pr.DH); double a = bars.Sum(x => x.A); double W(Bar x) => a > 0 ? x.A / a : 1.0 / bars.Length;
+        double One(Func<P2, double> q, double h, double most) { double m = bars.Sum(x => W(x) * q(x.P)); return Math.Clamp(h / 2 + Math.Sqrt(bars.Sum(x => W(x) * (q(x.P) - m) * (q(x.P) - m))), Math.Min(0.6 * h, most), most); }
+        return (One(q => q.X, pr.HB, pr.DB), One(q => q.Y, pr.HH, pr.DH));
     }
 
     /// <summary>MEd në një drejtim (kNm) nga momentet e skajeve, me imperfeksionin dhe rendin e dytë kur kolona është e hollë.</summary>
@@ -475,7 +486,7 @@ public static class ColumnAnalysis
     {
         public Geom G = null!;
         public Mat M;
-        public double L0, IB, IH, DB, DH, E0B, E0H;
+        public double L0, IB, IH, HB, HH, DB, DH, E0B, E0H;
         /// <summary>Pozicionet e shufrave të shpërndarjes së referencës.</summary>
         public IReadOnlyList<P2> Ref = Array.Empty<P2>();
 
@@ -486,7 +497,7 @@ public static class ColumnAnalysis
             pr.L0 = r.ColumnL0Factor * clear;
             pr.IB = Math.Sqrt(g.Ib / g.A); pr.IH = Math.Sqrt(g.Ih / g.A);
             double hb = g.Poly.Max(q => q.X) - g.Poly.Min(q => q.X), hh = g.Poly.Max(q => q.Y) - g.Poly.Min(q => q.Y);
-            double dd = cover + r.StirrupDia + 10;
+            double dd = cover + r.StirrupDia + 10; pr.HB = hb; pr.HH = hh;
             pr.DB = Math.Max(hb - dd, 0.6 * hb); pr.DH = Math.Max(hh - dd, 0.6 * hh);
             pr.E0B = Math.Max(hb / 30, 20); pr.E0H = Math.Max(hh / 30, 20);
             try { pr.Ref = SectionDesign.Design(s, r.RhoMinColumn * g.A, cover, r).Pos; }
