@@ -166,15 +166,17 @@ public static class LintelDesign
     /// <summary>E njëjta arkitër me shufrat që ka vërtet muri (nga programi, me dorë ose nga Revit) në mes të hapjes.</summary>
     internal static LintelPlan Check(WallPlan pl, WallLevel L, LintelPlan plan, IEnumerable<RebarSet> bars, Urim r)
     {
-        var x = plan.Copy(); x.MCap = 0; var s = pl.S; var st = L.St; double u = (x.O.U0 + x.O.U1) / 2, lo = x.O.Z1, hi = st.Z1 + 60; var rows = new List<(double Z, double As, double Past)>(); var hoops = new List<(double U, double As)>();
+        var x = plan.Copy(); x.MCap = 0; var s = pl.S; var st = L.St; double u = (x.O.U0 + x.O.U1) / 2, lo = x.O.Z1, hi = st.Z1 + 60; var rows = new List<(double Z, double As, double Past, double V)>(); var hoops = new List<(double U, double As)>();
         foreach (var b in bars.Where(b => b.Curve.Count > 1))
             for (int k = 0; k < Math.Max(1, b.Count); k++)
             {
                 var off = b.Offset(k); var q = b.Curve.Select(c => { var w = c + off; var a = s.Local(w.XY); return (U: a.X, V: a.Y - st.Off, w.Z); }).ToList(); if (q.Any(c => Math.Abs(c.V) > st.T / 2 + 5)) continue; double ua = q.Min(c => c.U), ub = q.Max(c => c.U), za = q.Min(c => c.Z), zb = q.Max(c => c.Z);
                 if (ub - ua < 20) { if (ua > x.O.U0 && ua < x.O.U1 && za > lo && zb < hi && zb - za > 0.6 * x.H && q.Count >= 4) hoops.Add((ua, Urim.Area(b.Dia))); continue; }
-                for (int i = 1; i < q.Count; i++) if (Math.Min(q[i - 1].U, q[i].U) < u && Math.Max(q[i - 1].U, q[i].U) > u && Math.Abs(q[i].Z - q[i - 1].Z) < 0.05 * Math.Abs(q[i].U - q[i - 1].U) && q[i].Z > lo && q[i].Z < hi) rows.Add((q[i].Z, Urim.Area(b.Dia), Math.Min(x.O.U0 - ua, ub - x.O.U1)));
+                for (int i = 1; i < q.Count; i++) if (Math.Min(q[i - 1].U, q[i].U) < u && Math.Max(q[i - 1].U, q[i].U) > u && Math.Abs(q[i].Z - q[i - 1].Z) < 0.05 * Math.Abs(q[i].U - q[i - 1].U) && q[i].Z > lo && q[i].Z < hi) rows.Add((q[i].Z, Urim.Area(b.Dia), Math.Min(x.O.U0 - ua, ub - x.O.U1), q[i].V));
             }
         if (rows.Count == 0) { (x.Util, x.MRd, x.VRds, x.Past) = (99, 0, 0, 0); return x; }
+        // horizontalja e murit që mbivendoset mbi derë mbaron brenda hapjes: dy copat janë një shufër, as dy herë As, as shufër e paankoruar
+        if (rows.Any(q => q.Past >= 0)) { var cut = rows.Where(q => q.Past < 0).ToList(); rows = rows.Select(q => q.Past >= 0 ? q : (q.Z, cut.Count(o => Math.Abs(o.Z - q.Z) < 45 && Math.Abs(o.V - q.V) < 45) is > 1 and var n ? q.As / n : q.As, double.MaxValue, q.V)).ToList(); }
         double z0 = rows.Min(q => q.Z), z1 = rows.Max(q => q.Z); var low = rows.Where(q => q.Z < z0 + Beside).ToList(); var top = rows.Where(q => q.Z > z1 - Beside).ToList(); Bend(x, Math.Min(low.Sum(q => q.As), top.Sum(q => q.As)), top.Sum(q => q.Z * q.As) / top.Sum(q => q.As) - low.Sum(q => q.Z * q.As) / low.Sum(q => q.As), r); x.Past = low.Concat(top).Min(q => q.Past); x.PastNeed = PastOf(x, r);
         var at = hoops.Select(q => q.U).Order().ToList(); double step = at.Count < 2 ? x.L : Math.Max(at[0] - x.O.U0, Math.Max(x.O.U1 - at[^1], at.Zip(at.Skip(1), (a, b) => b - a).Max())); Shear(pl, x, at.Count == 0 ? 0 : 2 * hoops.Min(q => q.As) / step, st.Z1 - low.Sum(q => q.Z * q.As) / low.Sum(q => q.As), r); if (at.Count > 1) x.Step = step; return x;
     }

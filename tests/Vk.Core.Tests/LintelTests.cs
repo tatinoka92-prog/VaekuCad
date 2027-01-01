@@ -152,6 +152,22 @@ public class LintelTests
         (p, r, _, _) = await Solved(Tower(sill: 900), 1.5); pl = WallForceTests.Plan(p, r, "M1"); Assert.All(pl.Lintels, x => Assert.True(x.Beam && !x.Door && x.Bends && x.Shears)); WallDetailer.Run(p, r, new List<string>()); var bars = p.Elements.Single(e => e.Id == "M1-1").Rebar; Assert.Contains(bars, b => b.Part == WallPart.Lintel); Assert.Contains(bars, b => b.Part == WallPart.LintelHoop); Assert.Contains(bars, b => b.Part == WallPart.Trim); Assert.All(Lines(p, r, "M1-1"), q => Assert.True(q.Ok, q.Value));
     }
 
+    /// <summary>Horizontalet e murit që mbivendosen mbi derë janë një shufër: as rriten dy herë, as dalin si shufra arkitre të paankoruara.</summary>
+    [Fact]
+    public async Task Wall_bars_lapped_over_the_door_count_as_one_bar()
+    {
+        var (p, r, _, _) = await Solved(Tower(), 1.6); r.WallBodySpacing = 150; Pipeline.Detail(p, r, new List<string>()); var pl = WallForceTests.Plan(p, r, "M1"); int cut = 0;
+        foreach (var x in pl.Lintels.Where(x => x.Beam))
+        {
+            var L = pl.Levels.Single(q => q.K == x.K); var bars = p.Of(Cat.Wall).Where(e => L.St.Els.Any(q => q.Id == e.Id)).SelectMany(e => e.Rebar).ToList(); var whole = LintelDesign.Check(pl, L, x, bars, r); Assert.True(whole.Past > 0);
+            // muri M1 shkon sipas X; dera është 5400–6600
+            RebarSet Part(RebarSet b, bool left) { var c = b.Copy(); double at = left ? 6250 : 5750; var z = b.Curve[1].Z; var y = b.Curve[1].Y; c.Curve = left ? b.Curve.Where(q => q.X < at).Append(new P3(at, y, z)).ToList() : b.Curve.Where(q => q.X > at).Prepend(new P3(at, y, z)).ToList(); return c; }
+            var lapped = new List<RebarSet>(); foreach (var b in bars) if (b.Part == "H" && b.Curve.Min(q => q.X) < 5400 && b.Curve.Max(q => q.X) > 6600 && b.Curve[0].X < b.Curve[^1].X) { lapped.Add(Part(b, true)); lapped.Add(Part(b, false)); cut++; } else lapped.Add(b);
+            var made = LintelDesign.Check(pl, L, x, lapped, r); _out.WriteLine($"{x.K}: MRd {whole.MRd:0} → {made.MRd:0}, përtej {whole.Past:0} → {made.Past:0}"); Assert.InRange(made.MRd, 0.99 * whole.MRd, 1.01 * whole.MRd); Assert.True(made.Past >= whole.Past - 1, $"{made.Past:0}");
+        }
+        Assert.True(cut > 0);
+    }
+
     /// <summary>Pa analizë: dera e gjerë merr hekurin që kërkon ngarkesa e soletës, dera e zakonshme mbetet te minimumi.</summary>
     /// <summary>Horizontalet e murit që kalojnë ngjitur me shufrat e arkitrës e rritin momentin, pra edhe prerjen nga kapaciteti: stafat zgjidhen me to, që kontrolli të mos dalë i kuq.</summary>
     [Theory]
