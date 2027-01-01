@@ -414,6 +414,24 @@ public class FromScratchTests
         var (ok, text) = Do(s, $"{{\"do\":\"copy_to_levels\",\"ids\":[\"{c[0].Id}\"],\"to\":[\"KATI 6400\"],\"replace\":true}}", "KATI 0"); Assert.True(!ok || text.Contains("kalon disa kate"), text); Assert.Contains(s.Live.Elements, e => e.Id == "x");
     }
 
+    /// <summary>Muret e bazamentit më të ulët se prerja e zakonshme 1.20 m (ose që nisin në kuota të ndryshme): fleta del, me detajet e qoshes dhe të kolonës.</summary>
+    [Theory]
+    [InlineData(-1100, -1100, true)]
+    [InlineData(-1100, -1100, false)]
+    [InlineData(-700, -700, true)]
+    [InlineData(-3000, -900, true)]
+    [InlineData(-3000, -900, false)]
+    [InlineData(-3000, -3000, true)]
+    public void LowBasementWallsHaveTheirSheet(double bot, double other, bool columns)
+    {
+        var p = Frame(new[] { bot, 0, 3200 }, 2, 2); if (!columns) p.Elements.RemoveAll(e => e.Cat == Cat.Column && e.P1.Z < -1); int n = 0;
+        void Wall(double x1, double y1, double x2, double y2, double z) => p.Elements.Add(new Element { Id = $"w{n++}", Cat = Cat.Wall, Type = "MUR 25", B = 250, H = -z, P1 = new P3(x1, y1, z), P2 = new P3(x2, y2, z), BaseLevel = p.Levels[0].Name, TopLevel = p.Levels[1].Name });
+        Wall(0, 0, 10000, 0, bot); Wall(10000, 0, 10000, 10000, other); Wall(10000, 10000, 0, 10000, bot); Wall(0, 10000, 0, 0, other);
+        var r = Urim.Default.Copy(); var s = PlanSession.Build(p, new PlanFile(), r, new Vk.Core.Rules.ManualFile()); var log = new List<string>();
+        for (int i = 0; i < 4; i++) Assert.NotEmpty(Vk.Core.Edit.Components.Sheets(s.P, r, "bazamenti", $"w{i}", null, log));
+        var t = SelfTest.Run(s.P, r, log); Assert.All(t, x => Assert.True(x.Ok, $"{x.Stage}: {x.Error}"));
+    }
+
     /// <summary>Copa e traut që nuk prek asgjë: kontrolli thotë se nuk e mban asgjë, jo se i mungon hekuri.</summary>
     [Fact]
     public void ABeamThatTouchesNothingSaysSo()

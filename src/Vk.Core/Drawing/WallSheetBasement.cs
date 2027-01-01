@@ -797,7 +797,7 @@ public static partial class WallSheet
             var lv = plans[x].Levels[0];
             foreach (var en in new[] { lv.E0, lv.E1 })
             {
-                if (en.Kind != EndKind.CornerOwn || en.Other is not { Kind: WallKind.Basement } oth || !plans.ContainsKey(oth)) continue;
+                if (en.Kind != EndKind.CornerOwn || en.Other is not { Kind: WallKind.Basement } oth || !plans.ContainsKey(oth) || CutRow(lv.St, plans[x].HStep(lv.St), oth) is null) continue;
                 double cos = Math.Clamp((x.Dir(en.Face) * en.In).Dot(en.OtherDir), -1, 1); int deg = (int)Math.Round(Math.Acos(cos) * 180 / Math.PI);
                 if (seen.Add($"{Math.Round(deg / 5.0)}|{x.Base.T:0}|{en.OtherT:0}")) kinds.Add((deg, x, oth, lv));
             }
@@ -807,13 +807,25 @@ public static partial class WallSheet
                     .Select(q => BasementCorner(q.S, q.O, q.L, kinds.Count > 1 || Math.Abs(q.Deg - 90) > 2 ? q.Deg : 0, plans, book, r, sc)).ToList();
     }
 
+    /// <summary>
+    /// Kuota e prerjes horizontale: rreshti i horizontaleve më afër 1.2 m mbi dysheme. Te muri më i ulët se kaq (ose kur muri tjetër nuk është aty)
+    /// merret rreshti në mes të lartësisë së përbashkët; null kur dy muret nuk kanë lartësi të përbashkët.
+    /// </summary>
+    static double? CutRow(WallStorey st, double step, WallStack? o)
+    {
+        bool In(double z) => z > st.Z0 && z < st.Z1 && (o is null || o.Storeys.Any(q => q.Z0 <= z && q.Z1 >= z));
+        double zc = st.Z0 + 50 + Math.Round((1200 - 50) / step) * step; if (In(zc)) return zc;
+        var rows = Enumerable.Range(0, (int)((st.Z1 - st.Z0) / step) + 1).Select(i => st.Z0 + 50 + i * step).Where(In).ToList(); if (rows.Count > 0) return rows[rows.Count / 2];
+        foreach (var q in o?.Storeys ?? new()) if ((Math.Max(st.Z0, q.Z0) + Math.Min(st.Z1, q.Z1)) / 2 is var m && In(m)) return m;
+        return o is null ? (st.Z0 + st.Z1) / 2 : null;
+    }
+
     static Drawing BasementCorner(WallStack s, WallStack o, WallLevel L, int deg, Dictionary<WallStack, WallPlan> plans, WallBook book, Urim r, int sc)
     {
         var pl = plans[s];
         double k = 1.0 / sc;
         var st = L.St;
-        // kuota e prerjes: rreshti i horizontaleve më afër 1.2 m mbi dysheme
-        double zc = st.Z0 + 50 + Math.Round((1200 - 50) / pl.HStep(st)) * pl.HStep(st);
+        double zc = CutRow(st, pl.HStep(st), o)!.Value;
         // pika e qoshes: prerja e akseve
         P2 C = AxisCross(s, o);
         // vija paralele me faqen nga dheu, δ mm jashtë saj, nga qoshja deri te prerja (te harku ndjek harkun)

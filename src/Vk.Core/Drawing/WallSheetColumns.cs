@@ -85,7 +85,7 @@ public static partial class WallSheet
     {
         const double reach = 750;
         double k = 1.0 / sc; var pl = plans[s]; var st = L.St;
-        double zc = st.Z0 + 50 + Math.Round((1200 - 50) / pl.HStep(st)) * pl.HStep(st);
+        double zc = CutRow(st, pl.HStep(st), o) ?? CutRow(st, pl.HStep(st), null)!.Value;
         var poly = ColumnRect(c); var center = new P2(poly.Average(q => q.X), poly.Average(q => q.Y));
         // ana e brendshme (kundër dheut) poshtë në fletë kur muri është i vetëm; te qoshja muri tjetër shkon poshtë, etiketat lart
         double uc = (c.U0 + c.U1) / 2; var ux = s.Dir(uc); double vs = s.EarthSide == 0 ? 1 : s.EarthSide;
