@@ -98,6 +98,13 @@ public static class PileSheet
                 }
                 if (best is not null) break;
             }
+            // as A0 nuk e nxë: pamjet në shkallë më të vogël, para se fleta të dalë jashtë kornizës
+            if (best is null && !pk.Any)
+                foreach (int v in new[] { 75, 100, 150 })
+                {
+                    var f = vertical ? Formats.A0V : Formats.A0; var c = build(items.GetRange(i, 1), pk with { View = v });
+                    if (BestShelf(f, c) is { } small && TitleBlock.NotesFit(f, c.Notes)) { best = Of(f, small, c); best.Warnings.Add($"A0 nuk i nxë pamjet në shkallën e zakonshme: dalin 1:{v}."); took = 1; break; }
+                }
             if (best is null)
             {
                 var c = build(items.GetRange(i, 1), pk);

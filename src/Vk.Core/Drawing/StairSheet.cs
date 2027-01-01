@@ -230,8 +230,10 @@ public static class StairSheet
             return lv;
         }
         var lb = Levels(bottoms); var lt0 = Levels(tops);
-        for (int i = 0; i < bottoms.Count; i++) Exploded(d, bottoms[i], nrm * -(off0 + lb[i] * 13) / k, k, false);
-        for (int i = 0; i < tops.Count; i++) Exploded(d, tops[i], nrm * ((f.R * f.CosA + 400) + lt0[i] * 13 / k), k, true);
+        var tags = new List<BarTag>();
+        for (int i = 0; i < bottoms.Count; i++) tags.Add(Exploded(d, bottoms[i], nrm * -(off0 + lb[i] * 13) / k, k, false));
+        for (int i = 0; i < tops.Count; i++) tags.Add(Exploded(d, tops[i], nrm * ((f.R * f.CosA + 400) + lt0[i] * 13 / k), k, true));
+        Settle(d, tags);
         // shpërndarëset: etiketa te pikat
         d.Part = distB.Part;
         if (firstDotB is { } fb)
@@ -275,8 +277,35 @@ public static class StairSheet
         return d;
     }
 
+    /// <summary>Etiketa e një shufre të shpalosur: elementet e saj në vizatim (nga <see cref="From"/>, teksti i pari), drejtimi dhe sa mund të rrëshqasë në të dy anët.</summary>
+    internal readonly record struct BarTag(int From, int Count, P2 U, double Back, double Fore);
+
+    /// <summary>Etiketat që bien mbi një masë, një etiketë ose një shufër tjetër të shpalosur rrëshqasin gjatë shufrës së vet deri te vendi i parë i lirë.</summary>
+    internal static void Settle(Drawing d, List<BarTag> tags)
+    {
+        foreach (var t in tags)
+        {
+            bool Own(int i) => i >= t.From && i < t.From + t.Count;
+            var words = Enumerable.Range(0, d.Items.Count).Where(i => !Own(i) && d.Items[i] is Text).Select(i => PlanSheet.TextQuad(d.Items[i])).OfType<P2[]>().ToList();
+            var lines = Enumerable.Range(0, d.Items.Count).Where(i => !Own(i) && d.Items[i] is PLine { Layer: Layers.Bar }).SelectMany(i => ((PLine)d.Items[i]).Pts is var p ? p.Zip(p.Skip(1)) : Array.Empty<(P2, P2)>()).ToList();
+            var mine = Enumerable.Range(t.From, t.Count).Select(i => PlanSheet.TextQuad(d.Items[i])).OfType<P2[]>().ToList();
+            // teksti dhe flluska si një brez i vetëm
+            var n = t.U.Perp; var all = mine.SelectMany(q => q).ToList(); double a0 = all.Min(q => q.Dot(t.U)) - 1.2, a1 = all.Max(q => q.Dot(t.U)) + 0.3, b0 = mine[0].Min(q => q.Dot(n)), b1 = mine[0].Max(q => q.Dot(n));
+            bool Hit(double s)
+            {
+                var me = new[] { t.U * (a0 + s) + n * b0, t.U * (a1 + s) + n * b0, t.U * (a1 + s) + n * b1, t.U * (a0 + s) + n * b1 };
+                return words.Any(w => PlanSheet.QuadsMeet(me, w, 0)) || lines.Any(l => Enumerable.Range(0, 13).Any(i => { var z = l.First + (l.Second - l.First) * (i / 12.0); return z.Dot(t.U) > a0 + s && z.Dot(t.U) < a1 + s && z.Dot(n) > b0 && z.Dot(n) < b1; }));
+            }
+            if (!Hit(0)) continue;
+            var to = Enumerable.Range(1, 120).SelectMany(i => new[] { i * 0.5, -i * 0.5 }).Where(s => s <= t.Fore && s >= -t.Back).Select(s => (double?)s).FirstOrDefault(s => !Hit(s!.Value))
+                     // shufra e shkurtër: etiketa del pak jashtë skajit të saj
+                     ?? Enumerable.Range(1, 24).SelectMany(i => new[] { -t.Back - i * 0.5, t.Fore + i * 0.5 }).Select(s => (double?)s).FirstOrDefault(s => !Hit(s!.Value));
+            if (to is { } v) for (int i = t.From; i < t.From + t.Count; i++) d.Items[i] = d.Items[i].Move(t.U * v);
+        }
+    }
+
     /// <summary>Shufra e shpalosur: e zhvendosur pingul me krahun, me brinjët (cm) dhe "(n) nØd/s L=".</summary>
-    internal static void Exploded(Drawing d, PitBar b, P2 shift, double k, bool above)
+    internal static BarTag Exploded(Drawing d, PitBar b, P2 shift, double k, bool above)
     {
         string? was = d.Part; d.Part ??= b.Part;
         var pts = b.Path.Select(q => (q + shift) * k).ToList();
@@ -308,8 +337,10 @@ public static class StairSheet
         double tw = TextMetrics.Width(s, TH), g0 = mid.Dot(u) - tw / 2 - 4.4, g1 = mid.Dot(u) + tw / 2; bool fwd = p1.Dot(u) >= p0.Dot(u); double e0 = Math.Min(p0.Dot(u), p1.Dot(u)), e1 = Math.Max(p0.Dot(u), p1.Dot(u));
         bool Near(bool left) { int k0 = left == fwd ? li - 1 : li + 2, at = left == fwd ? li : li + 1; return k0 >= 0 && k0 < pts.Count && (pts[k0] - pts[at]).Dot(n) > 0.5; }
         bool lo = Near(true) && g0 < e0 + 1, hi = Near(false) && g1 > e1 - 1; if (lo && !Near(false)) mid += u * (e0 + 1 - g0); else if (hi && !Near(true)) mid -= u * (g1 - e1 + 1);
+        int i0 = d.Items.Count;
         var t = d.T(mid, TH, s, Layers.Bar, HA.Center, VA.Middle, an);
         d.Bubble(mid - u * (t.Width / 2 + 2.6), b.Nr, 1.8); d.Part = was;
+        return new(i0, d.Items.Count - i0, u, Math.Max(0, mid.Dot(u) - tw / 2 - 4.4 - e0), Math.Max(0, e1 - mid.Dot(u) - tw / 2));
     }
 
     // ==================================================================================================================
@@ -331,6 +362,8 @@ public static class StairSheet
             var c = Geo.Centroid(o);
             d.T(c, 2.0, $"pushimi {Num.Level(ld.Z)}", Layers.Text, HA.Center, VA.Middle);
         }
+        var cutEnds = new List<P2>();        // shkronjat e prerjeve: krahët me kënd takohen te pushimi, aty dy shenja nuk bien mbi njëra-tjetrën
+        P2 End(P2 q, P2 away) { for (int i = 0; i < 4 && cutEnds.Any(z => (z - q).Len < 7); i++) q += away * 4; cutEnds.Add(q); return q; }
         foreach (var fd in sc.Flights)
         {
             var f = fd.F;
@@ -354,7 +387,8 @@ public static class StairSheet
             double e0 = (f.Lower.Landing ? f.Lower.Depth : 0) + 700, e1 = (f.Upper.Landing ? f.Upper.Depth : 0) + 700;
             var c0 = M(f.From + perp * (wm + (w1 - w0) * 0.3) - f.Dir * e0);
             var c1 = M(f.To + perp * (wm + (w1 - w0) * 0.3) + f.Dir * e1);
-            PileSheet.Cut(d, c0, c1, ((c1 - c0).Unit.Perp) * -1, fd.Cut);
+            var cu = (c1 - c0).Unit; c0 = End(c0, cu * -1); c1 = End(c1, cu);
+            PileSheet.Cut(d, c0, c1, cu.Perp * -1, fd.Cut);
             // kuotat: gjerësia dhe gjatësia; gjatësia te ana ku nuk bie mbi krahun ose pushimin tjetër (krahët me kënd, kthimi djathtas)
             var near = sc.Flights.Where(x => x != fd).Select(x => x.F.Outline).Concat(sc.Landings.Select(l => l.Outline)).Select(q => q.Select(M).ToList()).ToList();
             bool Hits(double w, double off) => Enumerable.Range(1, 9).Select(i => M(f.From + (f.To - f.From) * (i / 10.0) + perp * w) + perp * off).Any(q => near.Any(o => Geo.Inside(o, q) || Geo.DistToPoly(o, q) < 2.5));

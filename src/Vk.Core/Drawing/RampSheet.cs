@@ -68,6 +68,9 @@ public static partial class RampSheet
                         {
                             new() { PileSheet.Beside(Gap, plan, b0, b1), PileSheet.Beside(Gap, lg, prof, cross), PileSheet.Beside(Gap, d1, d2, PileSheet.Stack(Gap, sum, data)), PileSheet.Beside(Gap, tables) },
                             new() { PileSheet.Beside(Gap, new[] { plan, b0, b1 }), PileSheet.Beside(Gap, new[] { PileSheet.Stack(Gap, lg, PileSheet.Beside(Gap, d1, d2)), PileSheet.Stack(Gap, prof, cross) }.Concat(tables).ToArray()), PileSheet.Beside(Gap, data, sum) },
+                            // harku i madh: dy planet e armimit në rreshtin e vet
+                            new() { PileSheet.Beside(Gap, b0, b1), PileSheet.Beside(Gap, plan, PileSheet.Stack(Gap, lg, PileSheet.Beside(Gap, prof, cross))), PileSheet.Beside(Gap, new[] { PileSheet.Stack(Gap, d1, d2), PileSheet.Stack(Gap, data, sum) }.Concat(tables).ToArray()) },
+                            new() { PileSheet.Beside(Gap, b0, b1), PileSheet.Beside(Gap, plan, PileSheet.Stack(Gap, prof, PileSheet.Beside(Gap, cross, d1, d2))), lg, PileSheet.Beside(Gap, new[] { PileSheet.Stack(Gap, data, sum) }.Concat(tables).ToArray()) },
                         });
         }
     }
@@ -294,11 +297,14 @@ public static partial class RampSheet
         P2 Dir(double sx) => RampProfile.Along(rc.Prof.Top, RampProfile.AtS(rc.Prof.Top, Math.Clamp(sx, 0, rc.Lh)).T).U;   // pjerrësia te s
         if (win is null)
         {
-            d.LevelMark(M(rc.EndLo == RampEnd.Ramp ? new P2(0, 0) : new P2(rc.EndLo == RampEnd.Free ? 300 : -600, 0)), rc.Low is { } lw ? $"{lw.Mark} → {Num.Level(rc.ZBot)}" : $"{Num.Level(rc.ZBot)}  {rc.LoName}", "", rc.EndLo == RampEnd.Ramp);
+            // kuota e poshtme djathtas vetëm kur shkrimi rri mbi faqen e rampës dhe nuk arrin te kuota e sipërme; përndryshe majtas
+            var loAt = rc.EndLo == RampEnd.Ramp ? new P2(0, 0) : new P2(rc.EndLo == RampEnd.Free ? 300 : -600, 0); string loText = rc.Low is { } lw ? $"{lw.Mark} → {Num.Level(rc.ZBot)}" : $"{Num.Level(rc.ZBot)}  {rc.LoName}";
+            double loEnd = loAt.X + (2.2 + TextMetrics.Width(loText, 2.2)) / k; bool loLeft = rc.EndLo == RampEnd.Ramp || rc.Prof.Z(Math.Clamp(loEnd, 0, rc.Lh)) * k > 2.6 || loEnd > rc.Lh - 400 && rc.Dz * k < 6;
+            d.LevelMark(M(loAt), loText, "", loLeft);
             d.LevelMark(M(new P2(rc.EndHi == RampEnd.Ramp ? rc.Lh : rc.Lh - 300, rc.Dz)), rc.High is { } hw ? $"{Num.Level(rc.ZTop)} → {hw.Mark}" : $"{Num.Level(rc.ZTop)}  {rc.HiName}", "", false);
             // etiketat e tërthoreve (pika): poshtë në hapësirën nën pllakë, sipër mbi pllakë (skajet e lira – te detaji 2)
             // mbi radier: etiketat e shtresës së poshtme dalin nën radier
-            void UnderRaft(P2 at, int nr, string s) { var lt = new P2(M(at).X + 2, M(g.Raft[^1]).Y - 5); d.L(M(at), lt, Layers.Thin); PileSheet.Tag(d, lt, nr, s, true, 1.8); }
+            void UnderRaft(P2 at, int nr, string s) => FreeText(d, new[] { 0.0, 5, 9.5 }, (t, dn) => { var lt = new P2(M(at).X + 2, M(g.Raft[^1]).Y - 5 - dn); t.L(M(at), lt, Layers.Thin); PileSheet.Tag(t, lt, nr, s, true, 1.8); });
             string cr = rc.Arc is null ? "tërthore" : "radiale (hapi te R jashtë)";
             foreach (var grp in g.Dots.Where(x => !x.B.Name.StartsWith("2Ø12")).GroupBy(x => x.B.Nr).Where(x => rc.Arc is null || MainCross(rc).Contains(x.Key)))
             {
@@ -323,11 +329,13 @@ public static partial class RampSheet
                 bool top = bar.Name.StartsWith("sipër") || bar.Name.StartsWith("kryesoret sipër");
                 string str = $"{bar.Count}Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} L={(bar.Runs is null ? Num.Cm(bar.Length) : bar.Text)}";
                 if (!top && g.Raft.Count > 0) { UnderRaft(RampProfile.Along(path, RampProfile.Length(path) * 0.3).Q, bar.Nr, str); continue; }
-                FreeText(d, top ? new[] { 0.5, 0.35, 0.65, 0.2, 0.75, 0.05 } : new[] { 0.8, 0.65, 0.5, 0.35, 0.2, 0.05 }, (dt, t) =>
+                // rampa e shkurtër: kur gjatë shufrës s'ka vend, etiketa kalon në një rresht më larg (10 + t)
+                FreeText(d, top ? new[] { 0.5, 0.35, 0.65, 0.2, 0.75, 0.05, 10.5, 10.35, 10.65, 10.2, 10.05, 20.5, 20.2, 20.05 } : new[] { 0.8, 0.65, 0.5, 0.35, 0.2, 0.05, 10.8, 10.65, 10.5, 10.35, 10.2, 20.5, 20.2 }, (dt, at) =>
                 {
+                    int far = (int)(at / 10); double t = at - far * 10;
                     var (q0, ua0) = RampProfile.Along(path, RampProfile.Length(path) * t);
                     var q = M(q0); var nrm = ua0.Perp;
-                    var lt = q + nrm * (top ? 5.5 : -5.5);
+                    var lt = q + nrm * ((top ? 5.5 : -5.5) * (1 + far));
                     dt.L(q, lt, Layers.Thin);
                     dt.Of(bar.Part, () => dt.T(lt + nrm * (top ? 0.4 : -0.4) + ua0 * 2.6, 1.9, str, Layers.Bar, HA.Left, top ? VA.Bottom : VA.Top, Math.Atan2(ua0.Y, ua0.X)));
                     dt.Bubble(lt + ua0 * 0.4 + nrm * (top ? 1.6 : -1.6), bar.Nr, 1.8);
@@ -338,10 +346,10 @@ public static partial class RampSheet
             {
                 double ang = Math.Atan(i), w = (s1 - s0) * k, half = Math.Min(12, w * 0.3);
                 var ua = new P2(Math.Cos(ang), Math.Sin(ang)); var up = ua.Perp;
-                FreeText(d, new[] { 0.5, 0.35, 0.65, 0.2, 0.8 }, (t, at) =>
+                FreeText(d, new[] { 0.5, 0.35, 0.65, 0.2, 0.8, 10.5, 10.3, 10.7, 20.5, 20.3, 20.7 }, (t, at) =>
                 {
-                    double sm = s0 + (s1 - s0) * at;
-                    var mid = M(new P2(sm, rc.Prof.Z(sm))) + up * 3.0;
+                    int far = (int)(at / 10); double sm = s0 + (s1 - s0) * (at - far * 10);
+                    var mid = M(new P2(sm, rc.Prof.Z(sm))) + up * (3.0 + 5.5 * far);
                     t.T(mid, w > 40 ? 2.4 : 2.0, $"i = {Num.F(i * 100, "0.#")} %", Layers.Text, HA.Center, VA.Bottom, ang, true);
                     var a0 = mid + up * 4.4 + ua * half; var a1 = mid + up * 4.4 - ua * half;
                     t.L(a0, a1, Layers.Text);
@@ -369,11 +377,18 @@ public static partial class RampSheet
     {
         static IEnumerable<Box> Boxes(Drawing x) => x.Items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; });
         var taken = Boxes(d).ToList(); Drawing? first = null;
-        foreach (double p in places)
+        static List<P2[]> Quads(Drawing x) => x.Items.Where(i => i is Text).Select(PlanSheet.TextQuad).OfType<P2[]>().ToList();
+        var exact = Quads(d); bool found = false;
+        // vendet pranë shufrës me kutitë e plota; pastaj çdo vend me konturin e saktë të shkrimit të pjerrët
+        foreach (var (near, set) in new[] { (true, places.Where(p => p < 10)), (false, places) })
         {
-            var t = new Drawing { Parts = d.Parts }; draw(t, p); first ??= t;
-            if (Boxes(t).Any(b => taken.Any(o => o.Overlaps(b, 0.3)))) continue;
-            first = t; break;
+            foreach (double p in set)
+            {
+                var t = new Drawing { Parts = d.Parts }; draw(t, p); first ??= t;
+                if (near ? Boxes(t).Any(b => taken.Any(o => o.Overlaps(b, 0.3))) : Quads(t).Any(b => exact.Any(o => PlanSheet.QuadsMeet(b, o, -0.3)))) continue;
+                first = t; found = true; break;
+            }
+            if (found) break;
         }
         foreach (var x in first!.Items) d.Add(x);
     }
@@ -405,6 +420,13 @@ public static partial class RampSheet
         // flluskat e shufrave të dukshme
         int side = 0;
         var seen = new HashSet<int>();
+        // flluskat nuk bien mbi njëra-tjetrën: vendi i zakonshëm, përndryshe më anash
+        var spots = new List<P2>();
+        void Spot(P2 at, double dx, double dy, int nr)
+        {
+            var lt = new[] { dx, -dx, 2.2 * dx, -2.2 * dx, 3.4 * dx, -3.4 * dx }.Select(x => at + new P2(x, dy)).Concat(new[] { at + new P2(dx, 1.8 * dy) }).FirstOrDefault(q => spots.All(o => (o - q).Len > 4.4), at + new P2(dx, dy));
+            spots.Add(lt); d.L(at, lt, Layers.Thin); d.Bubble(lt, nr, 1.8);
+        }
         foreach (var (bar, path) in g.Lines)
             foreach (var piece in ClipLine(path, win.A, win.B))
             {
@@ -421,10 +443,7 @@ public static partial class RampSheet
                 var mp = piece[piece.Count / 2 - (piece.Count % 2 == 0 ? 1 : 0)];
                 var mq = piece.Count == 2 ? (piece[0] + piece[1]) / 2 : mp;
                 bool up = bar.Name.StartsWith("sipër") || bar.Name.StartsWith("kryesoret sipër");
-                var at = M(mq);
-                var lt = at + new P2(side++ % 2 == 0 ? -4 : 4, up ? 7 : -7);
-                d.L(at, lt, Layers.Thin);
-                d.Bubble(lt, bar.Nr, 1.8);
+                Spot(M(mq), side++ % 2 == 0 ? -4 : 4, up ? 7 : -7, bar.Nr);
             }
         foreach (var grp in g.Dots.Where(x => x.C.X > win.A + 200 && x.C.X < win.B - 200).GroupBy(x => x.B.Nr).Where(x => rc.Arc is null || MainCross(rc).Contains(x.Key) || x.First().B.Name.StartsWith("2Ø12")))
         {
@@ -432,16 +451,15 @@ public static partial class RampSheet
             if (c0.B.Name.StartsWith("2Ø12"))
             {
                 var lo = grp.OrderBy(x => x.C.Y).First();
-                var a2 = M(lo.C); var l2 = a2 + new P2(hi ? -3 : 3, -14);
-                d.L(a2, l2, Layers.Thin);
-                PileSheet.Tag(d, l2, c0.B.Nr, "2Ø12 (sipër + poshtë)", !hi, 1.8);
+                FreeText(d, new[] { 0.0, 4.5, 9 }, (t, dn) =>
+                {
+                    var a2 = M(lo.C); var l2 = a2 + new P2(hi ? -3 : 3, -14 - dn);
+                    t.L(a2, l2, Layers.Thin);
+                    PileSheet.Tag(t, l2, c0.B.Nr, "2Ø12 (sipër + poshtë)", !hi, 1.8);
+                });
                 continue;
             }
-            var at = M(c0.C);
-            bool topDot = c0.B.Path.Count > 2;
-            var lt = at + new P2(3, topDot ? 6 : -6);
-            d.L(at, lt, Layers.Thin);
-            d.Bubble(lt, c0.B.Nr, 1.8);
+            Spot(M(c0.C), 3, c0.B.Path.Count > 2 ? 6 : -6, c0.B.Nr);
         }
         // shënimi i ankorimit / kryqëzimit
         string what = end switch
@@ -679,7 +697,9 @@ public static partial class RampSheet
         d.Add(new Hatch(new List<P2> { a1, a1 + new P2(2, 0.7), a1 + new P2(2, -0.7) }, Layers.Text));
         d.T((a0 + a1) / 2 + new P2(0, 1.0), 2.0, $"RAMPË {rc.Mark}  i = {rc.SlopeText} %  h = {Num.Cm(rc.H)}", Layers.Text, HA.Center, VA.Bottom, 0, true);
         d.T(M(250, -B / 2 + 250), 1.8, Num.Level(rc.ZBot), Layers.Text, HA.Left, VA.Bottom);
-        d.T(M(Lh - 250, -B / 2 + 250), 1.8, Num.Level(rc.ZTop), Layers.Text, HA.Right, VA.Bottom);
+        // rampa më e shkurtër se dy kuota krah për krah: e sipërmja një rresht më lart
+        bool tight = (Lh - 500) * k < TextMetrics.Width(Num.Level(rc.ZBot), 1.8) + TextMetrics.Width(Num.Level(rc.ZTop), 1.8) + 1;
+        d.T(M(Lh - 250, -B / 2 + 250) + new P2(0, tight ? 3.2 : 0), 1.8, Num.Level(rc.ZTop), Layers.Text, HA.Right, VA.Bottom);
         // prerjet
         double wmax = rc.Walls.Count > 0 ? rc.Walls.Max(w => Math.Abs(w.W) + w.T / 2) : B / 2;
         PileSheet.Cut(d, M(-700, B / 4), M(Lh + 700, B / 4), new P2(0, -1), "a");

@@ -1423,7 +1423,7 @@ public static partial class PlanSheet
                 foreach (var (a1, b1) in ClipOutside(q, far, cutPolys)) d.L(M(a1), M(b1), Layers.PlanBeamEdge);
             }
         }
-        var arcs = new HashSet<Box>(); foreach (var c in fl.Cuts) { var l = Ms(c.Poly); occupied.AddRange(Boxes(l)); if (Strip(l) is not null) arcs.Add(Geo.BoundsOf(l)); }
+        var arcs = new HashSet<Box>(); foreach (var c in fl.Cuts) { var l = Ms(c.Poly); if (Strip(l) is { } band) { occupied.AddRange(band); arcs.UnionWith(band); } else occupied.AddRange(Boxes(l)); }
         var (gx, gy) = OrthoGrids(p);
         var grids = p.Grids.ToList();
         if (crop)
@@ -3224,6 +3224,9 @@ public static partial class PlanSheet
         return SegBoxes(u * (a0 + h * 0.6) + v * ((b0 + b1) / 2), u * (a1 - h * 0.6) + v * ((b0 + b1) / 2), h * 0.75);
     }
 
+    /// <summary>Vendi që zë në plan një kolonë ose mur i prerë: kutia e tij, ose kuti të vogla përgjatë harkut/pjerrësisë.</summary>
+    internal static IEnumerable<Box> CutBoxes(List<P2> poly) => Strip(poly) ?? Boxes(poly);
+
     /// <summary>Brezi i një muri me hark, pjesë pas pjese; null kur konturi nuk është i tillë.</summary>
     static List<Box>? Strip(List<P2> poly)
     {
@@ -3287,10 +3290,11 @@ public static partial class PlanSheet
         double w = Stadium.Width(text, th), h = Stadium.Height(th); var c = poly.Count == 1 ? poly[0] : Geo.BoundsOf(poly).Center;
         var best = (At: c, Cost: double.MaxValue);
         // etiketa largohet deri 18 mm: vetëm ç'është brenda kësaj rrethine mund ta mbulojë
-        double far = Geo.BoundsOf(poly) is var pb && poly.Count > 1 ? (new P2(pb.W, pb.H)).Len / 2 + Math.Abs(gap) + 20 + w + h : 0; var zone = new Box(c.X - far, c.Y - far, c.X + far, c.Y + far);
+        double far = Geo.BoundsOf(poly) is var pb && poly.Count > 1 ? (new P2(pb.W, pb.H)).Len / 2 + Math.Abs(gap) + 44 + w + h : 0; var zone = new Box(c.X - far, c.Y - far, c.X + far, c.Y + far);
         var occ = occupied.FindAll(o => o.Overlaps(zone)); var pls = polys.FindAll(p => Geo.BoundsOf(p.Poly).Overlaps(zone));
         if (poly.Count > 1)
-            for (double r = 0; r <= 18; r += 1.5)
+            // brenda 18 mm gjithçka është e zënë: kërkohet edhe më larg, etiketa lidhet me vijën treguese
+            for (double r = 0; r <= (best.Cost < 100 || r <= 18 ? 18 : 42); r += 1.5)
                 for (int a = 0; a < 24; a++)
                 {
                     var dir = new P2(1, 0).Rot(a * Math.PI / 12);
@@ -3559,37 +3563,88 @@ public static partial class PlanSheet
     /// <summary>Rampa: shigjeta poshtë pjerrësisë nga skaji i sipërm te i poshtmi, kuotat në skaje, "RAMPË R1 i=16.5% h=25".</summary>
     static void Ramp(Drawing d, SlabEl s, Floor fl, double k, List<Box> occupied)
     {
-        if (s.Ramp is { Arc: not null } ac) { occupied.AddRange(RampSheet.ArcMarks(d, ac, (x, w) => ac.PlanAt(x, w) * k)); return; }
+        // shkrimet e planit dhe etiketat me kornizë (kolonat, rombat) që janë vënë tashmë
+        var taken = d.Items.Where(x => x is Text or Dim).Select(TextQuad).OfType<P2[]>().Concat(d.Items.OfType<Hatch>().Where(h => h.Layer == Layers.PlanMask && h.Boundary.Count >= 4).Select(h => Around(h.Boundary))).ToList();
+        if (s.Ramp is { Arc: not null } ac) { occupied.AddRange(RampSheet.ArcMarks(d, ac, (x, w) => ac.PlanAt(x, w) * k, taken)); return; }
         var poly = s.Outer.Select(q => q * k).ToList();
-        var dn = s.Down.Len < 1e-9 ? new P2(0, -1) : s.Down.Unit;
+        var dn = s.Down.Len < 1e-9 ? new P2(0, -1) : s.Down.Unit; var n = dn.Perp;
         var c = InteriorPoint(poly);
         double t0 = poly.Min(q => (q - c).Dot(dn)), t1 = poly.Max(q => (q - c).Dot(dn)), span = t1 - t0;
         if (span < 5) return;
-        var hi = c + dn * (t0 + Math.Min(0.12 * span, 6)); var lo = c + dn * (t1 - Math.Min(0.12 * span, 6));
-        d.L(hi, lo, Layers.Text);
-        var n = dn.Perp;
-        var tri = new List<P2> { lo, lo - dn * 2.2 + n * 0.8, lo - dn * 2.2 - n * 0.8 };
-        d.Add(new Hatch(tri, Layers.Text)); d.Add(new PLine(tri, true, Layers.Text));
+        double End(double x) => Math.Min(x * span, 6);
         // rampa me disa soleta në model: shënimi vetëm te e para; thyerjet e kalimeve me kuotat e tyre
-        if (s.Ramp is { } rc && rc.Ids[0] != s.Id && rc.Ids.Count > 1) return;
-        string i = s.Ramp?.SlopeText ?? Num.F((s.Z - s.ZLow) / Math.Max(1, span / k) * 100, "0.#");
+        if (s.Ramp is { } rc && rc.Ids[0] != s.Id && rc.Ids.Count > 1) { Arrow(c + dn * (t0 + End(0.12)), c + dn * (t1 - End(0.12))); return; }
         if (s.Ramp is { } rp)
             for (int j = 1; j < rp.Prof.Count; j++)
             {
                 var t = rp.Prof.Top[j]; var q0 = rp.PlanAt(t.X, -rp.B / 2) * k; var q1 = rp.PlanAt(t.X, rp.B / 2) * k;
                 d.L(q0, q1, Layers.Text);
                 var side = q0 + (q1 - q0).Unit * 4.4 + rp.Up * (j == 1 ? 2.0 : -2.0);
-                var tb = Box.Empty; d.T(side, MinText, Num.Level(rp.ZBot + t.Y), Layers.Text, HA.Center, VA.Middle, 0, true).Extend(ref tb); occupied.Add(tb);
+                var tb = Box.Empty; var tx = d.T(side, MinText, Num.Level(rp.ZBot + t.Y), Layers.Text, HA.Center, VA.Middle, 0, true); tx.Extend(ref tb); occupied.Add(tb); taken.Add(TextQuad(tx)!);
             }
-        double rot = Math.Atan2(dn.Y, dn.X); var nr = n;
-        if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; nr = n * -1; }
-        var mid = (hi + lo) / 2;
-        var a = d.T(mid + nr * 0.9, MinText, $"RAMPË {s.Mark}   i={i}%", Layers.Text, HA.Center, VA.Bottom, rot, true);
-        var b = d.T(mid - nr * 0.9, MinText, $"h={Num.Cm(s.H)}", Layers.Text, HA.Center, VA.Top, rot);
-        var hiT = d.T(hi - dn * 1.0, MinText, Num.Level(s.Z), Layers.Text, HA.Center, VA.Middle, 0, true);
-        var loT = d.T(lo + dn * 2.0, MinText, Num.Level(s.ZLow), Layers.Text, HA.Center, VA.Middle, 0, true);
-        foreach (var t in new[] { a, b, hiT, loT }) { var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
-        occupied.Add(Geo.BoundsOf(new[] { hi, lo }).Inflate(1));
+        string slope = $"i={s.Ramp?.SlopeText ?? Num.F((s.Z - s.ZLow) / Math.Max(1, span / k) * 100, "0.#")}%", name = $"RAMPË {s.Mark}", thick = $"h={Num.Cm(s.H)}", top = Num.Level(s.Z), low = Num.Level(s.ZLow);
+        double half = Math.Min(-poly.Min(q => (q - c).Dot(n)), poly.Max(q => (q - c).Dot(n)));
+        // shkrimet pa kuota të përmbysura: gjatë pjerrësisë (along) dhe gjatë skajit (edge)
+        (double R, P2 Up) Read(P2 u) { double a = Math.Atan2(u.Y, u.X); var up = u.Perp; if (a > Math.PI / 2 + 1e-6 || a <= -Math.PI / 2 + 1e-6) { a += Math.PI; up = up * -1; } return (a, up); }
+        var (along, nr) = Read(dn); var (edge, ne) = Read(n);
+        Text Tx(P2 at, string q, VA va, double rot, bool bold = true) => new(at, MinText, q, Layers.Text, HA.Center, va, rot, bold);
+        double Deep(string q) => (Math.Abs(dn.X) * TextMetrics.Width(q, MinText, true) + Math.Abs(dn.Y) * MinText) / 2;     // gjysma e kuotës horizontale sipas pjerrësisë
+        // vendosjet me radhë: në një rresht me kuotat në skaje; në dy rreshta; kuotat gjatë skajeve anash; rampa e shkurtër – shkrimi tërthor
+        (List<Text> T, P2 Hi, P2 Lo) Lay(int mode, double by, double sh = 0)
+        {
+            var o = c + n * by; P2 At(double t, double w = 0) => o + dn * t + n * w;
+            if (mode == 0)
+            {
+                P2 hi = At(t0 + End(0.12)), lo = At(t1 - End(0.12)), mid = (hi + lo) / 2 + dn * sh;
+                return (new() { Tx(mid + nr * 0.9, $"{name}   {slope}", VA.Bottom, along), Tx(mid - nr * 0.9, thick, VA.Top, along, false), Tx(hi - dn, top, VA.Middle, 0), Tx(lo + dn * 2, low, VA.Middle, 0) }, hi, lo);
+            }
+            if (mode == 1)
+            {
+                double a = t0 + 0.8 + Deep(top), b = t1 - 0.8 - Deep(low); P2 hi = At(a + Deep(top) + 0.6), lo = At(b - Deep(low) - 0.6), mid = (hi + lo) / 2;
+                if ((lo - hi).Dot(dn) < 4) { hi = At(t0 + 1); lo = At(t1 - 1); mid = (hi + lo) / 2; }
+                mid += dn * sh;
+                return (new() { Tx(mid + nr * 0.9, slope, VA.Bottom, along), Tx(mid + nr * (0.9 + 1.5 * MinText), name, VA.Bottom, along), Tx(mid - nr * 0.9, thick, VA.Top, along, false), Tx(At(a), top, VA.Middle, 0), Tx(At(b), low, VA.Middle, 0) }, hi, lo);
+            }
+            double wt = TextMetrics.Width(top, MinText, true) / 2, wl = TextMetrics.Width(low, MinText, true) / 2, sd = by > 0 ? -1 : 1; var mc = At((t0 + t1) / 2 + sh);
+            P2 OnEdge(double t, double w) => c + dn * t + n * w;
+            if (mode is 2 or 3)
+            {
+                double s2 = mode == 2 ? sd : -sd;
+                return (new() { Tx(mc + nr * 0.9, slope, VA.Bottom, along), Tx(mc + nr * (0.9 + 1.5 * MinText), name, VA.Bottom, along), Tx(mc - nr * 0.9, thick, VA.Top, along, false),
+                                Tx(OnEdge(t0 + 1.0 + MinText / 2, s2 * (half - wt - 1.5)), top, VA.Middle, edge), Tx(OnEdge(t1 - 1.0 - MinText / 2, s2 * (half - wl - 1.5)), low, VA.Middle, edge) }, At(t0 + 1.2), At(t1 - 1.2));
+            }
+            string second = $"{slope}  {thick}"; double wide = Math.Max(TextMetrics.Width(name, MinText, true), TextMetrics.Width(second, MinText, true)) / 2; var ar = n * (-sd * (wide + 2)); double lev = Math.Min(half - 1, wide + 4 + 2 * Math.Max(wt, wl));
+            return (new() { Tx(mc + ne * 0.5, name, VA.Bottom, edge), Tx(mc - ne * 0.5, second, VA.Top, edge),
+                            Tx(OnEdge(t0 + 1.0 + MinText / 2, sd * (lev - wt)), top, VA.Middle, edge), Tx(OnEdge(t1 - 1.0 - MinText / 2, mode == 4 ? sd * (lev - wl) : -sd * (lev - wl)), low, VA.Middle, edge) }, At(t0 + 1.2) + ar, At(t1 - 1.2) + ar);
+        }
+        double Bad(List<Text> l)
+        {
+            var q = l.Select(x => TextQuad(x)!).ToList(); double bad = 0;
+            for (int i = 0; i < q.Count; i++) { if (taken.Any(o => QuadsMeet(q[i], o, -0.3)) || q.Take(i).Any(o => QuadsMeet(q[i], o, -0.3))) bad += 2; if (q[i].Any(v => !Geo.Inside(poly, v))) bad += 1; }
+            return bad;
+        }
+        var tries = new List<(int Mode, double By)> { (0, 0), (1, 0), (2, 0), (3, 0) };
+        foreach (double w in new[] { 6.0, -6, 12, -12, 18, -18 }) if (Math.Abs(w) < half - 4) foreach (int m in new[] { 0, 1, 2, 3 }) tries.Add((m, w));
+        tries.AddRange(new[] { (4, 0.0), (5, 0), (4, 1), (5, 1) });
+        var best = (Bad: double.MaxValue, L: (T: new List<Text>(), Hi: c, Lo: c));
+        foreach (var (m, by) in tries) { var l = Lay(m, by); double bad = Bad(l.T); if (bad < best.Bad - 1e-9) best = (bad, l); if (bad < 1) break; }
+        // rampa e gjatë mbi trarë: shkrimi kalon te fusha tjetër e saj
+        if (best.Bad >= 1)
+            foreach (double sh in Enumerable.Range(1, 8).SelectMany(i => new[] { i * 5.0, -i * 5.0 }).Where(x => Math.Abs(x) < span / 2 - 4))
+            {
+                foreach (var (m, by) in tries.Where(x => x.Mode < 4)) { var l = Lay(m, by, sh); double bad = Bad(l.T); if (bad < best.Bad - 1e-9) best = (bad, l); if (bad < 1) break; }
+                if (best.Bad < 1) break;
+            }
+        Arrow(best.L.Hi, best.L.Lo);
+        foreach (var t in best.L.T) { d.Add(t); var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
+        occupied.Add(Geo.BoundsOf(new[] { best.L.Hi, best.L.Lo }).Inflate(1));
+
+        void Arrow(P2 hi, P2 lo)
+        {
+            d.L(hi, lo, Layers.Text);
+            var tri = new List<P2> { lo, lo - dn * 2.2 + n * 0.8, lo - dn * 2.2 - n * 0.8 };
+            d.Add(new Hatch(tri, Layers.Text)); d.Add(new PLine(tri, true, Layers.Text));
+        }
     }
 
     /// <summary>Shkrimi pranë një rrethi (pilota) kur vendet ngjitur janë zënë: vendi i lirë më i afërt, me vijë treguese deri te rrethi.</summary>

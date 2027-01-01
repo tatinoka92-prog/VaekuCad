@@ -89,21 +89,31 @@ public static partial class RampSheet
 
     /// <summary>
     /// Shënimet e rampës në hark (fleta K-RA dhe plani K-SP): shigjeta poshtë pjerrësisë sipas harkut, emri me i dhe h, kuotat në skaje dhe
-    /// te kalimet, të shkruara gjatë rrezes. Kthen kutitë e zëna.
+    /// te kalimet, të shkruara gjatë rrezes. Kur vendi është zënë (<paramref name="used"/>), emri rrëshqet gjatë harkut dhe kuotat gjatë rrezes. Kthen kutitë e zëna.
     /// </summary>
-    internal static List<Box> ArcMarks(Drawing d, RampCase rc, Func<double, double, P2> m)
+    internal static List<Box> ArcMarks(Drawing d, RampCase rc, Func<double, double, P2> m, IReadOnlyList<P2[]>? used = null)
     {
+        var quads = used?.ToList() ?? new();
+        bool Clear(Text t) => used is null || PlanSheet.TextQuad(t) is not { } q || !quads.Any(o => PlanSheet.QuadsMeet(q, o, -0.2));
         double Lh = rc.Lh, B = rc.B, sg = rc.InnerLeft ? -1 : 1; var taken = new List<Box>();
-        void T(P2 at, double h, string s, VA va, double rot, bool bold) { var b = Box.Empty; d.T(at, h, s, Layers.Text, HA.Center, va, rot, bold).Extend(ref b); taken.Add(b); }
+        void Put(Text t) { var b = Box.Empty; t.Extend(ref b); d.Add(t); taken.Add(b); if (PlanSheet.TextQuad(t) is { } q) quads.Add(q); }
         var arrow = ArcLine(m, rc, Lh * 0.86, Lh * 0.30, 0);
         d.Add(new PLine(arrow, false, Layers.Text));
         for (int i = 1; i < arrow.Count; i++) taken.Add(Geo.BoundsOf(new[] { arrow[i - 1], arrow[i] }).Inflate(0.8));
         var tip = arrow[^1]; var dn = rc.UpAt(Lh * 0.30) * -1;
         d.Add(new Hatch(new List<P2> { tip + dn * 2, tip + dn.Perp * 0.7, tip - dn.Perp * 0.7 }, Layers.Text));
-        double sm = Lh * 0.58, rot = Upright(rc.UpAt(sm)); var up = new P2(-Math.Sin(rot), Math.Cos(rot)); var pm = m(sm, 0);
-        T(pm + up * 1.6, 2.2, $"RAMPË {rc.Mark}", VA.Bottom, rot, true);
-        T(pm - up * 1.6, 2.0, $"i = {rc.SlopeText} %   h = {Num.Cm(rc.H)}", VA.Top, rot, false);
-        void Level(double s, double z) => T(m(s, sg * B * 0.24), 1.9, Num.Level(z), VA.Middle, Upright((m(s, sg * B / 2) - m(s, -sg * B / 2)).Unit), true);
+        Text[] Name(double at)
+        {
+            double sm = Lh * at, rot = Upright(rc.UpAt(sm)); var up = new P2(-Math.Sin(rot), Math.Cos(rot)); var pm = m(sm, 0);
+            return new[] { new Text(pm + up * 1.6, 2.2, $"RAMPË {rc.Mark}", Layers.Text, HA.Center, VA.Bottom, rot, true), new Text(pm - up * 1.6, 2.0, $"i = {rc.SlopeText} %   h = {Num.Cm(rc.H)}", Layers.Text, HA.Center, VA.Top, rot, false) };
+        }
+        var names = new[] { 0.58, 0.5, 0.66, 0.42, 0.74 }.Select(Name).ToList();
+        foreach (var t in names.FirstOrDefault(l => l.All(Clear)) ?? names[0]) Put(t);
+        void Level(double s, double z)
+        {
+            var l = new[] { 0.24, -0.24, 0.36, -0.36, 0.1, -0.1 }.Select(f => new Text(m(s, sg * B * f), 1.9, Num.Level(z), Layers.Text, HA.Center, VA.Middle, Upright((m(s, sg * B / 2) - m(s, -sg * B / 2)).Unit), true)).ToList();
+            Put(l.FirstOrDefault(Clear) ?? l[0]);
+        }
         for (int j = 1; j < rc.Prof.Count; j++) { var t = rc.Prof.Top[j]; d.L(m(t.X, -B / 2), m(t.X, B / 2), Layers.Thin); Level(t.X + (j == 1 ? 260 : -260), rc.ZBot + t.Y); }
         Level(230, rc.ZBot); Level(Lh - 230, rc.ZTop);
         return taken;

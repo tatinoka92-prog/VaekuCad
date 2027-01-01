@@ -639,7 +639,8 @@ public static partial class WallSheet
         d.L(fr[0], fr[1], Layers.Concrete); d.L(fr[3], fr[2], Layers.Concrete);
         Break(d, fr[0], fr[3]); Break(d, fr[1], fr[2]);
         double xDim = xa - 12, xLev = xDim - 26;
-        double laneX0 = xb + 14, laneW = 11.4, laneMax = laneX0;
+        // muri i shkurtër: etiketat dalin jashtë tij, prandaj shufrat e shpalosura nisin pas tyre
+        double laneX0 = Math.Max(xb + 14, xText + wText + 6), laneW = 11.4, laneMax = laneX0;
         var levels = new List<(double Y, string El, string Nm)> { (Y(s.Base.Z0), Num.Level(s.Base.Z0), s.Base.BaseName) };
         for (int i = 0; i < s.Storeys.Count; i++)
         {
@@ -681,9 +682,18 @@ public static partial class WallSheet
             var zn = us.Count > 0 ? pl.Levels[i].Zones.FirstOrDefault(z => z.Bars.Contains(us[0])) : null;
             foreach (var u in us.Take(zn?.Bars.Count ?? 3))
                 d.L(new P2(X(u), Y(st.Z0 + 40)), new P2(X(u), Y(st.Z1 - pl.CoverTop)), Layers.Bar);
+            // tre rreshtat e shkrimeve (vertikalet, koloncina, horizontalet) brenda katit: te muri i ulët të baraslarguar, jo mbi njëri-tjetrin
+            double yd = Y(st.Z0 + 0.3 * st.Height), yk0 = Y(st.Z0 + 0.46 * st.Height), yr = Y(st.Z0 + 0.62 * st.Height);
+            {
+                const double row = 4.4; bool corner = zn is not null; double yv = yd + 3, need = corner ? 2 * row : row;
+                if (yr - yv < need || corner && yk0 - yv < row)
+                {
+                    yv = Math.Max(y0 + 2.2, Math.Min(yv, ys - 2.4 - need)); yd = yv - 3 > y0 + 0.8 ? yv - 3 : yv - 2.2;
+                    yk0 = yv + row; yr = yv + need;
+                }
+            }
             if (us.Count > 3)
             {
-                double yd = Y(st.Z0 + 0.3 * st.Height);
                 double wa = X(us[0]), wb = X(us[^1]);
                 d.L(new P2(wa, yd), new P2(wb, yd), Layers.Thin);
                 foreach (var xx in new[] { wa, wb }) d.L(new P2(xx - 0.6, yd - 0.6), new P2(xx + 0.6, yd + 0.6), Layers.Thin);
@@ -703,7 +713,7 @@ public static partial class WallSheet
                     { double z = Y(b.Curve[0].Z + b.Offset(j).Z); d.L(new P2(X(Math.Max(zn.Min, ua)), z), new P2(X(Math.Min(zn.Max, ub)), z), Layers.Stirrup); }
                 if (hb.Count > 0)
                 {
-                    double yk0 = Y(st.Z0 + 0.46 * st.Height), xt = xText;
+                    double xt = xText;
                     if (book.PosOf.GetValueOrDefault(hb[0]) is > 0 and var hp) { d.Bubble(new P2(xt + 2, yk0), hp); xt += 5; }
                     d.T(new P2(xt, yk0), 1.8, $"koloncina e qoshes {zn.Bend?.Bars ?? 2 * zn.Bars.Count}Ø{pl.EndDia(st)} + StØ{hb[0].Dia}/{Num.Cm5(hb[0].Spacing)}", Layers.Text, HA.Left, VA.Middle);
                 }
@@ -713,7 +723,6 @@ public static partial class WallSheet
             {
                 int rowsN = hor.Where(b => Math.Sign(s.Local(b.Curve[0].XY).Y - st.Off) == -E)
                                .SelectMany(b => Enumerable.Range(0, b.Count).Select(j => Math.Round((b.Curve[0].Z + b.Offset(j).Z) / 10))).Distinct().Count();
-                double yr = Y(st.Z0 + 0.62 * st.Height);
                 double xt = xText;
                 foreach (var nr in hor.Select(b => book.PosOf.GetValueOrDefault(b)).Where(x => x > 0).Distinct().OrderBy(x => x).Take(3))
                 { d.Bubble(new P2(xt + 2, yr), nr); xt += 5; }

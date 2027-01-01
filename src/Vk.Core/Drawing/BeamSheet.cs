@@ -874,6 +874,16 @@ public static class BeamSheet
             }
             var hit = cutsHere.Where(c => c.Span == sp && X(c.S) > xm - tw / 2 - 1.5 && X(c.S) < xm + tw / 2 + 4).Select(c => X(c.S)).ToList();
             double lx0 = hit.Count > 0 ? hit.Min() - 1.5 - tw : xm - tw / 2;
+            // muri mbi tra zë gjithë hapësirën: emri rri mbi të me sfond të bardhë, por jo mbi numrin e një prerjeje tjetër
+            var nums = cutsHere.Where(c => c.Span == sp).Select(c => X(c.S) - (NoLeft(c) ? 3.7 : 0)).ToList();
+            bool Off(double x0) => nums.All(c => x0 + tw < c - 0.8 || x0 > c + 4.4);
+            if (!Off(lx0) && nums.SelectMany(c => new[] { c - 0.9 - tw, c + 4.5 }).Where(x0 => x0 >= X(sp.Face0) + 0.5 && x0 + tw <= X(sp.Face1) - 0.5 && Off(x0)).OrderBy(x0 => Math.Abs(x0 + tw / 2 - xm)).Select(x0 => (double?)x0).FirstOrDefault() is { } x1)
+            {
+                if (obst.Any(o => x1 < o.X1 && x1 + tw > o.X0)) Mask(d, x1, x1 + tw, yl, yl + TH);
+                d.T(new P2(x1, yl), TH, lab, Layers.Text, HA.Left, VA.Bottom); continue;
+            }
+            // numrat e prerjeve zënë gjithë hapësirën: emri një rresht mbi ta
+            if (obst.Count > 0 && !Off(lx0)) { double yu = Math.Max(yl, Y(sp.Off) + 3.6), xu = xm - tw / 2; Mask(d, xu, xu + tw, yu, yu + TH); d.T(new P2(xu, yu), TH, lab, Layers.Text, HA.Left, VA.Bottom); continue; }
             // brenda cungut të murit / kolonës mbi tra: sfond i bardhë nën tekst
             if (obst.Any(o => lx0 < o.X1 && lx0 + tw > o.X0)) Mask(d, lx0, lx0 + tw, yl, yl + TH);
             if (hit.Count > 0) d.T(new P2(hit.Min() - 1.5, yl), TH, lab, Layers.Text, HA.Right, VA.Bottom);

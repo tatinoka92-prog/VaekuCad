@@ -163,15 +163,22 @@ public static class Blocks
                     var m = (a + e) / 2; var nn = (e - a).Unit.Perp; if (nn.Dot(m - pc) < 0) nn = nn * -1;
                     double lo = (outer[(i + 1) % n] - outer[i]).Len;
                     bool horiz = Math.Abs(nn.Y) > 0.7;
-                    d.T(m + nn * 0.5, 1.3, Num.Cm5(lo), Layers.Text, horiz ? HA.Center : nn.X > 0 ? HA.Left : HA.Right,
-                        horiz ? (nn.Y > 0 ? VA.Bottom : VA.Top) : VA.Middle);
+                    // këndi i ngushtë: masat e dy brinjëve përballë nuk bien mbi njëra-tjetrën – numri rrëshqet gjatë brinjës ose largohet pak
+                    Text At(double al, double off) => new(m + (e - a) * al + nn * off, 1.3, Num.Cm5(lo), Layers.Text, horiz ? HA.Center : nn.X > 0 ? HA.Left : HA.Right, horiz ? (nn.Y > 0 ? VA.Bottom : VA.Top) : VA.Middle);
+                    bool Clear(Text t) { var tb = Box.Empty; t.Extend(ref tb); return !d.Items.Skip(n0).OfType<Text>().Any(o => { var ob = Box.Empty; o.Extend(ref ob); return ob.Overlaps(tb, 0.1); }); }
+                    var cands = new[] { 0.5, 1.5, 2.5 }.SelectMany(off => new[] { 0, 0.2, -0.2, 0.4, -0.4 }.Select(al => At(al, off))).ToList();
+                    d.Add(cands.FirstOrDefault(Clear) ?? cands[0]);
                 }
             }
             // këndet që s'janë 90° (L e pjerrët) shkruhen pranë emrit, se qeliza është e vogël për harqe
             var odd = n <= 8 ? Enumerable.Range(0, n).Select(Corner).Where(a => Math.Abs(a - 90) >= 2).Select(a => Math.Round(a)).Distinct().OrderBy(a => a).ToList() : new();
             CellNote(d, cell, "stafë e mbyllur", 1.5, n0, up: odd.Count == 0);
             if (odd.Count > 0)
-                d.T(new P2(cell.MaxX, cell.MinY + 2.3), 1.5, "kënde " + string.Join("/", odd.Select(a => $"{a:0}°")), Layers.Text, HA.Right, VA.Bottom);
+            {
+                string list = string.Join("/", odd.Select(a => $"{a:0}°")); var texts = d.Items.Skip(n0).OfType<Text>().Select(x => { var b = Box.Empty; x.Extend(ref b); return b; }).ToList();
+                var notes = new[] { "kënde " + list, list }.SelectMany(q => new[] { new Text(new P2(cell.MaxX, cell.MinY + 2.3), 1.5, q, Layers.Text, HA.Right, VA.Bottom), new Text(new P2(cell.MaxX, cell.MaxY), 1.5, q, Layers.Text, HA.Right, VA.Top) }).ToList();
+                d.Add(notes.FirstOrDefault(x => { var b = Box.Empty; x.Extend(ref b); return !texts.Any(o => o.Overlaps(b, 0.1)); }) ?? notes[0]);
+            }
             return;
         }
         // profili (w, z): z → x (horizontal), w → y skematik
@@ -366,7 +373,9 @@ public static class Blocks
         var places = new[] { (HA.Right, false), (HA.Center, false), (HA.Left, false), (HA.Right, true), (HA.Left, true) };
         var (a, t0) = places.Where(q => up || !q.Item2).MinBy(q => Cost(q.Item1, q.Item2));
         // shufra me shumë thyerje nuk lë vend për fjalën e plotë: shkurtimi "hor." te vendi i parë i lirë
-        if (s == "horizontale" && Cost(a, t0) > 0.05) { s = "hor."; (a, t0) = places.MinBy(q => Cost(q.Item1, q.Item2)); }
+        if (s.StartsWith("horizontale") && Cost(a, t0) > 0.05) { s = "hor." + s["horizontale".Length..]; (a, t0) = places.MinBy(q => Cost(q.Item1, q.Item2)); }
+        // ende e ngushtë: te shufra me hark mjafton rrezja
+        if (s.StartsWith("hor., hark R=") && Cost(a, t0) > 0.05) { s = s["hor., ".Length..]; (a, t0) = places.MinBy(q => Cost(q.Item1, q.Item2)); }
         d.T(new P2(a switch { HA.Right => cell.MaxX, HA.Center => cell.Center.X, _ => cell.MinX }, t0 ? cell.MaxY : cell.MinY), h, s, Layers.Text, a, t0 ? VA.Top : VA.Bottom);
     }
 

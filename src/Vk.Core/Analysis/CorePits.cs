@@ -40,7 +40,9 @@ public static class CorePits
             .Select(e => (E: e, F: On(e.Cat == Cat.Wall ? (e.P1.XY + e.P2.XY) * 0.5 : e.P1.XY))).Where(x => x.F is not null).ToList();
         if (!verticals.Any(x => Through(x.E, x.F!, Deepest)) && !verticals.Any(x => LiftWords.Any(w => x.E.Type.ToUpperInvariant().Contains(w)))) return;
 
-        var cores = Walls.Build(p, new Urim()).Cores.ToList();
+        // vaska e pishinës nën radier nuk është kafaz: nuk supozohet gropë ashensori nën të
+        var pools = p.Elements.Where(PoolDesign.IsPoolSlab).SelectMany(s => PoolDesign.WallsOf(p, s)).Select(w => w.Id).ToHashSet();
+        var cores = Walls.Build(p, new Urim()).Cores.Where(a => !a.Stacks.SelectMany(s => s.Storeys).SelectMany(s => s.Els).All(e => pools.Contains(e.Id))).ToList();
         var pits = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Pit).ToList();
         var inCore = cores.SelectMany(a => a.Stacks).SelectMany(s => s.Storeys).SelectMany(s => s.Els).Select(e => e.Id).ToHashSet();
         // këmbët e elementeve jashtë kafazeve: kur shumica fillojnë te fundi i radierit, kështu është modeluar projekti

@@ -562,9 +562,11 @@ public static class PitSheet
             d.T(new P2(xc - hzK / 2 - 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[0].X), Layers.Text, HA.Right, VA.Middle);
             d.T(new P2(xc + hzK / 2 + 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[3].X), Layers.Text, HA.Left, VA.Middle);
             d.T(new P2(xc, yBot - 0.8), 1.8, Num.Cm(inPl.Sketch[2].Y), Layers.Text, HA.Center, VA.Top);
-            var ut = d.T(new P2(xc + 1.4, yTop - 1.2), TH, $"{inPl.Count}Ø{inPl.Dia:0}/{Num.Cm5(inPl.Spacing)}  L={Num.Cm(inPl.Length)}", Layers.Bar, HA.Center, VA.Top);
-            d.Bubble(new P2(xc + 1.4 - ut.Width / 2 - 2.4, yTop - 1.2 - TH / 2), inPl.Nr, 1.8);
-            d.T(new P2(xc, yTop - 1.2 - TH - 1.2), 1.7, "sipër e poshtë: e njëjta formë, e sipërmja e përmbysur", Layers.Text, HA.Center, VA.Top);
+            // këmbët e shkurtra (pllaka e hollë): të dy rreshtat ngjiten aq sa shënimi të mos bjerë mbi shufrën
+            double yText = Math.Max(yTop - 1.2, yBot + 0.8 + 1.7 + 1.2 + TH);
+            var ut = d.T(new P2(xc + 1.4, yText), TH, $"{inPl.Count}Ø{inPl.Dia:0}/{Num.Cm5(inPl.Spacing)}  L={Num.Cm(inPl.Length)}", Layers.Bar, HA.Center, VA.Top);
+            d.Bubble(new P2(xc + 1.4 - ut.Width / 2 - 2.4, yText - TH / 2), inPl.Nr, 1.8);
+            d.T(new P2(xc, yText - TH - 1.2), 1.7, "sipër e poshtë: e njëjta formë, e sipërmja e përmbysur", Layers.Text, HA.Center, VA.Top);
             // gjatësoret (pikat e kësaj prerjeje)
             double lk = lng.Length * k, yL = yBot - 9; d.Part = lng.Part;
             d.L(new P2(xc - lk / 2, yL), new P2(xc + lk / 2, yL), Layers.Bar);
@@ -591,9 +593,11 @@ public static class PitSheet
                 double u0 = dv.Lo + c + dl / 2, u1 = dv.Hi - c - dl / 2, z0 = pd.Zb + c + dl / 2, z1 = pd.Z0 - c - dl / 2;
                 d.Of(dLoop.Part, () => d.Add(new PLine(new List<P2> { M(u0, z0), M(u1, z0), M(u1, z1), M(u0, z1) }, true, Layers.Bar)));
                 var top = M(dv.At, z1);
-                var tag = top + new P2(4, 8);
+                string ds = $"{dLoop.Count}Ø{dLoop.Dia:0}/{Num.Cm5(dLoop.Spacing)}"; var words = d.Items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; }).ToList();
+                // qeliza e ngushtë: etiketa e murit anësor vjen përballë, prandaj kjo ngrihet një rresht më lart
+                var tag = new[] { 8.0, 12, 16 }.Select(y => top + new P2(4, y)).FirstOrDefault(q => !words.Any(w => w.Overlaps(new Box(q.X + 0.2, q.Y - 2, q.X + 4.6 + TextMetrics.Width(ds, TH), q.Y + 2), 0.2)), top + new P2(4, 8));
                 d.L(top, tag, Layers.Thin);
-                Tag(d, tag, dLoop.Nr, $"{dLoop.Count}Ø{dLoop.Dia:0}/{Num.Cm5(dLoop.Spacing)}", true);
+                Tag(d, tag, dLoop.Nr, ds, true);
             }
             if (dLng is not null)
                 foreach (int side in new[] { -1, 1 })

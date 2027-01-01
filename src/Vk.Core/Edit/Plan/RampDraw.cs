@@ -99,6 +99,17 @@ public sealed class RampPlan
         for (int i = 1; i + 1 < p.Count; i++) { double t = Tan(i); if (t > 20) return (null, "kthesa 180° ka formën e vet: zgjidhe te galeria"); ends[i] = t < 0.02 ? 0 : t * rm; }
         // dy kthesa afër njëra-tjetrës e ndajnë brinjën sipas nevojës së tyre
         for (int i = 1; i < p.Count; i++) { double l = (p[i] - p[i - 1]).Len, sum = ends[i - 1] + ends[i]; if (sum > l) { double k = l / sum; ends[i - 1] *= k; ends[i] *= k; } }
+        // copa e drejtë më e shkurtër se 50 cm para ose pas një kthese nuk armohet dot më vete: kthesa zgjatet pak dhe e merr ajo
+        double Rest(int i) => (p[i] - p[i - 1]).Len - ends[i - 1] - ends[i];
+        for (int i = 1; i < p.Count; i++)
+        {
+            if (Rest(i) is not (> 1 and < 500)) continue;
+            foreach (int c in new[] { i - 1, i }.Where(c => c > 0 && c + 1 < p.Count && ends[c] > 0))
+            {
+                int other = c == i ? i + 1 : i - 1; double free = Rest(other), add = Rest(i) / (c == i - 1 && i + 1 < p.Count && ends[i] > 0 ? 2 : 1);
+                if (free - add is <= 1 or >= 500) ends[c] += Math.Min(add, Math.Max(0, free));
+            }
+        }
         P2 at = p[0];
         for (int i = 1; i < p.Count; i++)
         {
@@ -135,15 +146,17 @@ public sealed class RampPlan
             foreach (int side in new[] { 1, -1 })
             {
                 if (Spec.Sides == RampSides.Outer && side != outer && Math.Abs(Turning) > 0.05) continue; var run = new List<(RampPiece P, double T0, double T1)>();
+                var own = new List<List<P2>>();     // spiralja me më shumë se një rrotullim: muri i rrotullimit të parë i mban edhe të tjerat, nuk vihet dy herë
                 foreach (var x in Pieces)
                 {
                     double w = Spec.W / 2 + Spec.WallT / 2; int n = Math.Max(1, (int)Math.Round(x.Len / 100)); int from = -1;
-                    bool Held(double u) { var q = x.At(u, side * w); var d = x.Dir(u); bool at = false; foreach (var o in there) if (On(o.Axis, o.T)) { at = true; held0.Add(o.Id); } return at; bool On(List<P2> axis, double ot) { double best = 1e9; P2 dir = default; for (int i = 1; i < axis.Count; i++) { double z = Analysis.Columns.DistToSeg(q, axis[i - 1], axis[i]); if (z < best) { best = z; dir = (axis[i] - axis[i - 1]).Unit; } } return best < ot / 2 + Spec.WallT / 2 + 60 && Math.Abs(dir.Dot(d)) > 0.9; } }
+                    bool Held(double u) { var q = x.At(u, side * w); var d = x.Dir(u); bool at = own.Any(l => Enumerable.Range(1, l.Count - 1).Any(i => Analysis.Columns.DistToSeg(q, l[i - 1], l[i]) < 20)); foreach (var o in there) if (On(o.Axis, o.T)) { at = true; held0.Add(o.Id); } return at; bool On(List<P2> axis, double ot) { double best = 1e9; P2 dir = default; for (int i = 1; i < axis.Count; i++) { double z = Analysis.Columns.DistToSeg(q, axis[i - 1], axis[i]); if (z < best) { best = z; dir = (axis[i] - axis[i - 1]).Unit; } } return best < ot / 2 + Spec.WallT / 2 + 60 && Math.Abs(dir.Dot(d)) > 0.9; } }
                     for (int i = 0; i <= n; i++)
                     {
                         bool held = i == n || Held((i + 0.5) / n); if (!held && from < 0) from = i;
                         if (held && from >= 0) { if ((i - from) * x.Len / n > 400) run.Add((x, (double)from / n, (double)i / n)); from = -1; }
                     }
+                    own.AddRange(run.Where(v => v.P == x).Select(v => Side(x, side, v.T0, v.T1)));
                 }
                 foreach (var (x, t0, t1) in run)
                 {

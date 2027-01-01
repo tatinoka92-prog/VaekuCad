@@ -167,17 +167,19 @@ public static class StairOtherSheet
         if (c.Form == StairForm.Terthore)
         {
             // shufrat përgjatë dalin të shpalosura jashtë prerjes; tërthoret me nga një etiketë
+            var notes = new List<StairSheet.BarTag>();
             foreach (bool top in new[] { false, true })
             {
                 var used = new List<List<(double A, double B)>>();
                 foreach (var s in c.Sets.Where(s => !s.Cross && s.Top == top && s.Bar.Name.StartsWith("mbajt") == false))
                 {
                     var l = s.Lines[0].Select(q => new P2(Side(c, q).X, q.Z - f.Z0)).ToList(); var pr = l.Select(q => q.Dot(dir)).ToList(); (double A, double B) r0 = (pr.Min() - 300, pr.Max() + 300); int lv = 0; while (lv < used.Count && used[lv].Any(x => x.A < r0.B && r0.A < x.B)) lv++; if (lv == used.Count) used.Add(new()); used[lv].Add(r0);
-                    var sh = l[0] - s.Bar.Path[0] + nrm * (top ? f.R * f.CosA + (14 + lv * 13) / k : -(deep + lv * 13) / k); StairSheet.Exploded(d, s.Bar, sh, k, top);
+                    var sh = l[0] - s.Bar.Path[0] + nrm * (top ? f.R * f.CosA + (14 + lv * 13) / k : -(deep + lv * 13) / k); notes.Add(StairSheet.Exploded(d, s.Bar, sh, k, top));
                     // etiketat e tërthoreve rrinë nën shufrat e shpalosura
                     if (!top) { var strip = s.Bar.Path.Select(q => q + sh - nrm * (4 / k)).ToList(); solid.Add(strip.Concat(Enumerable.Reverse(strip)).ToList()); }
                 }
             }
+            StairSheet.Settle(d, notes);
             bars = bars.Where(b => c.Sets.Any(s => s.Bar == b.Bar && (s.Cross || s.Bar.Name.StartsWith("mbajt")))).ToList();
         }
         Under(d, bars, k, thick ? past + 100 : f.G, f.Lh * 0.8, solid, x => c.Form == StairForm.Konsol && x.Spacing <= 0 ? $"{x.Count / (f.N - 1)}Ø{x.Dia:0} {(x.Part == "sipër" ? "sipër" : "poshtë")} për shkelës" : c.Form == StairForm.Konsol ? $"StØ{x.Dia:0}/{Num.Cm5(x.Spacing)}" : x.Part == "sipër" && c.Form == StairForm.Terthore ? $"UØ{x.Dia:0}/{Num.Cm5(x.Spacing)} te muret" : Text(x));

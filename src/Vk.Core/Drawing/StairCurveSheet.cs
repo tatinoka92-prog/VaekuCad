@@ -211,11 +211,13 @@ public static class StairCurveSheet
             var lv = new int[bs.Count]; var used = new List<List<(double A, double B)>>();
             for (int i = 0; i < bs.Count; i++) { var pr = bs[i].L.Select(q => q.Dot(dir)).ToList(); (double A, double B) r0 = (pr.Min() - 300, pr.Max() + 300); int l = 0; while (l < used.Count && used[l].Any(x => x.A < r0.B && r0.A < x.B)) l++; if (l == used.Count) used.Add(new()); used[l].Add(r0); lv[i] = l; } return lv;
         }
+        var notes = new List<StairSheet.BarTag>();
         foreach (bool top in new[] { false, true })
         {
             var bs = p.Long.Where(x => x.Top == top && !x.Bar.Name.StartsWith("lidhëse")).ToList(); var lv = Levels(bs);
-            for (int i = 0; i < bs.Count; i++) { var bar = bs[i].Bar; var rel = bs[i].L[0] - bar.Path[0]; var sh = rel + nrm * (top ? f.R * f.CosA + 400 + lv[i] * 13 / k : -(off0 + lv[i] * 13) / k); StairSheet.Exploded(d, bar, sh, k, top); if (!top) under.Add(bar.Path.Select(q => (q + sh) * k).ToList()); }
+            for (int i = 0; i < bs.Count; i++) { var bar = bs[i].Bar; var rel = bs[i].L[0] - bar.Path[0]; var sh = rel + nrm * (top ? f.R * f.CosA + 400 + lv[i] * 13 / k : -(off0 + lv[i] * 13) / k); notes.Add(StairSheet.Exploded(d, bar, sh, k, top)); if (!top) under.Add(bar.Path.Select(q => (q + sh) * k).ToList()); }
         }
+        StairSheet.Settle(d, notes);
         // stafat, lidhëset dhe tërthoret: një etiketë për secilën, në trekëndëshin e lirë nën shufrat e shpalosura
         double tx = ((p.First ? 0 : a) + 0.62 * ((p.Last ? p.Len : b) - (p.First ? 0 : a))) * k; double Low(double x) => under.SelectMany(l => Enumerable.Range(1, l.Count - 1).Select(i => (A: l[i - 1], B: l[i]))).Where(s => Math.Min(s.A.X, s.B.X) <= x && Math.Max(s.A.X, s.B.X) >= x).Select(s => Math.Abs(s.B.X - s.A.X) < 1e-6 ? Math.Min(s.A.Y, s.B.Y) : s.A.Y + (s.B.Y - s.A.Y) * (x - s.A.X) / (s.B.X - s.A.X)).DefaultIfEmpty(Soffit(x / k) * k - 6).Min();
         var tags = new List<(PitBar Bar, P2 At)>(); if (p.Links.Count > 0) { var x = p.Links.MinBy(x => Math.Abs(x.Lo.X * k - tx)); tags.Add((x.Bar, M(x.Lo))); }

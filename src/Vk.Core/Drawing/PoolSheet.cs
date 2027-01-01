@@ -224,12 +224,8 @@ public static class PoolSheet
         // niveli i ujit
         double zw = hb + pc.Hw;
         d.Add(new PLine(new List<P2> { M(60, zw), M(L - 60, zw) }, false, Layers.Hidden));
-        var wm = M(brk ? keep * 0.55 : L * 0.55, zw);
-        d.Add(new Hatch(new List<P2> { wm, wm + new P2(-0.9, 1.4), wm + new P2(0.9, 1.4) }, Layers.Text));
-        d.T(wm + new P2(1.4, 0.4), 1.8, $"{Num.Level(pc.ZBot + pc.Hw)} niveli i ujit", Layers.Text, HA.Left, VA.Bottom);
         // kuotat
         d.LevelMark(M(L + tr + pr + 380, top), $"{Num.Level(pc.ZTop)}  maja e murit", "", false);
-        d.LevelMark(M(brk ? L - keep + 650 : L * 0.72, hb), $"{Num.Level(pc.ZBot)}  fundi", "", false);
 
         // ---- etiketat
         double ly = 0;
@@ -281,6 +277,29 @@ public static class PoolSheet
         Under(M(dotT.X, dotT.Y), bto, $"{Ms(bto)} (tërthor)", 6, 15);
         var chp = g.Lines.First(x => x.B == ch).P;
         Under(M(chp[3].X, chp[3].Y), ch, "kalorës Ø12, 1 copë/m²", 9, 20.5);
+        // niveli i ujit dhe fundi: brenda pishinës te vendi i parë ku nuk prekin etiketat; pishina e ngushtë – jashtë djathtas, me vijë te niveli i tyre
+        double xOut = M(L + tr + pr + 380, 0).X;
+        void Level(IEnumerable<double> xs, double z, Action<Drawing, P2> mark)
+        {
+            List<Box> Words(IEnumerable<Prim> l) => l.Select(x => { var b = Box.Empty; if (x is Text or Circle { R: > 1 } or Hatch { Layer: Layers.Text }) x.Extend(ref b); return b; }).Where(b => b.MaxX > b.MinX).ToList();
+            var taken = Words(d.Items);
+            foreach (bool outside in new[] { false, true })
+                foreach (double x in outside ? new[] { 0, 30.0, 42, 54 }.Select(v => xOut + v) : xs.Select(v => M(v, 0).X))
+                {
+                    var t = new Drawing("kuota"); mark(t, new P2(x, z)); var w = Words(t.Items);
+                    if (w.Any(b => taken.Any(o => o.Overlaps(b, 0.2)) || !outside && (b.MinX < M(0, 0).X || b.MaxX > M(L, 0).X))) continue;
+                    if (outside) d.L(new P2(xOut - 380 * k + 1, z), new P2(x + 1, z), Layers.Thin);
+                    d.Items.AddRange(t.Items); return;
+                }
+            mark(d, new P2(M(xs.First(), 0).X, z));
+        }
+        var spots = new[] { 0.72, 0.8, 0.86, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05 }.Select(f => L * f).ToList();
+        Level(new[] { brk ? keep * 0.55 : L * 0.55 }.Concat(spots), zw * k, (t, q) =>
+        {
+            t.Add(new Hatch(new List<P2> { q, q + new P2(-0.9, 1.4), q + new P2(0.9, 1.4) }, Layers.Text));
+            t.T(q + new P2(1.4, 0.4), 1.8, $"{Num.Level(pc.ZBot + pc.Hw)} niveli i ujit", Layers.Text, HA.Left, VA.Bottom);
+        });
+        Level(new[] { brk ? L - keep + 650 : L * 0.72 }.Concat(spots), hb * k, (t, q) => t.LevelMark(q, $"{Num.Level(pc.ZBot)}  fundi", "", false));
         // kuotat
         var e = d.Extents;
         double xr = M(L + tr + pr, 0).X + 4;

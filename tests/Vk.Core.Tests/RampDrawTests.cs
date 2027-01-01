@@ -51,6 +51,17 @@ public class RampDrawTests(ITestOutputHelper o)
         Assert.All(cs, c => Assert.True(c.WallLeft > 0.95 && c.WallRight > 0.95, $"{c.Mark}: {c.WallLeft:0.00} {c.WallRight:0.00}"));
     }
 
+    /// <summary>Mes dy kthesave mbeteshin disa centimetra rampë e drejtë, një copë që nuk armohet: kthesat zgjaten dhe e marrin.</summary>
+    [Theory]
+    [InlineData(8800)] [InlineData(9000)] [InlineData(9300)] [InlineData(9600)] [InlineData(12000)]
+    public void Mes_dy_kthesave_nuk_mbetet_cope_e_paarmuar(double side)
+    {
+        var e = Open(); var pts = new P2[] { new(0, 0), new(14000, 0), new(14000, side), new(30000, side) };
+        Assert.True(e.AddRamp(RampForm.Poly, pts, new RampSpec { W = 3500, R = 6200 }), e.Message); var all = e.S.Live.Elements.Where(x => x.Type.StartsWith("Rampë")).ToList(); var ids = all.Select(x => x.Id).ToHashSet();
+        foreach (var x in all) { var b = Geo.BoundsOf(x.Outline.Select(q => q.XY).ToList()); Assert.True(Math.Max(b.W, b.H) >= 500 && Math.Min(b.W, b.H) >= 500, $"{x.Id} {b.W:0}x{b.H:0}"); }
+        var run = RampDesign.Run(PlanEdit.GeoClone(e.S.Live), new Urim()); Assert.Equal(ids.Count, run.SelectMany(c => c.Ids).Distinct().Count()); Assert.All(run, c => Assert.NotEmpty(c.Bars));
+    }
+
     [Fact]
     public void Muri_i_bazamentit_mban_rampen_dhe_nuk_dyfishohet()
     {

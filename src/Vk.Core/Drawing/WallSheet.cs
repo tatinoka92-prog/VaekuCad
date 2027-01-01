@@ -225,8 +225,12 @@ public static partial class WallSheet
             for (int i0 = first, i1; i0 < nSec; i0 = i1)
             {
                 for (i1 = i0 + 1; i1 < nSec && ScOf(i1) == ScOf(i0); i1++) { }
-                var byWide = SectionSheets((i, n) => Secs(i, n, true), i0, i1, SecKey, name, ScOf);
-                var byNarrow = SectionSheets((i, n) => Secs(i, n), i0, i1, SecKey, name, ScOf);
+                var big = new HashSet<int>(); var bigN = new HashSet<int>();
+                var byWide = SectionSheets((i, n) => Secs(i, n, true), i0, i1, SecKey, name, ScOf, big);
+                var byNarrow = SectionSheets((i, n) => Secs(i, n), i0, i1, SecKey, name, ScOf, bigN);
+                // prerja vetëm nxë në A0, por jo bashkë me skicat e stafave dhe vendndodhjen: del në 1:50, jo jashtë kornizës
+                big.IntersectWith(bigN);
+                if (big.Count > 0 && ScOf(i0) < 50 && opt.SectionFor("K-M", a.Mark) is null) { foreach (int i in big) secScs[i] = 50; i1 = i0; continue; }
                 made.AddRange(Cost(byNarrow).CompareTo(Cost(byWide)) < 0 ? byNarrow : byWide);
             }
             return secMemo[first] = made;
@@ -573,7 +577,7 @@ public static partial class WallSheet
     /// krah për krah; përndryshe fleta (A2 horizontal ose A1, ajo me më pak letër dhe më pak fletë) mbushet sa nxë me
     /// prerje me radhë, pastaj fleta tjetër (A1 → A1 vertikal → A0 për një prerje që nuk nxë). Çdo fletë ka vendndodhjen në fund.
     /// </summary>
-    static List<Sheet> SectionSheets(Func<int, int, List<Drawing>> blocks, int first, int total, Func<double, Drawing> key, string name, Func<int, int> scOf)
+    static List<Sheet> SectionSheets(Func<int, int, List<Drawing>> blocks, int first, int total, Func<double, Drawing> key, string name, Func<int, int> scOf, HashSet<int>? big = null)
     {
         string Title(int i0, int i1) => i0 == i1 ? $"{name} – PRERJA {i0 + 1}-{i0 + 1}" : $"{name} – PRERJET {i0 + 1}-{i0 + 1} ÷ {i1 + 1}-{i1 + 1}";
         Sheet New(SheetFormat f, Drawing c, int i0, int i1) => new() { Format = f, Content = c, Title = Title(i0, i1), Scales = string.Join(", ", Enumerable.Range(i0, i1 - i0 + 1).Select(scOf).Distinct().Select(s => $"1:{s}")) };
@@ -630,6 +634,7 @@ public static partial class WallSheet
                         if (c is not null) break;
                         best.Warnings.Add($"{f.Name} 1:{scOf(i)}: {why}");
                     }
+                if (best!.Warnings.Count > 0) big?.Add(i);
                 l.Add(best!);
                 i = next;
             }
@@ -1228,6 +1233,9 @@ public static partial class WallSheet
             var lc = s.Local(at); var at2 = s.At(lc.X, 2 * st.Off - lc.Y); var dir2 = dir * -1; var row = one; double free = -1;
             foreach (var (p, v, from, n, ls, strict) in new[] { (at, dir, dist, 18, one, true), (s.At(lc.X + 2.5 * sc, lc.Y), dir, dist, 18, one, true), (s.At(lc.X - 2.5 * sc, lc.Y), dir, dist, 18, one, true), (at2, dir2, dist, 14, one, true), (at, dir, 4.0, 12, two, true), (at2, dir2, 4.0, 12, two, true), (at, dir, dist, 9, one, false), (at2, dir2, dist, 14, one, false) })
                 if ((ls.Length > 1 || ReferenceEquals(ls, one)) && (free = Row(p, v, from, n, ls, strict)) >= 0) { (at, dir, row) = (p, v, ls); break; }
+            // asnjë vend krejt i lirë (mure që takohen me kënd të ngushtë): të paktën jo mbi një shkrim a flluskë tjetër
+            bool Words(Box b) => d.Items.Any(it => { if (it is not (Text or Circle { Fill: false })) return false; var q = Box.Empty; it.Extend(ref q); return q.Overlaps(b, 0.4); });
+            if (free < 0) foreach (var (p, v) in new[] { (at, dir), (at2, dir2) }) if (Enumerable.Range(0, 40).Select(i => 4 + 1.5 * i).FirstOrDefault(q => !Words(At(p, v, q, one)), -1) is var q0 && q0 > 0) { (at, dir, free) = (p, v, q0); break; }
             dist = free < 0 ? dist : free; bool right = dir.X >= -0.3;
             var a0 = M(at); var a1 = a0 + dir * dist;
             d.L(a0, a1, Layers.Thin); leaders.Add((a0, a1));

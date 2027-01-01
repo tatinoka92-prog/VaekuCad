@@ -841,7 +841,8 @@ public static class SlabSheet
         foreach (var t in d.Items.OfType<Text>()) { var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
         occupied.AddRange(d.Items.OfType<Dim>().Select(q => q.TextBox));
         // kolonat dhe muret e prera, kunjat kundër shpimit: etiketat nuk i mbulojnë
-        foreach (var c in v.D.Fl.Cuts) { var bx = Geo.BoundsOf(c.Poly.Select(M).ToList()); occupied.Add(bx.Inflate(0.2)); }
+        // muri me hark ose i pjerrët zë vetëm brezin e vet: kutia e plotë e tij do të mbyllte gjithë zonën brenda harkut dhe etiketat do të binin mbi njëra-tjetrën
+        foreach (var c in v.D.Fl.Cuts) occupied.AddRange(PlanSheet.CutBoxes(c.Poly.Select(M).ToList()).Select(bx => bx.Inflate(0.2)));
         if (Studs(v))
             foreach (var z in v.D.Punch.Where(z => z.Need && z.Studs > 0))
             {

@@ -233,9 +233,12 @@ public class RampTests
         Assert.Single(Checker.Run(p, R, Cat.Slab, one.Ids.ToHashSet()));
         Assert.Single(Components.List(p, R, "rampa"));
         Assert.Equal("RAMPA R1", RebarEditor.Open(p, R, "rampë:R-2")!.View.Title);
-        // plani: një shënim i vetëm
-        var tx = Pipeline.PlanSheets(p, R, new List<string>()).SelectMany(x => x.Build(new ProjectInfo()).Items.OfType<Text>()).Where(t => t.S.StartsWith("RAMPË")).ToList();
-        Assert.All(tx, t => Assert.Contains("i=10/20/10%", t.S));
+        // plani: një shënim i vetëm, me pjerrësinë në të njëjtin rresht ose në rreshtin ngjitur
+        foreach (var x in Pipeline.PlanSheets(p, R, new List<string>()))
+        {
+            var tx = x.Build(new ProjectInfo()).Items.OfType<Text>().ToList(); var name = tx.Where(t => t.S.StartsWith("RAMPË")).ToList(); if (name.Count == 0) continue;
+            var slope = Assert.Single(tx, t => t.S.Contains("i=10/20/10%")); Assert.True((slope.At - Assert.Single(name).At).Len < 6);
+        }
     }
 
     [Fact]
