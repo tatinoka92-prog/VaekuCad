@@ -69,6 +69,15 @@ public static partial class PlanLevels
 
     static P3 Z(P3 q, double z) => new(q.X, q.Y, z);
 
+    /// <summary>Në plan, kolona ose muri qëndron aty ku është tashmë njëri nga të tjerët (muri: të paktën një e treta e gjatësisë).</summary>
+    static bool Covered(Element x, List<Element> on)
+    {
+        bool In(Element y, P2 q) => y.Cat == Cat.Wall ? Geo.DistToSeg(q, y.P1.XY, y.P2.XY) <= y.B / 2 + 50 : y.Cat == Cat.Column && (y.P1.XY - q).Len <= Math.Max(y.B, y.H) / 2 + 50;
+        if (x.Cat != Cat.Wall) return on.Any(y => In(y, x.P1.XY));
+        const int N = 12; var a = x.P1.XY; var d = x.P2.XY - a; var walls = on.Where(y => y.Cat == Cat.Wall && Math.Abs((y.P2.XY - y.P1.XY).Unit.Dot(d.Unit)) > 0.9).ToList();
+        return Enumerable.Range(0, N).Count(i => walls.Any(y => In(y, a + d * ((i + 0.5) / N)))) * 3 >= N;
+    }
+
     /// <summary>Emri i çdo kati (sipas çelësit) pas ndryshimeve të planit.</summary>
     public static Dictionary<string, string> Names(VkProject source, PlanFile file)
     {
@@ -160,24 +169,38 @@ public static partial class PlanLevels
             // kati poshtë (i vjetër) ndalet te soleta e re
             if (lower.Was is { } lw && upper.L is not null)
                 foreach (var x in at.Where(x => (x.Own is null || x.E.Cat == Cat.Stair) && x.E.Role.Length == 0 && x.Lo == lw && x.Hi is not null && ch.Next(lw) == x.Hi)) stop.TryAdd(x.E, n);
-            // kolonat, muret, shkallët: ato që ngrihen mbi katin model; mbi katin e fundit nuk ka, merren ato poshtë tij. Kati i ri nën
-            // modelin e vet (nëntokë e re) përsërit katin që është nën model: muret e bazamentit, jo kolonat e përdhesës
+            // kolonat, muret, shkallët: ato që ngrihen mbi katin model, mbi katin e ri. Kati i ri nën modelin e vet (nëntokë e re)
+            // përsërit katin që është nën model: muret e bazamentit, jo kolonat e përdhesës
             // mbi katin e fundit të modelit çdo kat i ri sjell atë që e mban (kati poshtë tij), edhe kur janë disa njëri mbi tjetrin
             bool over = !mine.Skip(i + 1).Any(x => x.Was is not null);
             var up = over ? (From: lower.L, To: n) : (From: n, To: upper.L);
-            if (up.From is null) continue;
             bool under = newOf.TryGetValue(src, out var srcNow) && n.Elev < srcNow.Elev && ch.Prev(src) is not null;
             var stand = under ? new() : at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && ch.Next(src) == h || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
-            Level? top = ch.Next(src), bot = src;
-            if (stand.Count == 0 && ch.Prev(src) is { } pr)
-            { top = src; bot = pr; stand = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo == pr && x.Hi == src).ToList(); }
-            if (top is null) continue;
-            double z0 = bot.Elev, z1 = top.Elev, t0 = up.From.Elev, t1 = up.To.Elev;
-            double M(double z) => PlanSheet.LevelOf(z, new[] { bot, top }) is { } l ? z + (l == bot ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
-            foreach (var x in stand)
+            if (ch.Next(src) is { } nxt) Raise(stand, src, nxt, up.From, up.To, over ? "p" : "");
+            if (ch.Prev(src) is { } pr)
             {
-                var q = Take(x.E, n.Key + (over ? "p" : "")); Lift(q, M);
-                q.BaseLevel = up.From.Name; q.TopLevel = up.To.Name; Fits(q, x.E, res);
+                var below = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo == pr && x.Hi == src).ToList();
+                if (under) Raise(below, pr, src, n, upper.L, "");
+                else
+                {
+                    // soleta e re mbahet nga e njëjta strukturë si ajo e modelit: edhe nga ajo që te modeli nuk ngrihet më lart (mbi tarracë vazhdon
+                    // vetëm koka e shkallës), përveç aty ku diçka qëndron ose kalon tashmë
+                    var at0 = lower.Was ?? (lower.Ed?.Like is { } lk && by.TryGetValue(lk, out var ls) ? ls : src);
+                    var on = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo is { } a && x.Hi is { } b && a.Elev <= at0.Elev && b.Elev > at0.Elev).Select(x => x.E).ToList();
+                    Raise(below.Where(x => x.E.Cat == Cat.Stair ? on.All(y => y.Cat != Cat.Stair) : on.Count == 0 || !(x.E.Cat == Cat.Wall && pr.Elev < -500) && !Covered(x.E, on)).ToList(), pr, src, lower.L, n, "p");
+                }
+            }
+
+            void Raise(List<(Element E, Chain C, Level? Own, Level? Lo, Level? Hi)> xs, Level bot, Level top, Level? from, Level? to, string tag)
+            {
+                if (from is null || to is null) return;
+                double z0 = bot.Elev, z1 = top.Elev, t0 = from.Elev, t1 = to.Elev;
+                double M(double z) => PlanSheet.LevelOf(z, new[] { bot, top }) is { } l ? z + (l == bot ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
+                foreach (var x in xs)
+                {
+                    var q = Take(x.E, n.Key + tag); Lift(q, M);
+                    q.BaseLevel = from.Name; q.TopLevel = to.Name; Fits(q, x.E, res);
+                }
             }
         }
 

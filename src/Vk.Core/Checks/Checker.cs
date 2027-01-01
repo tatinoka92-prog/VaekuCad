@@ -1186,7 +1186,7 @@ public static class Checker
     // =============================================================== trarët
 
     static readonly string[] Imj = { "I", "M", "J" };
-    static CheckLine TooShort(double gap) => new("Drita e traut", "", $"{gap / 10:0} cm", $"≥ {BeamEnds.MinClear / 10:0} cm", false, "copa midis dy mbështetjeve nuk armohet si tra: fshije, ose zgjate murin a kolonën deri te trau tjetër");
+    static CheckLine TooShort(double gap) => new("Drita e traut", "", $"{gap / 10:0} cm", $"≥ {BeamEnds.MinClear / 10:0} cm", false, "copa kaq e shkurtër nuk armohet si tra: fshije, ose zgjate murin a kolonën deri te trau tjetër");
     static CheckLine NoSupport() => new("Mbështetja e traut", "", "asnjë kolonë, mur ose tra", "", false, "zgjate deri te elementi që e mban, ose fshije");
 
     static ElementCheck Beam(VkProject p, Element e, Urim r)
@@ -1212,16 +1212,9 @@ public static class Checker
         var lng = e.Rebar.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
         if (lng.Count == 0)
         {
-            if (BeamEnds.Clear(p, e) is < BeamEnds.MinClear and { } gap)
-            {
-                ec.Lines.Add(TooShort(gap));
-                return ec;
-            }
-            if (BeamEnds.Loose(p, e))
-            {
-                ec.Lines.Add(NoSupport());
-                return ec;
-            }
+            if (BeamEnds.Clear(p, e) is < BeamEnds.MinClear and { } gap) { ec.Lines.Add(TooShort(gap)); return ec; }
+            if (BeamEnds.Loose(p, e)) { ec.Lines.Add(NoSupport()); return ec; }
+            if (BeamEnds.Out(p, e) is < BeamEnds.MinClear and { } bit) { ec.Lines.Add(TooShort(bit)); return ec; }
             double need = Math.Max(asMin, ec.AsReq);
             ec.Lines.Add(new("Hekuri gjatësor", "EC2 9.2.1.1 / MIDAS", "mungon", $"As ≥ {need:0} mm² sipër dhe poshtë", false,
                 $"duhet sipër/poshtë As ≥ {need:0} mm² (p.sh. {Bars(need, r.BeamDia)})"));

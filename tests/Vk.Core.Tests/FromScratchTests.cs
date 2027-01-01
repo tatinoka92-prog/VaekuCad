@@ -349,6 +349,25 @@ public class FromScratchTests
         Assert.All(s.Checks.Where(k => k.Ids.Contains("t")), k => Assert.True(k.HasRebar, $"{k.Mark} {k.Where}: {string.Join("; ", k.Lines.Select(l => $"{l.Name} {l.Value}"))}"));
     }
 
+    /// <summary>
+    /// Kat i ri "si tarraca": soleta e re mbahet nga të gjitha kolonat edhe kur mbi tarracë vazhdon vetëm koka e shkallës (0) ose ka një kat bosh (1);
+    /// kolona që kalon përmes një kati bosh (2) nuk merr një të dytë në të njëjtin vend.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AddedFloorsStandOnAllColumnsOnce(int k)
+    {
+        var p = Frame(new[] { 0.0, 3200, 6400, 8800 }, 3, 3); bool Top(Element e) => e.Id[1] == '3';
+        if (k == 0) p.Elements.RemoveAll(e => Top(e) && new[] { e.P1, e.P2 }.Any(q => q.X > 5001 || q.Y > 5001)); else p.Elements.RemoveAll(Top);
+        if (k == 2) { p.Elements.RemoveAll(e => e.Cat == Cat.Beam && e.Id[1] == '2'); foreach (var e in p.Of(Cat.Column).Where(e => e.Id[1] == '2')) e.P2 = new P3(e.P2.X, e.P2.Y, 8800); }
+        var s = new PlanSession(p, new PlanFile(), null, Urim.Default.Copy()); Must(s, $"{{\"do\":\"level_add\",\"above\":\"{(k == 2 ? "KATI 3200" : "KATI 6400")}\",\"h\":300,\"count\":2,\"empty\":false}}", "KATI 0");
+        var lv = s.Live.Levels.Select(l => l.Elev).OrderBy(z => z).ToList(); Assert.Equal(6, lv.Count); int[] want = k == 0 ? new[] { 9, 9, 9, 9, 4 } : k == 1 ? new[] { 9, 9, 9, 9, 0 } : new[] { 9, 9, 9, 9, 9 };
+        for (int i = 0; i < want.Length; i++) { double z = (lv[i] + lv[i + 1]) / 2; Assert.Equal(want[i], s.Live.Of(Cat.Column).Count(e => e.P1.Z < z && e.P2.Z > z)); }
+        Assert.Equal(k == 2 ? 3 * 12 : 4 * 12 + (k == 0 ? 4 : 0), s.Live.Of(Cat.Beam).Count()); Assert.Equal(s.Live.Elements.Count, s.Live.Elements.Select(e => e.Id).Distinct().Count());
+    }
+
     /// <summary>Copa e traut që nuk prek asgjë: kontrolli thotë se nuk e mban asgjë, jo se i mungon hekuri.</summary>
     [Fact]
     public void ABeamThatTouchesNothingSaysSo()
@@ -356,6 +375,17 @@ public class FromScratchTests
         var p = Frame(new[] { 0.0, 3450 }, 2, 2); p.Elements.Add(new Element { Id = "t", Cat = Cat.Beam, Type = "T 25x45", B = 250, H = 450, P1 = new P3(2000, 2500, 3450), P2 = new P3(2700, 2500, 3450) });
         var c = PlanSession.Build(p, new PlanFile(), Urim.Default.Copy(), new ManualFile()).Checks; var t = c.Single(k => k.Ids.Contains("t")); Assert.True(t.Lines.Any(l => l.Name == "Mbështetja e traut" && !l.Ok), string.Join("; ", t.Lines.Select(l => $"{l.Name} {l.Value}")) + $" {t.HasRebar}");
         Assert.DoesNotContain(c.Where(k => !k.Ids.Contains("t")).SelectMany(k => k.Lines), l => l.Name == "Mbështetja e traut");
+    }
+
+    /// <summary>Kolona që kalon tre kate dhe një kolonë e një kati në të njëjtin vend: betoni aty numërohet dy herë, prandaj thuhet. Njëra mbi tjetrën jo.</summary>
+    [Fact]
+    public void AColumnInsideATallerOneIsTold()
+    {
+        var p = Frame(new[] { 0.0, 3200, 6400, 9600 }, 2, 2); Assert.Empty(SamePlace.Find(p, Cat.Column));
+        p.Elements.Add(new Element { Id = "x", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = new P3(5000, 0, 0), P2 = new P3(5000, 0, 9600) });
+        Assert.Contains("x", SamePlace.Find(p, Cat.Column).SelectMany(g => g).Select(e => e.Id)); Assert.Contains(SamePlace.Warnings(p), w => w.Contains("në të njëjtin vend"));
+        var w1 = new Element { Id = "w1", Cat = Cat.Wall, Type = "MUR 25", B = 250, H = 3200, P1 = new P3(1000, 2000, 0), P2 = new P3(3000, 2000, 0) }; var w2 = PlanEdit.Fresh(w1, "w2"); w2.P1 = new P3(1000, 2000, 3200); w2.P2 = new P3(3000, 2000, 3200); p.Elements.Add(w1); p.Elements.Add(w2);
+        Assert.Empty(SamePlace.Find(p, Cat.Wall)); w1.H = 6400; Assert.Single(SamePlace.Find(p, Cat.Wall));
     }
 
     /// <summary>Cepi i murit që bie brenda një muri tjetër: kontrolli thotë sa mbetet i lirë dhe çfarë të bëjë, jo thjesht "rrjeta mungon".</summary>

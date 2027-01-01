@@ -52,6 +52,9 @@ public static class BeamEnds
         var on = On(p, e, 0); return on.Count > 0 && on[0] && on[^1] ? (e.P2.XY - e.P1.XY).Len * on.Count(x => !x) / on.Count : null;
     }
 
+    /// <summary>Gjatësia e traut jashtë kolonave, mureve dhe trarëve, edhe kur njëri skaj është i lirë.</summary>
+    internal static double? Out(VkProject p, Element e) => On(p, e, 0) is { Count: > 0 } on ? (e.P2.XY - e.P1.XY).Len * on.Count(x => !x) / on.Count : null;
+
     /// <summary>Trau nuk prek asnjë kolonë, mur ose tra (me 5 cm tolerancë).</summary>
     internal static bool Loose(VkProject p, Element e) => On(p, e, 50) is { Count: > 0 } on && !on.Contains(true);
 

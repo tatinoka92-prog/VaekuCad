@@ -21,7 +21,15 @@ public static class SamePlace
         return of.Values.Distinct().Where(g => g.Count > 1).Select(g => g.OrderBy(x => x.I).Select(x => x.E).ToList()).ToList();
     }
 
-    static bool Same(Element a, Element b) => (a.P1.Near(b.P1) && a.P2.Near(b.P2) || a.P1.Near(b.P2) && a.P2.Near(b.P1)) && Bend(a) == Bend(b);
+    static bool Same(Element a, Element b) => (a.P1.Near(b.P1) && a.P2.Near(b.P2) || a.P1.Near(b.P2) && a.P2.Near(b.P1) || Upright(a, b)) && Bend(a) == Bend(b);
+    /// <summary>Kolona ose mure në të njëjtin vend në plan, që në lartësi mbulojnë njëra-tjetrën (njëra kalon disa kate, tjetra vetëm një prej tyre).</summary>
+    static bool Upright(Element a, Element b)
+    {
+        if (a.Cat != b.Cat || a.Cat is not (Cat.Column or Cat.Wall) || !(Flat(a.P1, b.P1) && Flat(a.P2, b.P2) || Flat(a.P1, b.P2) && Flat(a.P2, b.P1))) return false;
+        var (a0, a1) = Span(a); var (b0, b1) = Span(b); double both = Math.Min(a1, b1) - Math.Max(a0, b0); return both > 300 && both > Math.Min(a1 - a0, b1 - b0) / 2;
+        static bool Flat(P3 p, P3 q) => Math.Abs(p.X - q.X) <= Tol && Math.Abs(p.Y - q.Y) <= Tol;
+        static (double, double) Span(Element e) => e.Cat == Cat.Wall ? (Math.Min(e.P1.Z, e.P2.Z), Math.Min(e.P1.Z, e.P2.Z) + e.H) : (Math.Min(e.P1.Z, e.P2.Z), Math.Max(e.P1.Z, e.P2.Z));
+    }
     static bool Near(this P3 a, P3 b) => Math.Abs(a.X - b.X) <= Tol && Math.Abs(a.Y - b.Y) <= Tol && Math.Abs(a.Z - b.Z) <= Tol;
     /// <summary>Dy trarë me hark midis të njëjtave skaje (një rrethi i plotë) nuk janë i njëjti tra.</summary>
     static (double, double) Bend(Element e) => e.Path is { Count: > 2 } q ? (Num.Round(q[q.Count / 2].X, 50), Num.Round(q[q.Count / 2].Y, 50)) : default;
