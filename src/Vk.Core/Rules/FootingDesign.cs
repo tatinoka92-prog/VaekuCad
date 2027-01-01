@@ -65,6 +65,9 @@ public sealed class FootingDesign
     public double SigmaSls { get; set; }
     public double SigmaEd { get; set; }
     public double SigmaAllow { get; set; }
+    /// <summary>σ për t'u shkruar: kur themeli pothuajse përmbyset, zona e shtypur shkon te zero dhe numri nuk ka kuptim.</summary>
+    public string SigmaText => Pressure(SigmaSls, SigmaAllow);
+    internal static string Pressure(double s, double allow) => allow > 0 && s > 10 * allow ? $"> {10 * allow:0}" : $"{s:0}";
     /// <summary>Me momentet e kolonave nga MIDAS: momenti më i madh te fundi i themelit sipas u dhe v (kNm), kombinimi i tij dhe rritja γRd·Ω e tërmetit.</summary>
     public bool Moments { get; set; }
     public double MEdU { get; set; }
@@ -577,7 +580,7 @@ public static class Footings
         if (worst is var (p, l))
         {
             double au = p.EffU.B - p.EffU.A, av = p.EffV.B - p.EffV.A; fd.SigmaSls = p.Sigma / l * r.SoilAllow; fd.EffU = p.EffU; fd.EffV = p.EffV; fd.R = p.R - fd.G; bool ok = p.Sigma <= l + 0.5;
-            fd.SoilText = $"Toka: σ = (N + G)/A' = ({fd.R:0} + {fd.G:0})/{Num.F(p.R / p.Sigma, "0.00")} = {p.Sigma:0} kN/m² {(ok ? "≤" : ">")} {(p.Seismic ? $"{Num.F(r.SlsFactor, "0.00")}·σlej" : "σlej")} = {l:0} kN/m² ({p.Combo}; A' = B'·L' = {Num.Cm(au)}x{Num.Cm(av)} cm me momentin, EC7 Aneksi D).";
+            fd.SoilText = $"Toka: σ = (N + G)/A' = ({fd.R:0} + {fd.G:0})/{Num.F(p.R / p.Sigma, "0.00")} = {FootingDesign.Pressure(p.Sigma, l)} kN/m² {(ok ? "≤" : ">")} {(p.Seismic ? $"{Num.F(r.SlsFactor, "0.00")}·σlej" : "σlej")} = {l:0} kN/m² ({p.Combo}; A' = B'·L' = {Num.Cm(au)}x{Num.Cm(av)} cm me momentin, EC7 Aneksi D).";
         }
         else { fd.SigmaSls = 10 * r.SoilAllow; fd.SoilText = "Toka: themeli ngrihet në çdo kombinim ✗."; }
         // ---- gjendjet që e kërkojnë hekurin
@@ -651,7 +654,7 @@ public static class Footings
             if (fd.Slides) { fd.Warnings.Add($"Rrëshqitja: H = {sl.H:0} > {sl.Hold:0} kN – lidhe themelin me trarë ose rrit përmasat."); fd.Fail = true; }
         }
         if (states is not null) { if (fd.SoilText.Length > 0) fd.Checks[soil] = fd.SoilText; okS = fd.SigmaSls <= r.SoilAllow + 0.5; }
-        if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej = {r.SoilAllow:0} kN/m²: rrit përmasat e themelit."); fd.Fail = true; }
+        if (!okS) { fd.Warnings.Add($"σ = {(fd.SigmaText.StartsWith('>') ? "" : fd.SigmaText + " ")}> σlej = {r.SoilAllow:0} kN/m²: rrit përmasat e themelit."); fd.Fail = true; }
         if (Math.Abs(e.X) > bb.W / 6 + 1 || Math.Abs(e.Y) > bb.H / 6 + 1)
             fd.Warnings.Add($"Ekscentriciteti e = {Num.Cm(e.Len)} cm > B/6: toka shtypet vetëm nën një pjesë – shto tra balancues.");
         if (H < r.FootMinH) fd.Warnings.Add($"h = {Num.Cm(H)} cm < {Num.Cm(r.FootMinH)} cm.");

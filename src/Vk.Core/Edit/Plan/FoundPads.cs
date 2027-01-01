@@ -209,7 +209,7 @@ public static partial class FoundDraw
         }
     }
 
-    static string Reason(FootingDesign f) => f.SigmaSls > f.SigmaAllow + 0.5 ? $"toka nuk mban: {f.SigmaSls:0} > {f.SigmaAllow:0} kPa" : f.PunchRatio > 1 ? $"shpimi {f.PunchRatio:0.00} > 1: rrit lartësinë" : f.VRatio > 1 ? $"prerja {f.VRatio:0.00} > 1: rrit lartësinë"
+    static string Reason(FootingDesign f) => f.SigmaSls > f.SigmaAllow + 0.5 ? $"toka nuk mban: {(f.SigmaText.StartsWith('>') ? "" : f.SigmaText + " ")}> {f.SigmaAllow:0} kPa" : f.PunchRatio > 1 ? $"shpimi {f.PunchRatio:0.00} > 1: rrit lartësinë" : f.VRatio > 1 ? $"prerja {f.VRatio:0.00} > 1: rrit lartësinë"
         : f.StarterAvail < f.StarterLb - 0.5 ? $"ankerat e kolonës duan {Num.Cm(f.StarterLb)} cm në beton: rrit lartësinë" : f.Warnings.LastOrDefault() ?? "nuk kalon";
 
     // ================================================================================================ shiriti nën mur

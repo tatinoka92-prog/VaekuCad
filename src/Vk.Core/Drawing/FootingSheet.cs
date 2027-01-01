@@ -110,7 +110,7 @@ public static class FootingSheet
         var rows = part.Select(fd => new List<string>
         {
             fd.Mark, fd.Same.ToString(), $"{Num.Cm(fd.Lu)}x{Num.Cm(fd.Lv)}x{Num.Cm(fd.H)}", ColText(fd),
-            fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaSls:0}/{fd.SigmaAllow:0}",
+            fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaText}/{fd.SigmaAllow:0}",
             $"Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)}", $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)}", fd.TopDia > 0 ? $"Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)}" : "–",
             Num.F(fd.VRatio, "0.00"), Num.F(fd.PunchRatio, "0.00"), fd.Fail ? "✗" : "✓",
         }).ToList();
@@ -126,7 +126,7 @@ public static class FootingSheet
         {
             fd.Mark, fd.Ids.Count.ToString(), $"{Num.Cm(fd.Lv)}x{Num.Cm(fd.H)}", Num.F(fd.Length / 1000, "0.00"),
             fd.WallMarks.Count > 0 ? string.Join(", ", fd.WallMarks.Take(3)) : $"t = {Num.Cm(fd.WallT)}",
-            fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaSls:0}/{fd.SigmaAllow:0}",
+            fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaText}/{fd.SigmaAllow:0}",
             $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)}", $"{fd.LongN}Ø{fd.LongDia:0}", Num.F(fd.VRatio, "0.00"), fd.Fail ? "✗" : "✓",
         });
         return Blocks.Table(part.All(x => x.RibH > 0) ? "TABELA E KRAHËVE TË TRARËVE" : "TABELA E THEMELEVE SHIRIT", head, w, rows);

@@ -401,7 +401,7 @@ public static class Checker
                     double pv = Urim.Area(fd.DiaV) * 1000 / fd.SV;
                     ec.Lines.Add(new(fd.IsStrip ? "As tërthore" : "As poshtë v", "EC2 9.8.2.1 / 9.3.1.1", $"{pv:0} mm²/m", $"≥ {fd.AsReqV:0} mm²/m", pv >= fd.AsReqV - 1, $"duhen {fd.AsReqV:0} mm²/m"));
                 }
-                ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat") { Use = fd.SigmaSls / Math.Max(fd.SigmaAllow, 1), UseBy = "toka" });
+                ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaText} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat") { Use = fd.SigmaSls / Math.Max(fd.SigmaAllow, 1), UseBy = "toka" });
                 if (fd.Turn.Length > 0) ec.Lines.Add(new("Përmbysja", "EC7 6.5.4", fd.Turn, "e ≤ B/3 (tërmeti 0.45·B)", false, "rrit përmasat ose lidhe me trarë"));
                 ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.Ratio(fd.VRatio), "≤ 1.00", fd.VRatio <= 1, "rrit h") { Use = fd.VRatio, UseBy = "V" });
                 if (!fd.IsStrip)
