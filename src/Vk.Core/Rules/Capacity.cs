@@ -25,9 +25,19 @@ public static class Capacity
         var c = s.Center;
         double tc = c.Dot(u), tmax = poly.Max(q => q.Dot(u)), tmin = poly.Min(q => q.Dot(u));
         double h = tmax - tmin, fcd = r.Fcd, fyd = r.Fyd, n = nKn * 1000;
+        // betonarme: diagrama parabolë–drejtkëndësh; çelik–beton: shpërndarja plastike (EN 1994-1-1 6.7.3.2) me bllok
+        var law = ConcreteLaw.Of(r.Fck, fcd); double turn = Math.Sign(Geo.Area(poly)); var turns = holes.Select(x => -Math.Sign(Geo.Area(x))).ToArray();
+        (double F, double M) Plain(double x)
+        {
+            double k = law.Curvature(x, h), tn = tmax - x, f = 0, m = 0;
+            void Part(IReadOnlyList<P2> part, double sg) { double a = 0, mx = 0, my = 0; law.Add(part, u, tn, k, ref a, ref mx, ref my); f += sg * a; m += sg * (mx * u.X + my * u.Y - a * tc); }
+            Part(poly, turn); for (int i = 0; i < turns.Length; i++) Part(holes[i], turns[i]);
+            foreach (var (at, dia) in bars) { double t = at.Dot(u), eps = k * (t - tn), fs = (Math.Clamp(Es * eps, -fyd, fyd) - law.Stress(eps)) * Urim.Area(dia); f += fs; m += fs * (t - tc); }
+            return (f, m);
+        }
         (double F, double M) Eval(double x)
         {
-            double tn = tmax - x, tb = tmax - Lambda * x;
+            if (s.Steel is null) return Plain(x); double tn = tmax - x, tb = tmax - Lambda * x;
             var (a, ct) = Clip(poly, u, tb);
             double ac = a, mc = a * (ct - tc);
             foreach (var hole in holes)

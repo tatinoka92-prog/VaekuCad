@@ -265,7 +265,8 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
    - Hapjet merren nga Revit-i (`openings`) ose nga boshllëqet e pllakave të MIDAS-it. Boshllëku që fillon te dyshemeja është derë; ai mbi dysheme është dritare.
 2. **Lidhjet:** skaji i një muri brenda trashësisë së një tjetri:
    - në skaj të tij → qoshe **L**;
-   - në mes → **T**.
+   - në mes → **T**;
+   - në të njëjtën vijë me trashësi ose aks tjetër → vazhdim **I**: dy mure, secili me faqet dhe markën e vet, horizontalet e njërit hyjnë te tjetri. Copa që jashtë kolonave ka më pak se 30 cm mbetet pjesë e fqinjit: aty nuk ka vend për hekurat e vet.
 3. **Klasifikimi:**
    - **Kafaz:** emri përmban ASHENSOR/KAFAZ/LIFT/CORE, ose ≥ 3 mure të lidhura brenda 1.2–5.5 m.
    - **Bazament:** të gjitha katet nën tokë dhe dheu në njërën anë (s'ka element tjetër të bazamentit përpara faqes), ose emri PODRUM/BAZAMENT/MP.

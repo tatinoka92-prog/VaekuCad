@@ -429,18 +429,9 @@ public static class ColumnAnalysis
 
     readonly record struct Bar(P2 P, double A);
 
-    readonly record struct Mat(double Fcd, double Fyd, double Es, double EpsCu, double EpsC3, double Lam, double Eta);
+    readonly record struct Mat(double Fcd, double Fyd, double Es, ConcreteLaw Law);
 
-    static Mat MatOf(Urim r)
-    {
-        double fck = r.Fck;
-        bool hi = fck > 50;
-        return new Mat(r.Fcd, r.Fyd, Capacity.Es,
-            hi ? (2.6 + 35 * Math.Pow((90 - fck) / 100, 4)) / 1000 : 0.0035,
-            hi ? (1.75 + 0.55 * (fck - 50) / 40) / 1000 : 0.00175,
-            hi ? 0.8 - (fck - 50) / 400 : 0.8,
-            hi ? 1 - (fck - 50) / 200 : 1);
-    }
+    static Mat MatOf(Urim r) => new(r.Fcd, r.Fyd, Capacity.Es, ConcreteLaw.Of(r.Fck, r.Fcd));
 
     sealed class Geom
     {
@@ -613,47 +604,17 @@ public static class ColumnAnalysis
     /// <summary>N (N) dhe momenti (Nmm, rreth qendrës së rëndesës) për aksin neutral në thellësinë x nga fibra më e shtypur (drejtimi u).</summary>
     static (double N, P2 M) Eval(Geom g, Bar[] bars, P2 u, double tmax, double h, double x, Mat m)
     {
-        double blk = Math.Min(m.Lam * x, h), tb = tmax - blk;
-        double ac = 0, sx = 0, sy = 0;
-        Clip(g.Poly, u, tb, ref ac, ref sx, ref sy);
-        foreach (var hole in g.Holes) Clip(hole, u, tb, ref ac, ref sx, ref sy);
-        double fc = m.Eta * m.Fcd;
-        double n = fc * ac, mx = fc * (sx - ac * g.C.X), my = fc * (sy - ac * g.C.Y);
-        double yc = h * (1 - m.EpsC3 / m.EpsCu);                        // pivoti C
+        x = Math.Min(x, 1000 * h);                                       // më thellë prerja është njësoj e shtypur kudo; numrat mbeten të saktë
+        double k = m.Law.Curvature(x, h), tn = tmax - x, n = 0, mx = 0, my = 0;
+        m.Law.Add(g.Poly, u, tn, k, ref n, ref mx, ref my);
+        foreach (var hole in g.Holes) m.Law.Add(hole, u, tn, k, ref n, ref mx, ref my);
+        mx -= n * g.C.X; my -= n * g.C.Y;
         foreach (var b in bars)
         {
-            double t = b.P.Dot(u), y = tmax - t;
-            double eps = x <= h ? m.EpsCu * (x - y) / x : m.EpsC3 * (x - y) / (x - yc);
-            double sig = Math.Clamp(m.Es * eps, -m.Fyd, m.Fyd);
-            if (t >= tb) sig -= fc;                                       // betoni i zënë nga shufra
+            double eps = k * (b.P.Dot(u) - tn), sig = Math.Clamp(m.Es * eps, -m.Fyd, m.Fyd) - m.Law.Stress(eps);      // pa betonin që zë shufra
             double f = sig * b.A;
             n += f; mx += f * (b.P.X - g.C.X); my += f * (b.P.Y - g.C.Y);
         }
         return (n, new P2(mx, my));
-    }
-
-    /// <summary>Pjesa e poligonit me p·u ≥ tb: shton sipërfaqen (me shenjë: vrimat CW zbresin) dhe momentet e para.</summary>
-    static void Clip(P2[] p, P2 u, double tb, ref double area, ref double sx, ref double sy)
-    {
-        bool has = false; P2 first = default, prev = default;
-        double a2 = 0, cx = 0, cy = 0;
-        void Emit(P2 q)
-        {
-            if (!has) { first = prev = q; has = true; return; }
-            double f = prev.X * q.Y - q.X * prev.Y;
-            a2 += f; cx += (prev.X + q.X) * f; cy += (prev.Y + q.Y) * f;
-            prev = q;
-        }
-        int n = p.Length;
-        for (int i = 0; i < n; i++)
-        {
-            var q = p[i]; var w = p[(i + 1) % n];
-            double tq = q.Dot(u) - tb, tw = w.Dot(u) - tb;
-            if (tq >= 0) Emit(q);
-            if (tq >= 0 != tw >= 0) Emit(q + (w - q) * (tq / (tq - tw)));
-        }
-        if (!has) return;
-        Emit(first);
-        area += a2 / 2; sx += cx / 6; sy += cy / 6;
     }
 }

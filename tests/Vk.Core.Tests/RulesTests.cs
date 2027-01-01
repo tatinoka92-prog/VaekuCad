@@ -133,15 +133,15 @@ public class RulesTests
         Assert.Equal(0.3125, Confinement.Nu(1000, 160000, new Urim { Concrete = "C30/37" }), 4);
     }
 
-    /// <summary>MRc me bllokun drejtkëndor: prerje vetëm me hekur të tërhequr = As·fyd·(d − 0.4x).</summary>
+    /// <summary>MRc me diagramën parabolë–drejtkëndësh: prerje vetëm me hekur të tërhequr = As·fyd·(d − 99/238·x), x = As·fyd/(17/21·b·fcd).</summary>
     [Fact]
     public void Capacity_MRcMatchesHandCalculation()
     {
         var r = new Urim { Concrete = "C30/37", Steel = "B500C" };
         var sec = Section.Of(new Element { B = 300, H = 500 });
         var bars = new List<(P2, double)> { (new P2(-100, -200), 20), (new P2(100, -200), 20) };
-        double asb = 2 * Urim.Area(20), x = asb * r.Fyd / (0.8 * 300 * r.Fcd);
-        double hand = asb * r.Fyd * (450 - 0.4 * x) / 1e6;
+        double asb = 2 * Urim.Area(20), x = asb * r.Fyd / (17.0 / 21 * 300 * r.Fcd);
+        double hand = asb * r.Fyd * (450 - 99.0 / 238 * x) / 1e6;
         Assert.Equal(hand, Capacity.MRc(sec, bars, 0, new P2(0, 1), r), 1);
         // simetrike: e njëjta në të dy kahet; me shtypje N rritet (nën pikën e balancës)
         var sym = new List<(P2, double)> { (new P2(-100, -200), 20), (new P2(100, -200), 20), (new P2(-100, 200), 20), (new P2(100, 200), 20) };

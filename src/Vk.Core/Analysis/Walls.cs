@@ -202,7 +202,16 @@ public static class Walls
         public CurveAxis? Axis;
         public List<Panel> Panels { get; } = new();
         /// <summary>E njëjta vijë vetëm me disa nga copat.</summary>
-        public Line With(IEnumerable<Panel> some) { var l = new Line { D = D, C = C, Tmin = Tmin, Axis = Axis }; l.Panels.AddRange(some); return l; }
+        public Line With(IEnumerable<Panel> some) { var l = new Line { D = D, C = C, Tmin = Tmin, Axis = Axis, Cols = Cols }; l.Panels.AddRange(some); return l; }
+        /// <summary>Konturet e kolonave të projektit me lartësinë e tyre.</summary>
+        public Lazy<List<(List<P2> F, double Z0, double Z1)>>? Cols;
+        /// <summary>Sa nga gjatësia <paramref name="a"/>…<paramref name="b"/> e murit me bosht <paramref name="c"/> del jashtë kolonave të këtij kati.</summary>
+        public double Free(double a, double b, double c, double z0, double z1)
+        {
+            if (Axis is not null || Cols?.Value is not { Count: > 0 } all) return b - a; P2 At(double u) => D * u + D.Perp * c; var (p, q) = (At(a), At(b));
+            var near = all.Where(x => Math.Min(x.Z1, z1) - Math.Max(x.Z0, z0) >= 0.5 * (z1 - z0) && x.F.Any(v => Geo.DistToSeg(v, p, q) < 1500)).ToList(); if (near.Count == 0) return b - a;
+            int n = Math.Clamp((int)Math.Ceiling((b - a) / 10), 1, 1000), on = Enumerable.Range(0, n).Count(i => At(a + (b - a) * (i + 0.5) / n) is var w && near.Any(x => Geo.Inside(x.F, w))); return (b - a) * (n - on) / n;
+        }
         public double Uof(P2 q) => Axis?.Local(q).X ?? D.Dot(q);
         /// <summary>Muret me hark bashkohen kat mbi kat vetëm kur kanë të njëjtin bosht.</summary>
         public bool Same(CurveAxis? a) => Axis is null || a is null ? ReferenceEquals(Axis, a)
@@ -230,12 +239,13 @@ public static class Walls
     public static Result Build(VkProject p, Urim r, bool pools = true)
     {
         var panels = Panels(p, pools);
-        var lines = new List<Line>();
+        var lines = new List<Line>(); var cols = new Lazy<List<(List<P2> F, double Z0, double Z1)>>(() => p.Of(Cat.Column).Where(c => (c.P2.XY - c.P1.XY).Len < 100)
+            .Select(c => (Beams.ColumnFootprint(c).ToList(), Math.Min(c.P1.Z, c.P2.Z), Math.Max(c.P1.Z, c.P2.Z))).ToList());
         foreach (var pn in panels.OrderByDescending(x => x.T))
         {
             var ln = lines.FirstOrDefault(l => l.Same(pn.Axis) && Math.Abs(l.D.Cross(pn.D)) < 0.02 && l.D.Dot(pn.D) > 0
                                                && Math.Abs(l.C - pn.C) <= Math.Min(l.Tmin, pn.T) / 2 + 5);
-            if (ln is null) { ln = new Line { D = pn.D, C = pn.C, Axis = pn.Axis }; lines.Add(ln); }
+            if (ln is null) { ln = new Line { D = pn.D, C = pn.C, Axis = pn.Axis, Cols = cols }; lines.Add(ln); }
             ln.Panels.Add(pn);
             ln.Tmin = Math.Min(ln.Tmin, pn.T);
         }
@@ -417,9 +427,9 @@ public static class Walls
             double Top(double z, double ua, double ub) => b1 - z <= 900 && ln.Panels.Any(x => x.Z1 > b1 + 300 && x.Z0 <= b1 + 300 && Over(x, ua, ub)) ? b1 : z;
             double Foot(double z, double ua, double ub) => z - b0 <= 900 && ln.Panels.Any(x => x.Z0 < b0 - 300 && x.Z1 >= b0 - 300 && Over(x, ua, ub)) ? b0 : z;
             // muri që vazhdon me trashësi ose aks tjetër (30 cm i bazamentit, pastaj 20 cm i kafazit) është mur më vete, me faqet e veta;
-            // copa nën 30 cm mbetet me fqinjin
+            // copa që jashtë kolonave del nën 30 cm mbetet me fqinjin: vetëm aty nuk ka vend për hekur
             bool Alike(int x, int y) => cells[y].State != 0 && Math.Abs(cells[x].T - cells[y].T) <= 10 && Math.Abs(cells[x].C - cells[y].C) <= 10;
-            double Same(int k, int w) { double l = 0; for (int i = k; i >= 0 && i < cells.Count && Alike(k, i); i += w) l += cells[i].U1 - cells[i].U0; return l; }
+            double Same(int k, int w) { double l = 0; for (int i = k; i >= 0 && i < cells.Count && Alike(k, i) && l < 300; i += w) l += ln.Free(cells[i].U0, cells[i].U1, cells[i].C, b0, b1); return l; }
             bool Step(int k) => cells[k - 1].State == 1 && cells[k].State == 1 && !Alike(k - 1, k) && Same(k - 1, -1) >= 300 && Same(k, +1) >= 300;
             // bashko intervalet në copa (boshllëqet e ndajnë murin)
             int j = 0;

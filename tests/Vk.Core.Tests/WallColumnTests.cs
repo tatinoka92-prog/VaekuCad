@@ -107,4 +107,19 @@ public class WallColumnTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("K7", All(sheets.First(s => s.Title.StartsWith("M2"))));
         foreach (var s in sheets) PitTests.NoOverlaps(s, output);
     }
+
+    /// <summary>
+    /// Muri i bazamentit 30 cm që nga kolona e qoshes arrin te muri 25 cm i kafazit vetëm me 20 cm të lirë: nuk ka vend për hekurat e vet, prandaj mbetet pjesë
+    /// e murit të kafazit. Kur copa është e gjatë, të dy trashësitë janë mure më vete.
+    /// </summary>
+    [Theory]
+    [InlineData(400, 1), InlineData(1500, 2)]
+    public void AStubBetweenAColumnAndACoreWallBelongsToTheWall(double len, int walls)
+    {
+        Element W(string id, double x0, double x1, double t) => new() { Id = id, Cat = Cat.Wall, Mark = id, Type = $"MUR {t / 10:0}", B = t, H = 3600, P1 = new(x0, 0, 0), P2 = new(x1, 0, 0), BaseLevel = "THEMELI", TopLevel = "PERDHE" };
+        var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = 0 }, new Level { Name = "PERDHE", Elev = 3600 } }, Elements = { new Element { Id = "K", Cat = Cat.Column, Mark = "K1", B = 400, H = 400, P1 = new(0, 0, 0), P2 = new(0, 0, 3600) }, W("A", 0, len, 300), W("B", len, 5000, 250) } };
+        var r = new Urim(); var res = WallDetailer.Run(p, r, new List<string>()); Assert.Equal(walls, res.Stacks.Count);
+        Assert.All(p.Of(Cat.Wall), e => Assert.Contains(res.Stacks, s => s.Storeys.Any(st => st.Els.Any(x => x.Id == e.Id) && st.Bars.Any(b => WallPart.IsVertical(b.Part)))));
+        Assert.DoesNotContain(Checker.Run(p, r), c => c.Cat == Cat.Wall && c.Status == Status.NoRebar);
+    }
 }
