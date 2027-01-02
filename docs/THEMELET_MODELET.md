@@ -291,13 +291,15 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 ### Si e bën plugini
 - **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave; me MIDAS edhe momenti i kolonës për çdo kombinim. Koka me 1 pilotë ose
   me pilotat në një rresht nuk e mban momentin pingul me rreshtin: del paralajmërim "shto tra lidhës".
+  Vendi i ngarkesës është qendra e forcave të kolonave dhe të mureve mbi kokë (pa forca: e sipërfaqeve të tyre); nga muri që vazhdon mbi kokën tjetër merret
+  vetëm pjesa mbi këtë kokë, dhe një pilotë e vetme nën mur sheh vetëm zhvendosjen pingul me murin. Pilotat josimetrike llogariten me boshtet kryesore të grupit.
 - **Shtylla–tërheqëse:** z = 0.9d, H = R·l/z për çdo pilotë; θmin ≥ 40° (përndryshe "rrit h").
 - **Brezat** mbi vijat e pilotave (tolerancë 0.3D), gjerësia ≤ 1.5D, Ø 16/20/25/28/32, hapi 7.5…15 cm; 3 pilota: brezat anësore
   me ekuilibrin e nyjës; brezat paralelë dalin të njëjtë.
 - **As,min** (9.2.1.1) për çdo drejtim me brezat dhe rrjetën jashtë tyre; drejtimi pa breza merr rrjetë më të dendur.
 - **Rrjeta** U Ø16/20 poshtë (vetëm jashtë brezave) dhe sipër, kurora anësore e mbyllur Ø12/20.
 - **Kontrollet:** nyjet (EC2 6.5.4), prerja te faqja e kolonës me β = av/2d (6.2.2(6)), dalja ≥ 150, hapi i pilotave ≥ 2.5D.
-- **Grupimi:** kokat e njëjta (±10 mm, rrotullimet 0/90/180/270, i njëjti armim) janë një tip KKn (×n).
+- **Grupimi:** kokat e njëjta (±10 mm, rrotullimet 0/90/180/270, i njëjti armim) janë një tip KKn (×n), me vlerat e kokës më të ngarkuar.
 
 ### Fleta K-TH e kokave (A2 horizontale → A1)
 - Për çdo tip: plani 1:25 me rrjetën e poshtme, brezat dhe etiketat, kuotat e konturit dhe të pilotave, prerjet a-a dhe b-b 1:25

@@ -668,12 +668,13 @@ public sealed class CapDesign
             // shiriti mbi pilota nën mure: N e murit, dhe pilotat që janë nën të e marrin drejtpërdrejt
             // (kolonat brenda murit e japin forcën te ai; ajo e qoshes ndahet mes shiritave të saj)
             cd.WallOnly = aboveW.Count > 0 && above.All(c => aboveW.Any(w => Geo.DistToSeg(c.P1.XY, w.P1.XY, w.P2.XY) < w.B / 2 + Math.Min(c.B, c.H > 0 ? c.H : c.B) / 2));
-            if (cd.WallOnly) nCol = aboveW.Sum(w => w.Req?.Foot ?? 0) + above.Sum(c => (c.Req?.Foot ?? 0) / Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY))));
+            int CapsUnder(Element c) => Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY)));
+            if (cd.WallOnly) nCol = aboveW.Sum(w => w.Req?.Foot ?? 0) + above.Sum(c => (c.Req?.Foot ?? 0) / CapsUnder(c));
             cd.NCol = nCol;
             double g = 1.35 * 25 * Math.Abs(Geo.Area(poly)) / 1e6 * h / 1000;
             var cw = cd.WallOnly ? new List<Element>() : above.Where(c => (c.Req?.Foot ?? 0) > 0).ToList();
             P2 cl = cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.Foot * c.P1.X) / nCol, cw.Sum(c => c.Req!.Foot * c.P1.Y) / nCol))
-                  : cd.Columns.Count > 0 ? Geo.Centroid(cd.Columns.SelectMany(q => q).ToList()) : new P2(0, 0);
+                  : Middle(cd.Columns, above.Select(c => (c.Req?.Foot ?? 0) / CapsUnder(c)).Concat(aboveW.Select(w => w.Req?.Foot ?? 0)).ToList());
             cd.C = cl;
             if (!cd.WallOnly && above.Count > 0 && under.Count > 0 && above.Sum(c => Capacity.NMin(c.Req)) + g / 1.35 is < 0 and var lift)
             {
@@ -684,7 +685,7 @@ public sealed class CapDesign
             Design(cd, r.With(cd.Concrete), under, nCol + g, p.Manual.Get(Kind, f.Id));
             if (nCol > 0)
             {
-                double ns = cd.WallOnly ? aboveW.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + above.Sum(c => (c.Req?.Serve(r.SlsFactor) ?? 0) / Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY)))) : above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0);
+                double ns = cd.WallOnly ? aboveW.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + above.Sum(c => (c.Req?.Serve(r.SlsFactor) ?? 0) / CapsUnder(c)) : above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0);
                 cd.PileN = cd.R.DefaultIfEmpty(0).Max() * (ns + g / 1.35) / (nCol + g); if (cd.Moved is { } mv) cd.PileN = mv.Max(x => x.Serve); cd.PileCapacity = under.Min(x => r.PileCap(x.B, Math.Abs(x.P2.Z - x.P1.Z)));
             }
             p.Chosen[$"{Kind}:{f.Id}"] = cd.Values();
@@ -695,12 +696,15 @@ public sealed class CapDesign
         }
         var res = new List<CapDesign>();
         // tipet: e njëjta formë, pilotat, kolonat dhe armimi, edhe kur koka është e rrotulluar 90°/180°/270°
-        foreach (var c in one.OrderByDescending(x => x.Piles.Count).ThenByDescending(x => Math.Abs(Geo.Area(x.Outline))))
+        // (tipi mban shifrat e kokës më të ngarkuar)
+        foreach (var c in one.OrderByDescending(x => x.Piles.Count).ThenByDescending(x => Math.Abs(Geo.Area(x.Outline))).ThenByDescending(x => Math.Round(Math.Max(x.NodeRatio, x.VRatio), 2)))
         {
             var f = res.FirstOrDefault(x => x.Matches(c));
             if (f is null) { res.Add(c); continue; }
             f.Ids.AddRange(c.Ids); f.PileIds.AddRange(c.PileIds); f.R.AddRange(c.R);
             f.NCol = Math.Max(f.NCol, c.NCol); f.MEdU = Math.Max(f.MEdU, c.MEdU); f.MEdV = Math.Max(f.MEdV, c.MEdV); f.Pull = Math.Max(f.Pull, c.Pull); f.PileN = Math.Max(f.PileN, c.PileN); if (c.PileCapacity > 0) f.PileCapacity = f.PileCapacity > 0 ? Math.Min(f.PileCapacity, c.PileCapacity) : c.PileCapacity;
+            f.VRatio = Math.Max(f.VRatio, c.VRatio); if (c.NodeRatio > f.NodeRatio) (f.NodeRatio, f.NodeAtColumn) = (c.NodeRatio, c.NodeAtColumn); f.ThetaMin = Math.Min(f.ThetaMin, c.ThetaMin);
+            f.Short |= c.Short; f.Untied |= c.Untied; f.TieM = Math.Max(f.TieM, c.TieM);
             foreach (var w in c.Warnings) if (!f.Warnings.Contains(w)) f.Warnings.Add(w);
         }
         foreach (var c in res.Where(c => c.PileCapacity > 0))
@@ -726,14 +730,14 @@ public sealed class CapDesign
     {
         var at = cd.Columns.Take(above.Count).Select(q => Geo.Centroid(q)).ToList(); var (last, serve) = FootStates.Of(above, at, cd.U, cd.H, r); if (last.Count == 0) return;
         int n = cd.Piles.Count; var gc = new P2(cd.Piles.Average(q => q.X), cd.Piles.Average(q => q.Y)); double ix = cd.Piles.Sum(q => Math.Pow(q.X - gc.X, 2)) / 1e6, iy = cd.Piles.Sum(q => Math.Pow(q.Y - gc.Y, 2)) / 1e6, tol = Math.Pow(0.3 * cd.PileD / 1000, 2) * n; bool ux = ix > tol, uy = iy > tol;
-        var off = at.Select(q => q - gc).ToList(); var res = Enumerable.Range(0, n).Select(_ => (Max: double.MinValue, Min: double.MaxValue, Serve: 0.0)).ToArray(); (double M, string Combo, char Way) lost = (0, "", ' ');
+        var spread = Spread(cd.Piles, cd.PileD); var off = at.Select(q => q - gc).ToList(); var res = Enumerable.Range(0, n).Select(_ => (Max: double.MinValue, Min: double.MaxValue, Serve: 0.0)).ToArray(); (double M, string Combo, char Way) lost = (0, "", ' ');
         foreach (var (s, sls) in last.Select(s => (s, false)).Concat(serve.Select(s => (s, true))))
         {
             var m = s.About(off); var own = s.M.Aggregate(new P2(0, 0), (a, b) => a + b); if (!sls) { cd.MEdU = Math.Max(cd.MEdU, Math.Abs(own.X)); cd.MEdV = Math.Max(cd.MEdV, Math.Abs(own.Y)); }
             if (!sls && !ux && Math.Abs(own.X) > lost.M) lost = (Math.Abs(own.X), s.Combo, 'u'); if (!sls && !uy && Math.Abs(own.Y) > lost.M) lost = (Math.Abs(own.Y), s.Combo, 'v');
             for (int i = 0; i < n; i++)
             {
-                var q = (cd.Piles[i] - gc) / 1000; double b = (ux ? m.X * q.X / ix : 0) + (uy ? m.Y * q.Y / iy : 0), hi = (s.Sum + g) / n + b, lo = (s.Sum + g / 1.35) / n + b; var o = res[i];
+                double b = spread(m * 1000, cd.Piles[i] - gc), hi = (s.Sum + g) / n + b, lo = (s.Sum + g / 1.35) / n + b; var o = res[i];
                 res[i] = sls ? (o.Max, o.Min, Math.Max(o.Serve, lo)) : (Math.Max(o.Max, hi), Math.Min(o.Min, lo), s.Seismic ? Math.Max(o.Serve, lo / r.SlsFactor) : o.Serve);
             }
         }
@@ -747,10 +751,30 @@ public sealed class CapDesign
         if (!tied) { cd.Untied = true; cd.Warnings.Add($"Momenti i kolonës {why} nuk mbahet nga pilotat: shto tra lidhës në atë drejtim ose pilota."); } else { cd.TieM = Math.Max(cd.TieM, lost.M); cd.Warnings.Add($"Trarët lidhës te koka duhen llogaritur edhe për momentin e kolonës {why}."); }
     }
 
+    /// <summary>Qendra e ngarkesës mbi kokë: qendrat e kolonave dhe të mureve me peshën e forcës së secilit; kur forcat nuk njihen, të sipërfaqes.</summary>
+    internal static P2 Middle(IReadOnlyList<List<P2>> bodies, IReadOnlyList<double> n)
+    {
+        var w = n.Any(x => x > 0) ? n.Select(x => Math.Max(0, x)).ToList() : bodies.Select(q => Math.Abs(Geo.Area(q))).ToList(); double all = w.Sum();
+        return all > 0 ? bodies.Zip(w).Aggregate(new P2(0, 0), (a, x) => a + Geo.Centroid(x.First) * (x.Second / all)) : new P2(0, 0);
+    }
+
+    /// <summary>
+    /// Koka e ngurtë: sa shton te pilota në q (nga qendra e pilotave) momenti m = Σ N·e. Kur pilotat nuk janë simetrike momenti në një drejtim ngarkon
+    /// edhe tjetrin (Σxy ≠ 0); një rresht i vetëm mban vetëm momentin përgjatë tij.
+    /// </summary>
+    internal static Func<P2, P2, double> Spread(IReadOnlyList<P2> piles, double d)
+    {
+        int n = piles.Count; var g = new P2(piles.Average(q => q.X), piles.Average(q => q.Y)); double ix = 0, iy = 0, xy = 0; foreach (var q in piles) { var a = q - g; ix += a.X * a.X; iy += a.Y * a.Y; xy += a.X * a.Y; }
+        // boshtet kryesore të grupit
+        double th = Math.Atan2(2 * xy, ix - iy) / 2, tol = Math.Pow(0.3 * d, 2) * n; var u = new P2(Math.Cos(th), Math.Sin(th)); var v = u.Perp;
+        double iu = ix * u.X * u.X + iy * u.Y * u.Y + 2 * xy * u.X * u.Y, iv = ix + iy - iu;
+        return (m, q) => (iu > tol ? m.Dot(u) * q.Dot(u) / iu : 0) + (iv > tol ? m.Dot(v) * q.Dot(v) / iv : 0);
+    }
+
     /// <summary>Pjesa e murit që bie mbi kokë: muri që vazhdon mbi kokat ngjitur nuk e zhvendos qendrën e ngarkesës së kësaj.</summary>
     static List<P2> OnCap(List<P2> wall, Box cap)
     {
-        var u = (wall[3] - wall[0]).Unit; if (Math.Min(Math.Abs(u.X), Math.Abs(u.Y)) > 0.09) return wall;
+        var u = (wall[1] - wall[0]).Unit; if (Math.Min(Math.Abs(u.X), Math.Abs(u.Y)) > 0.09) return wall;
         var cut = wall.Select(q => Math.Abs(u.X) > 0.9 ? new P2(Math.Clamp(q.X, cap.MinX, cap.MaxX), q.Y) : new P2(q.X, Math.Clamp(q.Y, cap.MinY, cap.MaxY))).ToList(); return Math.Abs(Geo.Area(cut)) > 1e4 ? cut : wall;
     }
 
@@ -781,12 +805,10 @@ public sealed class CapDesign
         cd.Z = 0.9 * cd.D;
         // ---- reaksionet: koka e ngurtë (P/n + momenti nga ekscentriciteti i ngarkesës), ≥ MIDAS
         var gc = new P2(cd.Piles.Average(q => q.X), cd.Piles.Average(q => q.Y));
-        double ixx = cd.Piles.Sum(q => (q.Y - gc.Y) * (q.Y - gc.Y)), iyy = cd.Piles.Sum(q => (q.X - gc.X) * (q.X - gc.X));
-        var e = cd.C - gc;
+        var e = cd.C - gc; var spread = Spread(cd.Piles, cd.PileD);
         for (int i = 0; i < n; i++)
         {
-            var q = cd.Piles[i];
-            double ri = pTot / n + (iyy > 1 ? pTot * e.X * (q.X - gc.X) / iyy : 0) + (ixx > 1 ? pTot * e.Y * (q.Y - gc.Y) / ixx : 0);
+            double ri = pTot / n + spread(e * pTot, cd.Piles[i] - gc);
             cd.R.Add(Math.Max(cd.Moved is { } mv ? mv[i].Max : ri, piles[i].Req?.NEd ?? 0));
         }
         if (n > 1 && Math.Abs(e.X) + Math.Abs(e.Y) > 50)
@@ -817,7 +839,7 @@ public sealed class CapDesign
         bool collinear = n >= 2 && cd.Piles.All(q => Math.Abs(q.Y - cd.Piles[0].Y) < tol);
         // një pilotë ose një rresht i vetëm nuk e mban momentin pingul: duhen trarët lidhës
         // muri është vetë trau që e çon forcën përgjatë: te një pilotë nën mur mbetet vetëm zhvendosja pingul me murin
-        double off = n == 1 ? cd.WallOnly && cd.Columns.LastOrDefault() is { Count: 4 } wl ? Math.Abs(e.Dot((wl[3] - wl[0]).Unit.Perp)) : e.Len : collinear ? Math.Abs(e.Y) : 0;
+        double off = n == 1 ? cd.WallOnly && cd.Columns.LastOrDefault() is { Count: 4 } wl ? Math.Abs(e.Dot((wl[1] - wl[0]).Unit.Perp)) : e.Len : collinear ? Math.Abs(e.Y) : 0;
         if (off > 50 && pTot > 0)
         {
             cd.Fail = true; cd.Warnings.Add($"Ngarkesa bie {Num.Cm(off)} cm jashtë {(n == 1 ? "pilotës" : "rreshtit të pilotave")}: momenti N·e = {pTot * off / 1000:0} kNm nuk mbahet nga pilotat – zhvendos pilotat ose jepja trarëve lidhës.");
