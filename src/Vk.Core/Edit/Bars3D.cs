@@ -461,9 +461,11 @@ public static class Bars3D
             double i0 = 0, i1 = len; while (i0 < len / 3 && !In(i0 + 10)) i0 += 25; while (i1 > len * 2 / 3 && !In(i1 - 10)) i1 -= 25; if (i0 >= len / 3) i0 = 0; if (i1 <= len * 2 / 3) i1 = len;
             double a = l.Min(q => q.X), b = l.Max(q => q.X), lo = i0 > 0 ? Math.Max(a, i0) : a < 0 ? -sides.Min(q => Out(q, w * -1, z, -a)) : a, hi = i1 < len ? Math.Min(b, i1) : b > len ? len + sides.Min(q => Out(q + w * len, w, z, b - len)) : b;
             if (a < 0 && lo > a + 1) lo = Math.Min(lo + edge, len); if (b > len && hi < b - 1) hi = Math.Max(hi - edge, 0); if (hi - lo < 100) return null;
+            // këmba mbetet në beton edhe kur skaji bie te soleta fqinje më e hollë
+            double Leg(double x) { double k = leg; int sg = top ? -1 : 1; while (k > 50 && !sides.All(q => solid.Has(q + w * x, z0 + z + sg * (k + 20)))) k -= 10; return sg * k; }
             bool cut0 = lo > a + 1, cut1 = hi < b - 1; l = l.Select(q => new P2(Math.Clamp(q.X, lo, hi), q.Y)).ToList(); bool back = l[0].X > l[^1].X;
-            if (cut0 && (top || hook0) && l.Count(q => q.X < lo + 1) == 1) l.Insert(back ? l.Count : 0, new P2(lo, z + (top ? -leg : leg)));
-            if (cut1 && (top || hook1) && l.Count(q => q.X > hi - 1) == 1) l.Insert(back ? 0 : l.Count, new P2(hi, z + (top ? -leg : leg)));
+            if (cut0 && (top || hook0) && l.Count(q => q.X < lo + 1) == 1) l.Insert(back ? l.Count : 0, new P2(lo, z + Leg(lo)));
+            if (cut1 && (top || hook1) && l.Count(q => q.X > hi - 1) == 1) l.Insert(back ? 0 : l.Count, new P2(hi, z + Leg(hi)));
             return l;
         }
         foreach (var dr in pn.Dirs)
