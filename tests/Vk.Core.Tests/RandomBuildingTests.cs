@@ -41,6 +41,7 @@ public class RandomBuildingTests(ITestOutputHelper output)
     [Theory]
     [InlineData(5, "K-B")]     // shufër montimi më e shkurtër se etiketa e saj, me këmbë lart
     [InlineData(89, "K-M")]    // grupet e zhvendosura: dy pozicione të një grupi ecin përbri në të njëjtin kat
+    [InlineData(246, "K-M")]   // muri fqinj nën kafaz: skicat e stafave anash tij, jo mbi beton
     public void TheSheetsStayReadableWithOtherRules(int seed, string codes)
     {
         var inf = new RandomBuilding.Info(); var s = RandomBuilding.Make(seed, inf); output.WriteLine(inf.Text); var r = s.Rules.Copy();

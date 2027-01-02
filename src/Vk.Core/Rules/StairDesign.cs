@@ -799,8 +799,9 @@ public static class StairDesign
         double sLoEnd = f.Lower.Landing ? -f.Lower.Depth : -800, sHiEnd = f.Lh + (f.Upper.Landing ? f.Upper.Depth : 800);
         // soleta që mbaron afër (buza e katit, trau i vetëm): shufrat ndalen te skaji i betonit dhe kthehen me këmbë, si te pushimi
         bool stopLo = f.Lower.Landing || f.Lower.Ends, stopHi = f.Upper.Landing || f.Upper.Ends;
+        // (në prerje buza duket kur është afër; më larg pllaka ndërpritet me vijë këputjeje)
+        fd.S0 = f.Lower.Ends && f.Lower.Room <= 1300 ? -f.Lower.Room : sLoEnd; fd.S1 = f.Upper.Ends && f.Upper.Room <= 1300 ? f.Lh + f.Upper.Room : sHiEnd;
         if (f.Lower.Ends) sLoEnd = -f.Lower.Room; if (f.Upper.Ends) sHiEnd = f.Lh + f.Upper.Room;
-        fd.S0 = f.Lower.Ends ? Math.Max(sLoEnd, -2000) : sLoEnd; fd.S1 = f.Upper.Ends ? Math.Min(sHiEnd, f.Lh + 2000) : sHiEnd;
         double Leg(double miss, double room) => miss < 20 || room < 50 ? 0 : Math.Min(Math.Max(miss, 100), room);
         // shufra horizontale në pllakën e katit: nga x deri te skaji, dhe këmba (lart > 0) për sa mungon
         List<P2> Run(double x, double z, double want, double end, double room) { double sg = Math.Sign(want - x), miss = (want - end) * sg, leg = miss > 0 ? Leg(miss, Math.Abs(room)) : 0; var l = new List<P2> { new(miss > 0 ? end : want, z) }; if (leg > 0) l.Insert(0, new P2(end, z + leg * Math.Sign(room))); return l; }

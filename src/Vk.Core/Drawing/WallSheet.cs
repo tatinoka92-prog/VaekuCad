@@ -1019,6 +1019,8 @@ public static partial class WallSheet
             var busy = new List<Box>();
             var posts = cols.Select(c => Geo.BoundsOf(c.Poly)).Concat(next.Select(n => Geo.BoundsOf(n.Poly.Concat(n.Cuts.Select(c => (c.A + c.B) * 0.5 + c.Out * 5))))).ToList();
             bool Hits(Box b, WallStack own) => busy.Concat(posts.Where(_ => a.Group is not null)).Concat(walls.Where(q => !Between(own, q.S)).Select(q => q.B)).Any(q => b.MinX < q.MaxX - tol && b.MaxX > q.MinX + tol && b.MinY < q.MaxY - tol && b.MaxY > q.MinY + tol);
+            // fillimi i murit fqinj (me emrin e tij): kuotat e kalojnë, por asnjë skicë nuk bie mbi betonin e tij
+            bool OnNext(Drawing band, P2 by) => a.Group is null && band.Items.Any(t => { var b = Box.Empty; t.Extend(ref b); return posts.Skip(cols.Count).Any(q => b.MinX + by.X < q.MaxX + 1 && b.MaxX + by.X > q.MinX - 1 && b.MinY + by.Y < q.MaxY + 1 && b.MaxY + by.Y > q.MinY - 1); });
             // muri ndarës brenda kafazit: skicat e tij rrinë në hapësirën mes dy mureve ku takohet (mund të dalin mbi to)
             static bool Between(WallStack own, WallStack q) => own.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2
                                                                && own.Joints.Any(j => j.End >= 0 && ReferenceEquals(j.Other, q));
@@ -1048,14 +1050,15 @@ public static partial class WallSheet
                     {
                         var e0b = band.Extents;
                         Box At(P2 by, double air = 0) => new(e0b.MinX + by.X - air, e0b.MinY + by.Y - air, e0b.MaxX + by.X + air, e0b.MaxY + by.Y + air);
-                        while (db < 400 && Hits(At(outN * db), s)) db += 2;
-                        if (db > dc && !Hits(At(outN * (db + 2)), s)) db += 2;   // të mos rrinë ngjitur me faqen e murit tjetër
+                        bool Free(P2 by, double air = 0) => !Hits(At(by, air), s) && !OnNext(band, by);
+                        while (db < 400 && !Free(outN * db)) db += 2;
+                        if (db > dc && Free(outN * (db + 2))) db += 2;   // të mos rrinë ngjitur me faqen e murit tjetër
                         // e pret vetëm muri fqinj te cepi: skicat rrëshqasin pak përgjatë murit, në vend që të kalojnë larg, mbi të tjerat
                         if (db - dc > 12)
                             for (int i = 2; i <= 32 && slide == 0; i++)
                             {
                                 double sl = (i % 2 == 0 ? 1 : -1) * 2.0 * (i / 2);
-                                if (!Hits(At(outN * dc + along * sl, 2.5), s)) (slide, db) = (sl, dc);
+                                if (Free(outN * dc + along * sl, 2.5)) (slide, db) = (sl, dc);
                             }
                     }
                     double cost = Math.Max(dc, db) + Math.Abs(slide) * 0.25 + (side == nat ? 0 : 12);

@@ -88,8 +88,8 @@ public static class StairSheet
         // cungjet e soletës/radierit sa të mbajnë shufrat që futen në to
         var allS = fd.Bars.Where(b => b.Path.Count > 0).SelectMany(b => b.Path.Select(q => q.X)).ToList();
         bool openLo = !f.Lower.Landing && !(f.Lower.Ends && s0 <= -f.Lower.Room + 1), openHi = !f.Upper.Landing && !(f.Upper.Ends && s1 >= f.Lh + f.Upper.Room - 1);
-        if (openLo && allS.Count > 0) s0 = Math.Min(s0, Num.Round(allS.Min() - 150, 50));
-        if (openHi && allS.Count > 0) s1 = Math.Max(s1, Num.Round(allS.Max() + 150, 50));
+        if (openLo && allS.Count > 0) s0 = Math.Min(s0, Math.Max(Num.Round(allS.Min() - 150, 50), -f.Lower.Room));
+        if (openHi && allS.Count > 0) s1 = Math.Max(s1, Math.Min(Num.Round(allS.Max() + 150, 50), f.Lh + f.Upper.Room));
         // ---- betoni
         var top = new List<P2>();
         for (int i = 0; i < f.N; i++) { top.Add(new P2(i * f.G, i * f.R)); top.Add(new P2(i * f.G, (i + 1) * f.R)); }
