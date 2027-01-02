@@ -69,6 +69,21 @@ public class SlabEdgeBarTests
     }
 
     [Theory]
+    [InlineData(300)]
+    [InlineData(500)]
+    [InlineData(700)]
+    public void A_row_on_the_edge_of_the_next_beam_is_as_long_as_its_neighbours(double b)
+    {
+        // pas traut tërthor fillon një tra i gjerë me buzën fiks mbi një rresht: rreshti vazhdon te trau si të tjerët
+        double top = b / 2; var m = new SlabCase(); foreach (int i in new[] { 0, 1, 2 }) { m.Beam(i * 6000, 0, i * 6000, 6000, 700); foreach (int k in new[] { 0, 1 }) m.Col(i * 6000, k * 6000, 300); }
+        m.Beam(0, 0, 6000, 0).Beam(0, 6000, 12000, 6000).Slab(200, 0, -150, -150, 12150, -150, 12150, 6150, -150, 6150).Beam(6000, 0, 12000, 0, 2 * top);
+        var all = Rows(m); var t = all.Select(x => x.S.Y).Where(y => y > b / 2 + 20).Min(); m.P.Elements[^1].B = 2 * t; var bars = Rows(m);
+        var end = bars.Where(x => x.S.Y > t - 2).Select(x => Math.Round(Math.Max(x.S.X, x.E.X))).Distinct().ToList(); Assert.Contains(bars, x => Math.Abs(x.S.Y - t) < 2); Assert.True(end.Count == 1, string.Join(" ", end));
+
+        static List<SlabBar> Rows(SlabCase m) => m.Run().Sets.Where(s => s.Layer == SlabLayer.Bottom && s.Role == SlabSet.Mesh).SelectMany(s => s.Bars).Where(x => Math.Abs(x.S.Y - x.E.Y) < 1 && Math.Min(x.S.X, x.E.X) < 1000).ToList();
+    }
+
+    [Theory]
     [InlineData(21000)]
     [InlineData(24000)]
     public void An_extra_over_a_column_is_never_longer_than_a_stock_bar(double l)

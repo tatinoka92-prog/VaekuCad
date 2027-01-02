@@ -1477,8 +1477,10 @@ public static class SlabDesign
                         if (graze)
                         {
                             var sides = new[] { 3.0, -3 }.Where(by => !InObs(o + n * by) && SlabAt(o + n * by) is not null).Select(by => LineAt(o + n * by, w, t) is { } l ? Back(l, by) : null).OfType<Line>().ToList();
-                            // çdo skaj më vete: përtej kolonës kur rreshti vazhdon, te buza e soletës kur aty mbaron
-                            if (sides.Count > 0) { Line x = sides[0], y = sides[^1]; double da = (x.EA.Far - y.EA.Far).Dot(w), db = (x.EB.Far - y.EB.Far).Dot(w); var a0 = (da > 0) == (Math.Abs(da) <= 1000) ? x : y; var b0 = (db < 0) == (Math.Abs(db) <= 1000) ? x : y; ln = x with { A = a0.A, EA = a0.EA, B = b0.B, EB = b0.EB }; }
+                            // çdo skaj më vete: te trau pas të cilit soleta vazhdon (kur deri atje ka beton nga të dyja anët e rreshtit); përndryshe përtej kolonës kur rreshti vazhdon, te buza e soletës kur aty mbaron
+                            bool Full(EndInfo p, EndInfo q) => Enumerable.Range(0, 11).All(k => q.Far + (p.Far - q.Far) * (k / 10.0) is var v && !Empty(v + n * 3) && !Empty(v - n * 3));
+                            bool First(EndInfo p, EndInfo q, double gap) => p.K == SlabEnd.Cont && q.K != SlabEnd.Cont && Full(p, q) || !(q.K == SlabEnd.Cont && p.K != SlabEnd.Cont && Full(q, p)) && (gap > 0) == (Math.Abs(gap) > 1000);
+                            if (sides.Count > 0) { Line x = sides[0], y = sides[^1]; var a0 = First(x.EA, y.EA, (y.EA.Far - x.EA.Far).Dot(w)) ? x : y; var b0 = First(x.EB, y.EB, (x.EB.Far - y.EB.Far).Dot(w)) ? x : y; ln = x with { A = a0.A, EA = a0.EA, B = b0.B, EB = b0.EB }; }
                         }
                         // shiriti i ndarë: shufrat paralele me trarin priten te kufiri i pjesës, me mbivendosje me fqinjin
                         if (ln is not null && bands.Contains(pi))
