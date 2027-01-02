@@ -817,18 +817,18 @@ public sealed class CapDesign
         // ---- shtyllat dhe forcat horizontale
         var H = new List<P2>();
         cd.ThetaMin = 90;
+        // shtylla niset nga çereku i kolonës në secilin drejtim: tërheqësi i një drejtimi është momenti te ai vend / z
+        var foot = Geo.BoundsOf(cd.Columns.SelectMany(c => c)); double qu = cd.Columns.Count > 0 ? foot.W / 4 : 0, qv = cd.Columns.Count > 0 ? foot.H / 4 : 0;
         for (int i = 0; i < n; i++)
         {
             var ri = cd.Piles[i] - cd.C;
             double len = ri.Len;
             if (len < 1) { H.Add(new P2(0, 0)); continue; }
-            var t = ri / len;
-            double w = cd.Columns.Count == 0 ? 0 : cd.Columns.SelectMany(c => c).Select(q => (q - cd.C).Dot(t)).DefaultIfEmpty(0).Max()
-                                                    - cd.Columns.SelectMany(c => c).Select(q => (q - cd.C).Dot(t)).DefaultIfEmpty(0).Min();
-            double li = Math.Max(0, len - w / 4); if (cd.WallOnly) li = cd.Columns.Min(c => Geo.Inside(c, cd.Piles[i]) ? 0 : Geo.DistToPoly(c, cd.Piles[i]));
+            var t = ri / len; var arm = new P2(Math.Sign(ri.X) * Math.Max(0, Math.Abs(ri.X) - qu), Math.Sign(ri.Y) * Math.Max(0, Math.Abs(ri.Y) - qv));
+            double li = arm.Len; if (cd.WallOnly) li = cd.Columns.Min(c => Geo.Inside(c, cd.Piles[i]) ? 0 : Geo.DistToPoly(c, cd.Piles[i]));
             double th = Math.Atan2(cd.Z, li) * 180 / Math.PI;
             cd.ThetaMin = Math.Min(cd.ThetaMin, th);
-            H.Add(t * (cd.R[i] * li / cd.Z));
+            H.Add((cd.WallOnly ? t * li : arm) * (cd.R[i] / cd.Z));
         }
 
         // ---- paraqitja e pilotave dhe brezat

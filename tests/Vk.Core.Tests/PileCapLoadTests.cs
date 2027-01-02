@@ -78,6 +78,17 @@ public class PileCapLoadTests
     }
 
     [Theory]
+    [InlineData(300, 900)]
+    [InlineData(900, 300)]
+    [InlineData(500, 500)]
+    public void The_bands_hold_the_moment_at_the_quarter_of_the_column(double b, double h)
+    {
+        var col = Column("C1", 0, 0, 2400, b); col.H = h; var c = Run(Cap(2700, 2700, 1200), Pile("P1", -900, -900), Pile("P2", 900, -900), Pile("P3", 900, 900), Pile("P4", -900, 900), col).Caps.Single();
+        var f = Geo.BoundsOf(c.Columns[0]); foreach (var (kind, side) in new[] { ("u", f.W), ("v", f.H) }) Assert.Equal(2 * c.R[0] * (900 - side / 4) / c.Z, c.Bands.Where(x => x.Kind == kind).Sum(x => x.T), 1);
+        Assert.NotEqual(0, c.Bands.Count(x => x.Kind == "u")); Assert.All(c.Bands, x => Assert.True(x.N * Urim.Area(x.Dia) * Urim.Default.Fyd / 1000 >= x.T - 0.1));
+    }
+
+    [Theory]
     [InlineData(150, 400)]
     [InlineData(400, 150)]
     public void Alike_caps_keep_the_worst_of_their_loads(double first, double second)
