@@ -118,8 +118,55 @@ public class WallColumnTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         Element W(string id, double x0, double x1, double t) => new() { Id = id, Cat = Cat.Wall, Mark = id, Type = $"MUR {t / 10:0}", B = t, H = 3600, P1 = new(x0, 0, 0), P2 = new(x1, 0, 0), BaseLevel = "THEMELI", TopLevel = "PERDHE" };
         var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = 0 }, new Level { Name = "PERDHE", Elev = 3600 } }, Elements = { new Element { Id = "K", Cat = Cat.Column, Mark = "K1", B = 400, H = 400, P1 = new(0, 0, 0), P2 = new(0, 0, 3600) }, W("A", 0, len, 300), W("B", len, 5000, 250) } };
-        var r = new Urim(); var res = WallDetailer.Run(p, r, new List<string>()); Assert.Equal(walls, res.Stacks.Count);
+        var r = new Urim(); var res = WallDetailer.Run(p, r, new List<string>()); Assert.Equal(walls, res.Stacks.Count); Assert.Contains(res.Stacks, s => s.Base.T == 250); Assert.Equal(walls == 2, res.Stacks.Any(s => s.Base.T == 300));
         Assert.All(p.Of(Cat.Wall), e => Assert.Contains(res.Stacks, s => s.Storeys.Any(st => st.Els.Any(x => x.Id == e.Id) && st.Bars.Any(b => WallPart.IsVertical(b.Part)))));
         Assert.DoesNotContain(Checker.Run(p, r), c => c.Cat == Cat.Wall && c.Status == Status.NoRebar);
+    }
+
+    /// <summary>
+    /// Mur 30 cm, një copë 25 cm te kolona dhe muri 20 cm i kafazit në një vijë: dy mure, secili me trashësinë e vet, dhe copa e shkurtër shkon me më të hollin.
+    /// </summary>
+    [Theory]
+    [InlineData(300, 250, 200), InlineData(200, 250, 300), InlineData(300, 250, 300), InlineData(200, 300, 250)]
+    public void AShortPieceBetweenTwoWallsOfDifferentThicknessJoinsTheThinner(double a, double b, double c)
+    {
+        Element W(string id, double x0, double x1, double t) => new() { Id = id, Cat = Cat.Wall, Mark = id, Type = $"MUR {t / 10:0}", B = t, H = 3600, P1 = new(x0, 0, 0), P2 = new(x1, 0, 0), BaseLevel = "THEMELI", TopLevel = "PERDHE" };
+        var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = 0 }, new Level { Name = "PERDHE", Elev = 3600 } }, Elements = { W("A", 0, 6000, a), W("B", 6000, 6250, b), W("C", 6250, 9000, c),
+            new Element { Id = "R", Cat = Cat.Foundation, Mark = "R", Type = "Radier 60", B = 600, BaseLevel = "THEMELI", Outline = { new(-1000, -1500, 0), new(10000, -1500, 0), new(10000, 1500, 0), new(-1000, 1500, 0) } } } };
+        var r = new Urim(); var res = WallDetailer.Run(p, r, new List<string>()); double min = Math.Min(a, c);
+        if (a == c) Assert.Equal(a, Assert.Single(res.Stacks).Base.T);
+        else
+        {
+            Assert.Equal(new[] { a, c }.Order(), res.Stacks.Select(s => s.Base.T).Order());
+            Assert.Contains(res.Stacks.Single(s => s.Base.T == min).Base.Els, e => e.Id == "B");
+        }
+        // vetëm muri 25 cm mes dy mureve 30 cm është më i hollë se fqinjët: aty rrjeta e tyre kalon tutje
+        if (b >= min) Assert.Empty(InsideConcreteTests.Faults(p, r));
+    }
+
+    /// <summary>
+    /// Kolona L ose + te skaji i murit: kur përballë murit bie krahu i saj, horizontalet hyjnë në kolonë; kur bie pjesa bosh, muri ka skajin e vet dhe asnjë hekur nuk
+    /// kalon nëpër ajër deri te krahu i përtejmë.
+    /// </summary>
+    [Theory]
+    [InlineData("L", 0, 300, false), InlineData("L", -50, 300, false), InlineData("L", 250, 200, false), InlineData("L", -275, 250, true), InlineData("L", -250, 300, true)]
+    [InlineData("+", 0, 250, true), InlineData("+", 300, 200, false), InlineData("+", -300, 250, false)]
+    public void AWallBesideTheEmptySideOfAShapedColumnHasItsOwnEnd(string shape, double y, double t, bool touches)
+    {
+        var o = shape == "L" ? new List<P2> { new(-400, -400), new(400, -400), new(400, -150), new(-150, -150), new(-150, 400), new(-400, 400) }
+            : new List<P2> { new(-125, -450), new(125, -450), new(125, -125), new(450, -125), new(450, 125), new(125, 125), new(125, 450), new(-125, 450), new(-125, 125), new(-450, 125), new(-450, -125), new(-125, -125) };
+        double x = o.Max(q => q.X); var p = new VkProject
+        {
+            Levels = { new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3200 } },
+            Elements =
+            {
+                new Element { Id = "K", Cat = Cat.Column, Mark = "K1", B = 2 * x, H = 2 * x, P1 = new(0, 0, 0), P2 = new(0, 0, 3200), BaseLevel = "PERDHE", TopLevel = "KATI 1", Profile = new() { Kind = ShapeKind.Ortho, Outline = o } },
+                new Element { Id = "W", Cat = Cat.Wall, Mark = "M1", Type = $"MUR {t / 10:0}", B = t, H = 3200, P1 = new(x, y, 0), P2 = new(x + 2600, y, 0), BaseLevel = "PERDHE", TopLevel = "KATI 1" },
+                new Element { Id = "R", Cat = Cat.Foundation, Mark = "R", Type = "Radier 60", B = 600, P1 = new(0, 0, 0), P2 = new(0, 0, 0), BaseLevel = "PERDHE", Outline = { new(-1500, -1500, 0), new(4500, -1500, 0), new(4500, 1500, 0), new(-1500, 1500, 0) } },
+            },
+        };
+        var r = new Urim(); Walls.Result res; var s = Assert.Single((res = WallDetailer.Run(p, r, new List<string>())).Stacks); var L = WallDetailer.Plan(p, res, s, r).Levels[0];
+        Assert.Equal(touches ? 1 : 0, L.St.Columns.Count); Assert.Equal(touches, L.E0.Kind == EndKind.Column);
+        Assert.Equal(touches ? 1 : 2, L.Zones.Count); var bad = InsideConcreteTests.Faults(p, r); foreach (var b in bad) output.WriteLine(b); Assert.Empty(bad);
     }
 }

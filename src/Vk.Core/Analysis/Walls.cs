@@ -430,7 +430,15 @@ public static class Walls
             // copa që jashtë kolonave del nën 30 cm mbetet me fqinjin: vetëm aty nuk ka vend për hekur
             bool Alike(int x, int y) => cells[y].State != 0 && Math.Abs(cells[x].T - cells[y].T) <= 10 && Math.Abs(cells[x].C - cells[y].C) <= 10;
             double Same(int k, int w) { double l = 0; for (int i = k; i >= 0 && i < cells.Count && Alike(k, i) && l < 300; i += w) l += ln.Free(cells[i].U0, cells[i].U1, cells[i].C, b0, b1); return l; }
-            bool Step(int k) => cells[k - 1].State == 1 && cells[k].State == 1 && !Alike(k - 1, k) && Same(k - 1, -1) >= 300 && Same(k, +1) >= 300;
+            bool Step(int k)
+            {
+                if (cells[k - 1].State != 1 || cells[k].State != 1 || Alike(k - 1, k)) return false;
+                bool left = Same(k - 1, -1) >= 300, right = Same(k, +1) >= 300; if (left == right) return left;
+                // copa e shkurtër mes dy mureve të ndryshëm shkon me më të hollin: hekuri i tij mbetet brenda të dyve
+                int w = left ? +1 : -1, a = left ? k - 1 : k, n = left ? k : k - 1, i = n; while (n >= 0 && n < cells.Count && cells[n].State == 1 && Alike(i, n)) n += w;
+                if (n < 0 || n >= cells.Count || cells[n].State != 1 || Same(n, w) < 300 || Alike(a, n)) return false;
+                return cells[a].T > cells[n].T + 1 || left && cells[a].T >= cells[n].T - 1;
+            }
             // bashko intervalet në copa (boshllëqet e ndajnë murin)
             int j = 0;
             while (j < cells.Count)
@@ -454,7 +462,9 @@ public static class Walls
                 // hekuri i katit i takon murit që e mbush katin, jo atij të katit fqinj që hyn vetëm pak në të
                 var els = run.SelectMany(x => x.Els).Distinct().OrderBy(q => ps.Where(x => ReferenceEquals(x.E, q)).Max(x => Math.Min(x.Z1, b1) - Math.Max(x.Z0, b0)) >= 0.6 * bh ? 0 : 1).ToList();
                 var solid = run.Where(x => x.State == 1).ToList();
-                double tt = run.Max(x => x.T), cc = (solid.Count > 0 ? solid : run).Average(x => x.C);
+                // copa e shkurtër që mbeti me fqinjin merr trashësinë dhe aksin e tij, jo anasjelltas
+                var main = (solid.Count > 0 ? solid : run).GroupBy(x => (Math.Round(x.T / 10), Math.Round(x.C / 10))).OrderByDescending(g => Math.Round(g.Sum(x => ln.Free(x.U0, x.U1, x.C, b0, b1)) / 50)).ThenByDescending(g => g.Max(x => x.T)).First();
+                double tt = main.Max(x => x.T), cc = main.Average(x => x.C);
                 var (r0, r1) = reach[s0]; double ua0 = run[0].U0, ub0 = run[^1].U1;
                 res.Add(new Piece(Foot(r0, ua0, ub0), Top(r1, ua0, ub0), ua0, ub0, tt, cc, opl, els));
             }
@@ -576,12 +586,29 @@ public static class Walls
 
     /// <summary>
     /// Kolonat që muri takon në çdo kat: kolona zë së paku gjysmën e trashësisë së murit (ose muri gjysmën e saj) dhe gjysmën e lartësisë së katit.
+    /// Kolona L, T ose + që ka përballë murit pjesën e saj bosh, pa beton ndërmjet, nuk e takon atë.
     /// </summary>
     static void AtColumns(VkProject p, List<WallStack> stacks)
     {
         var cols = p.Of(Cat.Column).Where(c => (c.P2.XY - c.P1.XY).Len < 100)
             .Select(c => { var f = Beams.ColumnFootprint(c); return (E: c, F: f, B: Geo.BoundsOf(f), Z0: Math.Min(c.P1.Z, c.P2.Z), Z1: Math.Max(c.P1.Z, c.P2.Z)); }).ToList();
         if (cols.Count == 0) return;
+        // betoni i mureve të tjera, për hapësirën ndërmjet murit dhe krahut të kolonës
+        var body = new Lazy<List<(List<P2> O, Box B, double Z0, double Z1)>>(() => stacks.SelectMany(s => s.Storeys.Select(st => (O: s.Outline(st).ToList(), st.Z0, st.Z1))).Select(x => (x.O, Geo.BoundsOf(x.O), x.Z0, x.Z1)).ToList());
+        bool Apart(WallStack s, WallStorey st, List<P2> f, double u0, double u1, double v0, double v1)
+        {
+            const double g = 10; double lo = double.NaN, hi = double.NaN, best = double.MaxValue;
+            // krahu i kolonës që mbush trashësinë e murit, më i afërti me të
+            for (double u = u0 + g / 2; u < u1; u += g)
+            {
+                int n = 0; for (int i = 0; i < 7; i++) if (Geo.Inside(f, new P2(u, v0 + (v1 - v0) * (i + 0.5) / 7))) n++;
+                if (n < 5) continue; double d = Math.Max(0, Math.Max(st.U0 - u, u - st.U1)); if (d < best) { best = d; lo = Math.Min(u, st.U0); hi = Math.Max(u, st.U1); }
+            }
+            if (best is 0 or double.MaxValue) return false;
+            double a = lo < st.U0 ? lo : st.U1, b = lo < st.U0 ? st.U0 : hi, z = (st.Z0 + st.Z1) / 2, air = 0;
+            for (double u = a + g; u < b; u += g) { var q = s.At(u, st.Off); if (!body.Value.Any(w => w.Z0 < z && w.Z1 > z && w.B.Inflate(15).Contains(q) && (Geo.Inside(w.O, q) || Geo.DistToPoly(w.O, q) < 15))) air += g; }
+            return air > 50;
+        }
         foreach (var s in stacks)
             foreach (var st in s.Storeys)
             {
@@ -596,6 +623,7 @@ public static class Walls
                     if (cut.Count < 3 || cut.Max(q => q.Y) - cut.Min(q => q.Y) < 0.5 * Math.Min(st.T, f1 - f0)) continue;
                     double u0 = cut.Min(q => q.X), u1 = cut.Max(q => q.X);
                     if (u1 < st.U0 - 60 || u0 > st.U1 + 60) continue;
+                    if (f.Count > 4 && !Geo.IsConvex(f) && Apart(s, st, f, u0, u1, v0, v1)) continue;
                     // këndi i kolonës me murin (0 ose 90° brenda 2°), vetëm te seksionet me faqe të drejta
                     double a = s.Dir((u0 + u1) / 2).Dot(new P2(1, 0).Rot(c.E.Angle)); bool sq = f.Count == 4 && Math.Min(Math.Abs(a), Math.Sqrt(Math.Max(0, 1 - a * a))) < 0.035;
                     st.Columns.Add(new WallColumn(c.E, u0, u1, f0, f1, sq));

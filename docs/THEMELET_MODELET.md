@@ -155,7 +155,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Fitilat:** me këmbë mbi rrjetën e poshtme, 2–3 stafa brenda themelit [P].
 - **Gjeometria:** h ≥ 50 cm [P]; mbulesa 50–75.
 - **Themeli i përbashkët:** sipër, gjatësore ndërmjet kolonave; poshtë, breza tërthorë nën kolona [P].
-- **Shiriti nën mur:** tërthore poshtë; gjatësore ≥ 20 % e tërthoreve [P].
+- **Shiriti nën mur:** tërthore poshtë; gjatësore ≥ 20 % e tërthoreve [P]. Mjeti e bën aq të gjerë sa kolonat e murit të rrinë mbi të me 10 cm anash; kur një kolonë del jashtë themelit të vizatuar, del paralajmërim.
 
 ### Si e bën plugini (`Rules/FootingDesign.cs`)
 - **Njohja** (`Footings.Normalize`):

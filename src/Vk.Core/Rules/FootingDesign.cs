@@ -186,6 +186,26 @@ public static class Footings
         return ($"{n} {(w ? n == 1 ? "mur" : "mure" : n == 1 ? "kolonë" : "kolona")} pa themel{(some == n ? " nën më shumë se gjysmën e gjatësisë" : "")}: {string.Join(", ", l.Take(5).Select(x => x.Name))}{(n > 5 ? $" dhe {n - 5} të tjera" : "")}. Vizatoje themelin; kur nuk nxë pranë të tjerëve, një pllakë e përbashkët ose radier.", l);
     }).ToList();
 
+    /// <summary>
+    /// Kolonat që e kanë këmbën pjesërisht jashtë themelit (shiriti 60 cm nën kolonën 70x50): aty shufrat dhe ankerat e tyre nuk kanë beton. Një rresht për të
+    /// gjitha; bosh kur rrinë të tëra mbi themel.
+    /// </summary>
+    internal static string OverText(VkProject p, Urim r)
+    {
+        var on = new List<(string Name, double Out)>();
+        foreach (var s in Analysis.Columns.Stacks(p, r).Where(s => s.Foundation is { Cat: Cat.Foundation } && s.WallBelow is null))
+        {
+            var f = Analysis.Beams.ColumnFootprint(s.Storeys[0].Col); if (f.Count < 3) continue; double z = s.FoundTop - 150, most = 0; var near = Analysis.Concrete.Near(p, s.At, 2500, z - 100, z + 100);
+            foreach (var q in f)
+            {
+                var v = s.At - q; double len = v.Len, t = 0; if (len < 1) continue; v = v.Unit; while (t < len && !near.Has(q + v * t, z)) t += 10; most = Math.Max(most, t);
+            }
+            if (most > 25) on.Add(($"{s.Storeys[0].Col.Mark} te {Analysis.GridRef.Label(p, s.At)}".Trim(), most));
+        }
+        if (on.Count == 0) return ""; on = on.OrderBy(x => x.Name, Analysis.NaturalComparer.Instance).ToList(); int n = on.Count;
+        return $"{n} {(n == 1 ? "kolonë del" : "kolona dalin")} jashtë themelit: {string.Join(", ", on.Take(5).Select(x => x.Name))}{(n > 5 ? $" dhe {n - 5} të tjera" : "")}. Zgjero themelin, që shufrat e kolonës të kenë beton përreth.";
+    }
+
     /// <summary>Trashësia më e vogël e themeleve me majën te kjo kuotë që kanë sipër një nga pikat (mm); 0 kur nuk ka.</summary>
     internal static double Shallowest(VkProject p, IEnumerable<P2> at, double top)
     {

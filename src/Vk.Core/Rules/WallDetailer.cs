@@ -1431,17 +1431,24 @@ public static partial class WallDetailer
             : face + e.In * c;
 
         /// <summary>Kolona me kënd ndaj murit: horizontalja mbaron ku faqja e përtejme e kolonës pret vijën e saj, me mbulesë edhe te cepi.</summary>
+        readonly Dictionary<(double, double, double, double), double> _solid = new();
         double? InColumn(WallEnd e, double v, double c, WallStorey st)
         {
             if (e is not { Kind: EndKind.Column, Column: { } col }) return null;
-            if (col.Square)
+            // sa larg shkon betoni nga faqja e afërt e kolonës, në vijën e horizontales dhe në gjithë lartësinë e murit (trau lart nuk i mban rreshtat poshtë)
+            double Solid(double reach)
             {
-                // muri që e ka në kolonë vetëm një pjesë të trashësisë: horizontalja jashtë saj mbaron ku mbaron betoni i vetë murit
-                if (v >= col.V0 + 5 && v <= col.V1 - 5) return null;
-                double z = (st.Z0 + st.Z1) / 2, t = 0; var near = Concrete.Near(p, s.At(e.Face, v), Math.Abs(e.Far - e.Face) + 300, z - 50, z + 50);
-                while (t < Math.Abs(e.Far - e.Face) && near.Has(s.At(e.Face - e.In * (t + 10), v), z)) t += 10;
-                return e.Face - e.In * (t - c);
+                if (_solid.TryGetValue((st.Z0, e.Face, v, reach), out double least)) return least;
+                var near = Concrete.Near(p, s.At(e.Face, v), reach + 300, st.Z0, st.Z1); least = reach;
+                foreach (double k in new[] { 0.1, 0.3, 0.5, 0.7, 0.9 })
+                {
+                    double z = st.Z0 + k * (st.Z1 - st.Z0), t = 0; while (t < least && near.Has(s.At(e.Face - e.In * (t + 10), v), z)) t += 10;
+                    least = Math.Min(least, t);
+                }
+                return _solid[(st.Z0, e.Face, v, reach)] = least;
             }
+            // muri që e ka në kolonë vetëm një pjesë të trashësisë: horizontalja jashtë saj mbaron ku mbaron betoni i vetë murit
+            if (col.Square) return v >= col.V0 + 5 && v <= col.V1 - 5 ? null : e.Face - e.In * (Solid(Math.Abs(e.Far - e.Face)) - c);
             var f = Beams.ColumnFootprint(col.El).Select(s.Local).ToList(); double res = e.Far;
             foreach (var y in new[] { v - c, v, v + c })
             {
@@ -1449,6 +1456,8 @@ public static partial class WallDetailer
                 for (int i = 0; i < f.Count; i++) { P2 q = f[i], w = f[(i + 1) % f.Count]; if ((q.Y - y) * (w.Y - y) < 0) xs.Add(q.X + (w.X - q.X) * (y - q.Y) / (w.Y - q.Y)); }
                 if (xs.Count > 0) res = e.In > 0 ? Math.Max(res, xs.Min()) : Math.Min(res, xs.Max());
             }
+            // kolona L, T ose +: horizontalja që bie jashtë krahut të saj nuk kalon nëpër pjesën bosh
+            if (f.Count > 4 && !Geo.IsConvex(f) && Math.Abs(res - e.Face) is var reach && Solid(reach) is var t && t < reach - 15) return e.Face - e.In * (t - c);
             // pa kaluar te faqja e afërt e saj
             return e.In > 0 ? Math.Min(res + c, e.Face) : Math.Max(res - c, e.Face);
         }
@@ -1484,7 +1493,9 @@ public static partial class WallDetailer
                 // krahu mbetet brenda murit edhe kur pjesa mes dy hapjeve është më e shkurtër se mbivendosja; gjatësia e plotë numër fiks
                 double back = Math.Sqrt(w * w + 4 * dz * dz), l = Math.Abs(ul - ub), room = Math.Abs(other - e.In * c - ub), tot = Num.Up(2 * l + back, r.LengthStep);
                 if (tot - l - back > room + 1 && Num.Down(2 * room + back, r.LengthStep) is var t && t - back > 200) ul = ub + e.In * (t - back) / 2;
-                return new() { (ul, v0, z - dz), (ub, v0, z - dz), (ub, v1, z + dz), (ul, v1, z + dz) };
+                // te maja e murit krahu i sipërm mbetet brenda betonit
+                double zu = dz > 0 && ReferenceEquals(st, s.Storeys[^1]) ? Math.Min(z + dz, Math.Max(z, st.Z1 - c - d / 2.0)) : z + dz, zl = zu - 2 * dz;
+                return new() { (ul, v0, zl), (ub, v0, zl), (ub, v1, zu), (ul, v1, zu) };
             }
             switch (e.Kind)
             {

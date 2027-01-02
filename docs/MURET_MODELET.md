@@ -251,6 +251,7 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 - **Muri që takon kolonë nuk krijon koloncinë** (rregulli i Urimit, RM-07, hiqet me "Pa koloncinë ku muri takon kolonë"): skajin e mban kolona me shufrat dhe stafat e saj.
   - Vertikalet e murit nisin te faqja e kolonës; asnjë shufër e murit nuk bie brenda saj.
   - Horizontalet hyjnë deri te faqja e përtejme, brenda shufrave të kolonës, dhe mbyllen me U. Kur kolona është në mes të murit vazhdojnë nëpër të.
+  - Kolona L, T ose +: e mban skajin vetëm kur krahu i saj mbush trashësinë e murit. Kur përballë murit bie pjesa bosh, muri ka skajin e vet; kur muri del pjesërisht jashtë krahut, horizontalja e asaj faqeje mbaron ku mbaron betoni.
   - Muret që takohen me njëri-tjetrin pa kolonë (qoshe, L, T, +) dhe kthesat mbajnë koloncinën si më parë.
   - Kontrolli "Kolona si skaj i murit": kur νd > 0.15, sipërfaqja e kolonës duhet të jetë ≥ lc·bw.
   - Në fletë kolona del bashkë me murin, me emrin e saj ("K5 40x60"); te muret e bazamentit ka edhe dy detaje 1:20: qoshja me kolonë dhe muri te kolona.
@@ -266,7 +267,7 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 2. **Lidhjet:** skaji i një muri brenda trashësisë së një tjetri:
    - në skaj të tij → qoshe **L**;
    - në mes → **T**;
-   - në të njëjtën vijë me trashësi ose aks tjetër → vazhdim **I**: dy mure, secili me faqet dhe markën e vet, horizontalet e njërit hyjnë te tjetri. Copa që jashtë kolonave ka më pak se 30 cm mbetet pjesë e fqinjit: aty nuk ka vend për hekurat e vet.
+   - në të njëjtën vijë me trashësi ose aks tjetër → vazhdim **I**: dy mure, secili me faqet dhe markën e vet, horizontalet e njërit hyjnë te tjetri. Copa që jashtë kolonave ka më pak se 30 cm mbetet pjesë e fqinjit: aty nuk ka vend për hekurat e vet. Ajo merr trashësinë e fqinjit; mes dy mureve të ndryshëm shkon me më të hollin.
 3. **Klasifikimi:**
    - **Kafaz:** emri përmban ASHENSOR/KAFAZ/LIFT/CORE, ose ≥ 3 mure të lidhura brenda 1.2–5.5 m.
    - **Bazament:** të gjitha katet nën tokë dhe dheu në njërën anë (s'ka element tjetër të bazamentit përpara faqes), ose emri PODRUM/BAZAMENT/MP.

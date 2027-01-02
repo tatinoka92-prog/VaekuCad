@@ -215,7 +215,7 @@ public static partial class FoundDraw
     // ================================================================================================ shiriti nën mur
 
     /// <summary>
-    /// Shirita nën këto mure: gjerësia nga forca për metër, lartësia nga prerja dhe përkulja. Te qosha shiriti i parë shkon deri jashtë dhe
+    /// Shirita nën këto mure: gjerësia nga forca për metër, dhe sa kolonat e murit të rrinë mbi të me 10 cm anash; lartësia nga prerja dhe përkulja. Te qosha shiriti i parë shkon deri jashtë dhe
     /// tjetri nis te faqja e tij.
     /// </summary>
     public static List<PadPlan> Strips(VkProject p, Urim r, FootLoads n, IReadOnlyList<Element> walls, PadSpec s, double z)
@@ -228,7 +228,7 @@ public static partial class FoundDraw
         foreach (var w in walls.Where(w => CurveAxis.Of(w) is null && !inCore.Contains(w)).OrderByDescending(w => w.PlanLength))
         {
             P2 a = w.P1.XY, b = w.P2.XY, u = (b - a).Unit; double len = (b - a).Len; if (len < 300) continue; var cs = WallCols(p, w, z); var part = cs.ToDictionary(x => x.C, x => x.Share); double nm = (n[w].N + cs.Sum(x => n[x.C].N * x.Share)) / (len / 1000), h = s.H > 0 ? s.H : Math.Max(400, Math.Min(r.FootMinH, 500)), g = r.SoilWeight * Math.Max(0, r.GroundLevel - z) / 1000;
-            double bw = s.B > 0 ? s.B : Math.Min(MaxStrip, Up(Math.Max(w.B + 300, nm / Math.Max(20, r.SoilAllow - 25 * h / 1000 - g) * 1000), PadStep)); FootingDesign? fd = null; List<P2> poly = new();
+            double bw = s.B > 0 ? s.B : Math.Min(MaxStrip, Up(Math.Max(Math.Max(w.B + 300, 2 * cs.SelectMany(x => Beams.ColumnFootprint(x.C)).Select(q => Math.Abs((q - a).Dot(u.Perp)) + Gap).DefaultIfEmpty(0).Max()), nm / Math.Max(20, r.SoilAllow - 25 * h / 1000 - g) * 1000), PadStep)); FootingDesign? fd = null; List<P2> poly = new();
             for (int i = 0; i < 60; i++)
             {
                 poly = Line(bw); fd = Footings.Run(Trial(p, r, n, cs.Select(x => x.C).Prepend(w), new[] { Plate("prova", "THEMEL SHIRIT", poly, h, z) }, e => part.GetValueOrDefault(e, 1)), r).Strips.FirstOrDefault(); if (fd is null || !fd.Fail) break;

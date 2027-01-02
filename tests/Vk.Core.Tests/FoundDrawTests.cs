@@ -314,4 +314,23 @@ public class FoundModelTests
         var p = Frame(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); var pads = FoundDraw.Pads(p, r, FootLoads.Of(p, r), FoundDraw.Feet(p, z), new PadSpec(2000, 2000, 500), z, out _); int k = 0; foreach (var c in pads) p.Elements.Add(FoundDraw.Make(c, $"f{k++}", z));
         PileDesign.Normalize(p); var m = StructModel.Of(p, r); Assert.Equal(0, m.Piles); Assert.Equal(4 * 4 * r.SoilKs, m.Springs.Values.Sum(), 0); Assert.Empty(m.Fixed);
     }
+
+    /// <summary>
+    /// Shiriti nën murin me kolona është aq i gjerë sa kolonat të rrinë mbi të me 10 cm anash; kur themeli i vizatuar është më i ngushtë se kolona, thuhet.
+    /// </summary>
+    [Theory]
+    [InlineData(700, 500, 0), InlineData(500, 800, 0), InlineData(400, 400, 0), InlineData(500, 700, 150)]
+    public void AStripIsWideEnoughForTheColumnsOfItsWall(double b, double h, double off)
+    {
+        Element K(string id, double y) => new() { Id = id, Cat = Cat.Column, Mark = id, B = b, H = h, P1 = new(off, y, -3000), P2 = new(off, y, 0), BaseLevel = "THEMELI", TopLevel = "PERDHE" };
+        var w = new Element { Id = "W", Cat = Cat.Wall, Mark = "MP-1", Type = "MUR BAZAMENTI 25", B = 250, H = 3000, P1 = new(0, 0, -3000), P2 = new(0, 12000, -3000), BaseLevel = "THEMELI", TopLevel = "PERDHE" };
+        var p = new VkProject { Levels = { new Level { Name = "THEMELI", Elev = -3000 }, new Level { Name = "PERDHE", Elev = 0 } }, Elements = { w, K("K1", 0), K("K2", 6000), K("K3", 12000) } };
+        var r = new Urim(); var s = Assert.Single(FoundDraw.Strips(p, r, FootLoads.Of(p, r), new[] { w }, new PadSpec(), -3000)); double need = 2 * (b / 2 + off + 100);
+        Assert.True(s.B >= Math.Max(550, need) - 1, $"{s.B} < {need}"); Assert.True(s.B < Math.Max(550, need) + 100, $"{s.B}");
+        foreach (var q in p.Of(Cat.Column).SelectMany(Beams.ColumnFootprint)) Assert.True(Geo.Inside(s.Poly, q), $"{q}");
+        p.Elements.Add(FoundDraw.Make(s, "F", -3000)); Assert.DoesNotContain(Pipeline.ModelWarnings(p, r), x => x.Contains("jashtë themelit") || x.Contains("pa themel"));
+        // i njëjti shirit 30 cm i gjerë: kolonat dalin prej tij
+        p.Elements.RemoveAll(e => e.Id == "F"); p.Elements.Add(new Element { Id = "F", Cat = Cat.Foundation, Mark = "F", Type = "THEMEL SHIRIT 30x50", B = 500, BaseLevel = "THEMELI", Outline = { new(-150, -700, -3000), new(150, -700, -3000), new(150, 12700, -3000), new(-150, 12700, -3000) } });
+        Assert.Contains(Pipeline.ModelWarnings(p, r), x => x.Contains("3 kolona dalin jashtë themelit: K1, K2, K3"));
+    }
 }
