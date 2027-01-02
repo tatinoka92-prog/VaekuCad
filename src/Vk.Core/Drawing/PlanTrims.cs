@@ -82,7 +82,9 @@ public static partial class PlanSheet
             return null;
         }
         var of = new Dictionary<JoistTrim, int>(); var far = new Dictionary<JoistHead, List<int>>();
-        foreach (var h in holes)
+        // dy kalime: më parë brinjët që zhvendosen anash hapjeve, pastaj brinjët tërthore, që mbështeten te vendi i vërtetë i tyre
+        var moves = new List<(double Nom, double To)>();
+        for (int pass = 0; pass < 2; pass++) foreach (var h in holes)
         {
             double u0 = h.Min(q => q.Dot(u)), u1 = h.Max(q => q.Dot(u)), v0 = h.Min(q => q.Dot(v)), v1 = h.Max(q => q.Dot(v));
             bool small = InBlock(u1 - u0, v1 - v0, r.JoistBlock); if (u1 < umin || u0 > umax || v1 < vmin || v0 > vmax) continue;
@@ -100,10 +102,12 @@ public static partial class PlanSheet
             // brinja anash që do të hynte te hapja me një pjesë të gjerësisë derdhet ngjitur me buzën, edhe kur hapja nuk pret asnjë brinjë
             double Side(int k) => ax + (k == 0 ? Math.Floor((v0 + 1 - ax) / m) : Math.Ceiling((v1 - 1 - ax) / m)) * m;
             for (int k = 0; k < 2; k++) { double sg = k == 0 ? -1 : 1, e = k == 0 ? v0 : v1, side = Side(k); if ((side - e) * sg < rib / 2 && !Sup(u * ((u0 + u1) / 2) + v * (e + sg * rib / 2)) && (Full(e + sg * rib / 2) || Same(e + sg * rib / 2, side + 2 * sg))) tr.Moves.Add((side, e + sg * rib / 2)); }
+            if (pass == 0) { moves.AddRange(tr.Moves); if (!(small && cut.Count == 1)) continue; }
             // hapja e vogël mbi një brinjë: brinja ndahet në dy, ngjitur me hapjen nga të dyja anët
             if (small && cut.Count == 1)
             {
                 var to = new[] { v0 - rib / 2, v1 + rib / 2 }.Where(x => !tr.Moves.Any(q => Math.Abs(q.To - x) < 1)).Where(Full).ToList();
+                if (pass == 0) { if (to.Count > 0) moves.Add((cut[0], to[0])); continue; }
                 if (to.Count > 0) { tr.Moves.Add((cut[0], to[0])); if (to.Count > 1) tr.Twins.Add((to[0], to[1])); res.Add(tr); of[tr] = holes.IndexOf(h); continue; }
             }
             if (cut.Count == 0 || big) { if (tr.Moves.Count > 0) { res.Add(tr); of[tr] = holes.IndexOf(h); } continue; }
@@ -128,6 +132,7 @@ public static partial class PlanSheet
                         if (t < 100) { ok = false; break; }
                         Set(hd, k, e + sg * b.Len, Math.Min(t, 300), null); continue;
                     }
+                    double nom = side; if (moves.Where(x => Math.Abs(x.Nom - nom) < 1 && (x.To - e) * sg > rib / 2 - 1).Select(x => (double?)x.To).FirstOrDefault() is { } away) side = away;
                     double at = (side - e) * sg; if (at < rib / 2) { side = e + sg * rib / 2; at = rib / 2; }
                     if (!Full(side)) { ok = false; break; }
                     // shoqja e brinjës anësore: nga ana e hapjes kur ka vend, përndryshe nga ana tjetër (pranë traut paralel nuk duhet)
