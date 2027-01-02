@@ -1812,7 +1812,7 @@ public static partial class PlanSheet
                     var near = new Box(at.X - rch, at.Y - rch, at.X + rch, at.Y + rch); var words = Words(near);
                     double Room(P2 from, P2 u, double len)
                     {
-                        for (double q = 0; q <= len + 0.8; q += 0.5) { var x = from + u * q; if (moved && q > 0 && shafts.Any(o => o.Contains(x)) || words.Any(b => b.Contains(x))) return Math.Max(0, q - 1.3); }
+                        for (double q = 0; q <= len + 0.8; q += 0.5) { var x = from + u * q; if (moved && q > 0 && shafts.Any(o => o.Contains(x)) || pn.Whole is not null && q > 0 && s.Holes.Any(h => Geo.Inside(h, x * sc)) || words.Any(b => b.Contains(x))) return Math.Max(0, q - 1.3); }
                         return len;
                     }
                     mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1, Room);
@@ -2608,12 +2608,20 @@ public static partial class PlanSheet
         public PanelArea Area { get; init; } = new();
         /// <summary>Drejtimi i travetave te panelet jo-drejtkëndëshe: ai i shumicës së mbështetjeve (jo i një trau të vetëm të pjerrët).</summary>
         public P2? Rib { get; init; }
+        /// <summary>Fusha drejtkëndëshe me një hapje të vogël brenda: drejtimi i brinjëve dhe kutia e gjithë fushës. Blloqet qendërzohen si pa hapjen.</summary>
+        public (P2 U, Box Box)? Whole { get; init; }
         /// <summary>Drejtimi i travetave i vënë me dorë (dritarja e planit); bosh = automatik.</summary>
         public P2? Fix { get; init; }
         /// <summary>Cepi i bllokut të parë, i vënë me dorë.</summary>
         public P2? Start { get; init; }
-        /// <summary>Mesi i një blloku përgjatë <paramref name="w"/>: nga poli, ose nga pika e nisjes drejt brendësisë së panelit.</summary>
-        public double Grid(P2 w, double block) => Start is not { } s ? Pole.Dot(w) : s.Dot(w) + ((Pole - s).Dot(w) < 0 ? -block / 2 : block / 2);
+        /// <summary>Mesi i një blloku përgjatë <paramref name="w"/>: nga poli, ose nga pika e nisjes drejt brendësisë së panelit; fusha drejtkëndëshe me një kanal i ka blloqet të qendërzuara.</summary>
+        public double Grid(P2 w, double block, double rib)
+        {
+            if (Start is { } s) return s.Dot(w) + ((Pole - s).Dot(w) < 0 ? -block / 2 : block / 2);
+            if (Whole is not { } all || Math.Abs(w.X * w.Y) > 1e-9) return Pole.Dot(w);
+            int n = (int)Math.Floor(((Math.Abs(w.X) > 0.5 ? all.Box.W : all.Box.H) - rib) / (block + rib) + 1e-9);
+            return all.Box.Center.Dot(w) + (n % 2 == 0 ? (block + rib) / 2 : 0);
+        }
     }
 
     /// <summary>Këndi me dorë i panelit: ai i vënë te ky panel, përndryshe ai i gjithë soletës.</summary>
@@ -2632,6 +2640,7 @@ public static partial class PlanSheet
     {
         bool one = pn.S.Kind == SlabKind.JoistOne;
         if (one && pn.Fix is { } fix) return new[] { fix };
+        if (one && pn.Whole is { } all) return new[] { all.U };   // hapja nuk e kthen drejtimin e fushës
         if (pn.Rect is { } bx) return one ? new[] { JoistAlongY(pn.S, bx) ? new P2(0, 1) : new P2(1, 0) } : new[] { new P2(1, 0), new P2(0, 1) };
         var u = (pn.Fix ?? pn.Rib ?? pn.Dir).Canon; var v = u.Perp.Canon;
         if (Math.Abs(v.X) > Math.Abs(u.X)) (u, v) = (v, u);
@@ -2778,15 +2787,25 @@ public static partial class PlanSheet
                         double l1 = L(dir), l2 = L(dir.Perp);
                         if (l1 <= 0 || l2 <= 0) continue;
                         // drejtkëndësh sipas akseve X/Y (travetat, pllakat): zona e mbushur sa kutia e saj
-                        Box? rect = null;
+                        Box? rect = null; (P2 U, Box Box)? same = null;
                         if (Math.Abs(dir.Y) < 1e-5 || Math.Abs(dir.X) < 1e-5)
                         {
                             int ci0 = comp.Min(c => c.I), ci1 = comp.Max(c => c.I), cj0 = comp.Min(c => c.J), cj1 = comp.Max(c => c.J);
                             if (comp.Count >= 0.95 * (ci1 - ci0 + 1) * (cj1 - cj0 + 1)) rect = ClearBox(pole, fl, obstacles);
                             // kutia nga poli ndalet te një hapje e vogël: vlen vetëm kur është sa gjithë zona, përndryshe pjesa pas hapjes do të mbetej pa brinjë
-                            if (rect is { } rb && (Math.Abs(rb.W - (ci1 - ci0 + 1) * g) > 2.5 * g || Math.Abs(rb.H - (cj1 - cj0 + 1) * g) > 2.5 * g)) rect = null;
+                            bool Part(Box q) => Math.Abs(q.W - (ci1 - ci0 + 1) * g) > 2.5 * g || Math.Abs(q.H - (cj1 - cj0 + 1) * g) > 2.5 * g;
+                            if (rect is { } rb && Part(rb))
+                            {
+                                rect = null;
+                                // traveta: poli ra përballë hapjes; kutia matet nga pika më e afërt që nuk e ka përballë
+                                if (IsJoist(s.Kind) && s.Holes.Select(h => Geo.BoundsOf(h)).ToList() is { Count: > 0 } hs
+                                    && comp.Select(c => new P2(bb.MinX + (c.I + 0.5) * g, bb.MinY + (c.J + 0.5) * g)).Where(q => !hs.Any(b => q.X > b.MinX - g && q.X < b.MaxX + g || q.Y > b.MinY - g && q.Y < b.MaxY + g)).OrderBy(q => (q - pole).Len).Take(1).ToList() is { Count: 1 } free
+                                    && ClearBox(free[0], fl, obstacles) is { } around && !Part(around)) rect = around;
+                            }
                             // traveta: brinja që mbështetet vetëm në një pjesë të saj (trau mbaron para cepit) nuk është panel i njëtrajtshëm
                             if (rect is { } rc && IsJoist(s.Kind) && HalfHeld(rc, obstacles)) rect = null;
+                            // traveta: hapja brenda fushës, sado e vogël kundrejt saj, i pret brinjët dhe ka brinjët e veta rreth e rrotull (ajo nën 30 cm që bie brenda një blloku jo)
+                            if (rect is { } rh && IsJoist(s.Kind) && s.Holes.Select(h => Geo.BoundsOf(h)).Any(b => Math.Min(b.MaxX, rh.MaxX) - Math.Max(b.MinX, rh.MinX) is > 50 && Math.Min(b.MaxY, rh.MaxY) - Math.Max(b.MinY, rh.MinY) is > 50)) { same = (JoistAlongY(s, rh) ? new P2(0, 1) : new P2(1, 0), rh); rect = null; }
                         }
                         var mask = new bool[nx, ny];
                         foreach (var (ci, cj) in comp) mask[ci, cj] = true;
@@ -2803,8 +2822,8 @@ public static partial class PlanSheet
                             start = turn.Start;
                             if (rect is not null && (start is not null || fix is { } f0 && Math.Abs(f0.X * f0.Y) > 1e-9)) { rect = null; rib = new P2(1, 0); }
                         }
-                        if (rect is null && IsJoist(s.Kind)) rib ??= RibDir(pa, s, obstacles);
-                        res.Add((new Panel(s, pole, R, dir, l1, l2, rect) { Area = pa, Rib = rect is null ? rib : null, Fix = fix, Start = start }, pa));
+                        if (rect is null && IsJoist(s.Kind)) rib ??= same is null ? RibDir(pa, s, obstacles) : new P2(1, 0);
+                        res.Add((new Panel(s, pole, R, dir, l1, l2, rect) { Area = pa, Rib = rect is null ? rib : null, Whole = same, Fix = fix, Start = start }, pa));
                     }
                 }
         }
@@ -2976,9 +2995,11 @@ public static partial class PlanSheet
     /// <summary>
     /// Travetat në panelin e dritës: blloqet 50x50 me vijë të ndërprerë, të qendërzuara (brezat e plotë te trarët), dhe
     /// zinxhirët e blloqeve dhe të brinjëve në një rresht dhe një kolonë (si Objekti D K.22). Njëdrejtimëshe: shirita
-    /// blloqesh përgjatë travetave, me brinjë shpërndarëse kur drita &gt; 4.5 m.
+    /// blloqesh përgjatë travetave, me brinjë shpërndarëse kur drita &gt; 4.5 m. Me <paramref name="gaps"/> (hapjet e vogla të fushës) vihen vetëm
+    /// zinxhirët, në një rresht që nuk i pret; blloqet i ka vizatuar <see cref="JoistsFree"/>.
     /// </summary>
-    static void Joists(Drawing d, SlabEl s, Box clear, int sc, Urim r, List<Box> occupied, bool dims = true, double th = 1.8, Action<int, string>? tag = null)
+    /// <returns>true kur u vizatuan zinxhirët.</returns>
+    static bool Joists(Drawing d, SlabEl s, Box clear, int sc, Urim r, List<Box> occupied, bool dims = true, double th = 1.8, Action<int, string>? tag = null, IReadOnlyList<Box>? gaps = null)
     {
         r = r.WithJoist(s.Joist);
         double k = 1.0 / sc, rib = r.JoistRib, blk = r.JoistBlock, m = rib + blk;
@@ -2995,8 +3016,9 @@ public static partial class PlanSheet
         bool alongY = JoistAlongY(s, clear);   // travetat sipas drejtimit të shkurtër, ose si është zgjedhur
         var bx = Lay(clear.MinX, clear.W).Blocks;
         var by = Lay(clear.MinY, clear.H).Blocks;
-        if (bx.Count == 0 || by.Count == 0) return;
-        if (!one)
+        if (bx.Count == 0 || by.Count == 0) return false;
+        if (gaps is not null) { }
+        else if (!one)
         {
             foreach (var (x0, x1) in bx)
                 foreach (var (y0, y1) in by)
@@ -3019,7 +3041,9 @@ public static partial class PlanSheet
         }
         // zinxhirët: rreshti nën qendër dhe kolona djathtas qendrës (larg rombit dhe njëri nga teksti i tjetrit);
         // paneli i vogël (deri 2 × 2 blloqe, p.sh. në krah të kafazit) mban vetëm rombin: blloqet i kuoton fleta K-ST
-        if (!dims || bx.Count <= 2 && by.Count <= 2 || bx.Count * by.Count <= 3) return;
+        if (!dims || bx.Count <= 2 && by.Count <= 2 || bx.Count * by.Count <= 3) return false;
+        var rows = by.Where(q => gaps?.Any(g => g.MinY < q.B + rib && g.MaxY > q.A - rib) != true).ToList(); var cols = bx.Where(q => gaps?.Any(g => g.MinX < q.B + rib && g.MaxX > q.A - rib) != true).ToList();
+        if (rows.Count == 0 && !(one && alongY) || cols.Count == 0 && !(one && !alongY)) return false;
         var c = clear.Center;
         double hx = TextMetrics.Width(JoistText(bx, rib), th) / 2 + 2, hy = TextMetrics.Width(JoistText(by, rib), th) / 2 + 2;
         bool longX = hx + 3 < clear.W * k / 2, longY = hy + 3 < clear.H * k / 2;
@@ -3030,11 +3054,13 @@ public static partial class PlanSheet
             var near = new Box(clear.MinX * k, clear.MinY * k, clear.MaxX * k, clear.MaxY * k).Inflate(4);
             return d.Items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; }).Concat(d.Items.OfType<Dim>().Select(q => q.TextBox)).Concat(Diamonds(d)).Where(b => b.Overlaps(near)).ToList();
         }
-        double Hidden(Box b) => occupied.Sum(o => Math.Max(0, Math.Min(o.MaxX, b.MaxX) - Math.Max(o.MinX, b.MinX)) * Math.Max(0, Math.Min(o.MaxY, b.MaxY) - Math.Max(o.MinY, b.MinY)));
+        // kanali i vogël brenda bllokut: zinxhiri nuk kalon mbi të
+        var ducts = s.Holes.Select(h => Geo.BoundsOf(h)).Where(b => b.Overlaps(clear)).Select(b => new Box(b.MinX * k, b.MinY * k, b.MaxX * k, b.MaxY * k)).ToList();
+        double Hidden(Box b) => occupied.Concat(ducts).Sum(o => Math.Max(0, Math.Min(o.MaxX, b.MaxX) - Math.Max(o.MinX, b.MinX)) * Math.Max(0, Math.Min(o.MaxY, b.MaxY) - Math.Max(o.MinY, b.MinY)));
         // rreshti (ose kolona) i blloqeve ku teksti i kuotës nuk bie mbi tekst tjetër; kur s'ka të tillë, vetëm gjatësia pa ndarjen
         ((double A, double B) At, bool Full) Pick(bool row, bool full)
         {
-            var (lines, run) = row ? (by, bx) : (bx, by); var tx = Texts();
+            var (lines, run) = row ? (rows, bx) : (cols, by); var tx = Texts();
             var (f0, f1) = row ? (clear.MinX, clear.MaxX) : (clear.MinY, clear.MaxY);
             var order = lines.OrderBy(q =>
             {
@@ -3076,6 +3102,7 @@ public static partial class PlanSheet
             occupied.Add(new Box(x - 5, clear.MinY * k, x + 2.5, clear.MaxY * k));
             occupied.AddRange(d.Items.Skip(n0).OfType<Dim>().Where(q => q.Lift > 0).Select(q => q.TextBox));
         }
+        return true;
     }
 
     /// <summary>
@@ -3090,6 +3117,8 @@ public static partial class PlanSheet
         var bl = Blocks(pn, r, obstacles); var u = bl.U; var v = u.Perp; double cu = bl.Cu, cv = bl.Cv; var put = bl.Put;
         var bb = Geo.BoundsOf(pn.Area.Cells).Inflate(300);
         foreach (var b in bl.List) d.Add(new PLine(b.Select(q => q * k).ToList(), true, Layers.PlanBlock));
+        // fusha drejtkëndëshe me një kanal: zinxhirët si pa të
+        if (pn.Whole is { } all) return !dims || Joists(d, pn.S, all.Box, sc, r, occupied, true, th, tag, pn.S.Holes.Select(h => Geo.BoundsOf(h)).Where(b => b.Overlaps(all.Box)).ToList());
         if (bl.Cross)
         {
             if (!dims || put.Count < 4) return false;

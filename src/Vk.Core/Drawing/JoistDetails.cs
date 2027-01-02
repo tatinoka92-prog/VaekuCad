@@ -400,7 +400,7 @@ public static partial class JoistSheet
     // ==================================================================================================================
 
     /// <summary>Prerja e brinjës shpërndarëse / e brezit me 2 ose 3 shufra poshtë e sipër dhe stafën e mbyllur.</summary>
-    static Drawing BandSection(JoistFloor jf, JoistPanel pn, double width, int n, int bar, int stir, string stText, string title, int scale)
+    static Drawing BandSection(JoistFloor jf, JoistPanel pn, double width, int n, int bar, int stir, string stText, string title, int scale, int dia = 12, int top = 0)
     {
         double s = 1.0 / scale, h = pn.H, c = 25;
         var d = new Drawing(title.ToLowerInvariant());
@@ -415,7 +415,7 @@ public static partial class JoistSheet
         {
             foreach (var x in xs) d.L(M(x, z), new P2(x * s, y), Layers.Thin);
             d.L(new P2(xs[0] * s, y), new P2(tx, y), Layers.Thin);
-            Lab(d, new P2(tx, y), bar, $"{n}Ø12", true);
+            bool up = z > h / 2; Lab(d, new P2(tx, y), up && top > 0 ? top : bar, $"{n}Ø{(up ? 12 : dia)}", true);
         }
         d.L(M(width - c - 4, h / 2), new P2(tx, h / 2 * s), Layers.Thin);
         Lab(d, new P2(tx, h / 2 * s), stir, stText, true);
@@ -457,6 +457,7 @@ public static partial class JoistSheet
             int nr = jf.Bars.FirstOrDefault(b => b.Name == "Poz. 8 brezi i majës")?.Nr ?? 0;
             parts.Add(BandSection(jf, tp, tp.R.JoistTipBand, 3, nr, JoistDesign.NrOf(jf, JoistDesign.TipBand, tp.R.JoistTipBand, tp, 8), "StØ8/20", $"BREZI I KONSOLËS {Zm(tp.R.JoistTipBand)}×{Zm(tp.H)}", scale));
         }
+        if (cast.FirstOrDefault(x => x.Heads.Any()) is { } hp) parts.Add(HeadDetail(jf, hp, scale));
         // specifikimi i stafave
         var st = jf.Bars.Where(b => b.Role == BarRole.Stirrup).OrderBy(b => b.Nr).ToList();
         if (st.Count > 0)
@@ -478,9 +479,20 @@ public static partial class JoistSheet
             parts.Add(d);
         }
         // rreshta me nga dy: prerjet, pastaj stafat
-        res.Add(parts.Count == 3 ? PileSheet.Stack(Gap, PileSheet.Beside(Gap * 1.5, parts[0], parts[1]), parts[2]) : PileSheet.Stack(Gap, parts.ToArray()));
+        res.Add(parts.Count >= 3 ? PileSheet.Stack(Gap, PileSheet.Beside(Gap * 1.5, parts.Take(parts.Count - 1).ToArray()), parts[^1]) : PileSheet.Stack(Gap, parts.ToArray()));
         return res;
     }
+
+    /// <summary>Prerja e brinjës tërthore në buzë të një hapjeje (kanali).</summary>
+    static Drawing HeadDetail(JoistFloor jf, JoistPanel pn, int scale)
+    {
+        var h = pn.Heads.MaxBy(x => x.Ln)!; var (bot, top) = JoistDesign.HeadNr(jf, pn, h);
+        return BandSection(jf, pn, h.Wd, 2, bot, JoistDesign.NrOf(jf, JoistDesign.HeadStirrup(jf, h), h.Wd, pn, h.StDia), $"StØ{h.StDia}/{Num.Cm5(h.StS)}", $"BRINJA TËRTHORE TE HAPJA {Zm(h.Wd)}×{Zm(pn.H)}", scale, h.Dia, top);
+    }
+
+    /// <summary>Shënimi për hapjet e vogla; null kur kati nuk ka.</summary>
+    static string? HeadNote(JoistFloor jf) => jf.Panels.FirstOrDefault(x => x.Heads.Any()) is not { } pn ? null
+        : $"Hapjet e vogla (kanale deri {Num.Cm(PlanSheet.TrimMost)} cm): brinjët e prera mbështeten te brinja tërthore {Zm(pn.Heads.First().Wd)}×{Zm(pn.H)} në buzë të hapjes (Poz. 9); brinja anash hapjes është e dyfishtë nga trau në tra, me të njëjtin hekur te secila.";
 
     static List<string> CastNotes(VkProject p, Urim r, JoistFloor jf, JoistPanel rep, bool brick, bool eps)
     {
@@ -495,6 +507,7 @@ public static partial class JoistSheet
             $"Rrjeta e shtresës Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)} në të dy drejtimet, mbivendosje 30 cm, hyn 20 cm në trarë.",
         };
         if (jf.Panels.Any(x => x.Dirs.Any(q => q.DistRibs > 0))) n.Add($"Brinja shpërndarëse {Zm(r.JoistDistWidth)}×{Zm(rep.H)}: 1 për l = 4.5–6.5 m, 2 për l > 6.5 m.");
+        if (HeadNote(jf) is { } hn) n.Add(hn);
         if (jf.Panels.Any(x => x.Dirs.Any(q => q.Band.Any(b => b > 0)))) n.Add($"Brezat e plotë te mbështetjet sipas tabelës: blloqet hiqen{(eps ? " (EPS i prerë)" : "")}.");
         if (jf.Panels.Any(x => x.Dirs.Any(q => q.Tip >= 0))) n.Add("Konsola: shufrat sipër shkojnë deri në majë me këmbë poshtë; brezi i majës lidh brinjët. Mbështetjet hiqen të fundit, nga maja te trau.");
         n.Add("Nën muret ndarëse paralel me brinjët: brinjë e dyfishtë.");

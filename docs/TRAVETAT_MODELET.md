@@ -213,6 +213,12 @@ Shënimet:
 - **Rreth hapjeve:**
   - brinjët e prera mbështeten në brinjë tërthore ose trarë të fshehur;
   - brinjët anësore të hapjes dyfishohen, me hekurin e brinjëve të prera [P].
+  - Programi, te travetat në një drejtim: kanali deri 2 m që pret deri 4 brinjë merr brinjë tërthore në të dyja buzët (sa brinja shpërndarëse, 20 × h) dhe një brinjë të
+    dytë në secilën anë, nga trau në tra. Brinja tërthore llogaritet si tra i thjeshtë me gjysmën e ngarkesës së çdo brinjeje të prerë: 2Ø12 (ose më shumë) poshtë,
+    2Ø12 sipër, stafa të mbyllura; del në plan, në K-ST (prerja "BRINJA TËRTHORE TE HAPJA", Poz. 9 në tabelë), te kontrolli dhe në 3D. Kur brinjët anash
+    dalin më të ngarkuara se brinja e zakonshme, paneli merr momentin e tyre.
+  - Hapja deri 30 cm që bie brenda një blloku nuk i prek brinjët; kur bie mbi një brinjë, ajo ndahet në dy brinjë ngjitur me hapjen. Travetat e kryqëzuara: brinjët e drejtimit tjetër i mbajnë ato të prera.
+  - Hapja më e madhe se 2 m, ose pa brinjë të plotë a tra anash: brinja e prerë mbetet konsol derisa të vihet tra në buzë (vërejtja "shto tra").
 - **Konsolat** (ballkonet):
   - pllakë e plotë e ulur (−0.15), si sot në planin K-SP [P];
   - kur konsola ka traveta të derdhura: si tabela sipër (shufrat sipër vazhdojnë nga paneli pas traut);
@@ -334,6 +340,7 @@ hapjet e soletave, vendi i shkallëve dhe pusi i ashensorit (rrethuar kryesisht 
 - vazhdimi te trau merret me dritën e brinjës përballë, në atë vend (jo me më të gjatën e fqinjit);
 - rripi më i ngushtë se një bllok me brinjët e tij (buza e soletës përtej traut) derdhet i plotë: nuk ka traveta dhe nuk është vazhdim;
 - edhe paneli drejtkëndësh me një anë të mbështetur vetëm përgjysmë trajtohet kështu;
+- fusha drejtkëndëshe me një kanal brenda i mban blloqet të qendërzuara, drejtimin, brinjët shpërndarëse dhe zinxhirin e kuotave si pa kanalin;
 - në plan hyjnë vetëm blloqet e plota; pjesa te trau i pjerrët derdhet e plotë; shufrat priten sipas formës (paralajmërim në fletë).
 
 **Këndi me dorë** (Plani i strukturave → soleta → karta "Këndi i travetave"):
@@ -399,7 +406,7 @@ hapjet e soletave, vendi i shkallëve dhe pusi i ashensorit (rrethuar kryesisht 
 
 ### R-TR11 Brezat e veçantë
 - **Nën murin ndarës paralel me brinjët:** brinjë e dyfishtë + 2Ø12; nën murin pingul, brinjë shpërndarëse.
-- **Rreth hapjes > 1 bllok:** brinjë të dyfishta anash, brinjë tërthore te skajet.
+- **Rreth hapjes > 1 bllok:** brinjë të dyfishta anash, brinjë tërthore te skajet (llogariten vetë deri 2 m).
 - **Rreth shkallës/ashensorit:** brez i plotë 50 cm, 2Ø12 poshtë dhe sipër.
 
 ### R-TR12 Ulja

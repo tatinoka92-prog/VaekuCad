@@ -8,8 +8,8 @@ namespace Vk.Core.Rules;
 /// </summary>
 sealed class RibLine
 {
-    public P2 A { get; init; }
-    public P2 B { get; init; }
+    public P2 A { get; set; }
+    public P2 B { get; set; }
     public double Ln => (B - A).Len;
     public JoistEnd[] Ends { get; } = new JoistEnd[2];
     public double[] T { get; } = new double[2];
@@ -17,32 +17,79 @@ sealed class RibLine
     /// <summary>Konsola nga skaji i lirë k (mm); 0 = skaji mbështetet, ∞ = asgjë nuk e mban.</summary>
     public double[] Tip { get; } = new double[2];
     public bool Held => Ends[0] != JoistEnd.Free && Ends[1] != JoistEnd.Free;
+    /// <summary>Brinja e prerë nga një hapje e vogël, që mbështetet te brinja tërthore e saj; <see cref="Twin"/> = brinja e shtuar anash hapjes.</summary>
+    public bool Cut { get; set; }
+    public bool Twin { get; init; }
     public bool Loose => Ends[0] == JoistEnd.Free && Ends[1] == JoistEnd.Free;
 }
 
 public static partial class JoistDesign
 {
     /// <summary>Brinjët e një paneli të çfarëdoshëm përgjatë <paramref name="w"/>, një çdo hap travetash.</summary>
-    static List<RibLine> Lines(PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, PlanSheet.Panel pn, P2 w, double step, double rib)
+    static List<RibLine> Lines(PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, PlanSheet.Panel pn, P2 w, double step, double rib, List<JoistTrim> trims)
     {
-        var n = w.Perp; var all = new List<RibLine>(); var wide = new List<RibLine>();
-        // brinjët bien mes blloqeve, si në plan
-        foreach (var (a, b) in PlanSheet.Chords(pn, w, step, pn.Grid(n, step - rib) + step / 2))
+        var n = w.Perp; var all = new List<RibLine>(); var wide = new List<RibLine>(); var chords = PlanSheet.Chords(pn, w, step, pn.Grid(n, step - rib, rib) + step / 2).Select(Moved).SelectMany(c => Whole(c.Item1, c.Item2)).ToList();
+        // brinja që do të prekte hapjen derdhet ngjitur me buzën e saj
+        (P2, P2) Moved((P2 A, P2 B) c) => trims.SelectMany(t => t.Moves).Where(x => Math.Abs(x.Nom - c.A.Dot(n)) < 5).Select(x => x.To - x.Nom).Take(1).ToList() is { Count: 1 } by ? (c.A + n * by[0], c.B + n * by[0]) : c;
+        // boshti që kalon pak brenda buzës së një hapjeje (më pak se një qelizë): ndahet te hapja e vërtetë
+        IEnumerable<(P2, P2)> Whole(P2 a, P2 b)
+        {
+            var hs = pn.S.Holes.Where(h => h.Count >= 3 && h.Min(q => q.Dot(n)) < a.Dot(n) - 1 && h.Max(q => q.Dot(n)) > a.Dot(n) + 1).ToList(); double len = (b - a).Len; if (hs.Count == 0) { yield return (a, b); yield break; }
+            double? from = null; for (double t = 0; t <= len; t += 25) { bool open = hs.Any(h => Geo.Inside(h, a + w * t)); if (!open) from ??= t; if ((open || t + 25 > len) && from is { } f) { double to = open ? t - 25 : len; if (to - f >= 500) yield return (a + w * f, a + w * to); from = null; } }
+        }
+        // rripi i plotë mes një kanali (deri 2 m) dhe traut nuk e ndal brinjën: ajo vazhdon brenda tij deri te mbështetja
+        bool Past(P2 from, P2 to)
+        {
+            double len = (to - from).Len; var d = (to - from) * (1 / len); bool beside = false;
+            for (double t = 50; t < len - 50; t += 100)
+            {
+                var q = from + d * t;
+                bool on = pn.Area.Contains(q);
+                if (pn.S.Holes.Any(h => h.Count >= 3 && (on || h.Max(x => x.Dot(n)) - h.Min(x => x.Dot(n)) <= PlanSheet.TrimMost) && q.Dot(w) > h.Min(x => x.Dot(w)) - 900 && q.Dot(w) < h.Max(x => x.Dot(w)) + 900 && Math.Max(h.Min(x => x.Dot(n)) - q.Dot(n), q.Dot(n) - h.Max(x => x.Dot(n))) < 900)) beside = true;
+                else if (!on) return false;
+            }
+            return beside;
+        }
+        RibLine Make(P2 a, P2 b, bool twin)
         {
             var mid = (a + b) / 2;
             var (fa, fb) = PlanSheet.ClearAlong(mid, w, fl, obs) is { } e ? (e.B - e.A).Dot(w) >= 0 ? (e.A, e.B) : (e.B, e.A) : (a, b);
             // rripi i ngushtë që del nga paneli (buza pranë murit) nuk e zgjat brinjën
-            if ((a - fa).Dot(w) > 400) fa = a; if ((fb - b).Dot(w) > 400) fb = b;
+            if ((a - fa).Dot(w) > 400 && !Past(a, fa)) fa = a; if ((fb - b).Dot(w) > 400 && !Past(b, fb)) fb = b;
             fa = ToSupport(obs, fa, w * -1); fb = ToSupport(obs, fb, w);
-            var l = new RibLine { A = fa, B = fb };
-            for (int k = 0; k < 2; k++) { var pr = Probe(fl, obs, k == 0 ? fa : fb, k == 0 ? w * -1 : w); l.Ends[k] = pr.K; l.T[k] = pr.T; l.Hs[k] = pr.Hs; }
-            all.Add(l);
+            // te hapja e vogël: deri te faqja e brinjës tërthore, që e mban
+            JoistHead? Head(P2 f, int side) => trims.SelectMany(t => t.Heads).FirstOrDefault(h => h.Side == side && Math.Abs(h.Face - f.Dot(w)) < 150 && f.Dot(n) > h.A && f.Dot(n) < h.B && h.Cut.Any(c => Math.Abs(c.V - f.Dot(n)) < 5));
+            var heads = new[] { Head(fa, 1), Head(fb, -1) };
+            if (heads[0] is { } h0) fa += w * (h0.Face + h0.Wd - fa.Dot(w)); if (heads[1] is { } h1) fb += w * (h1.Face - h1.Wd - fb.Dot(w));
+            var l = new RibLine { A = fa, B = fb, Twin = twin };
+            for (int k = 0; k < 2; k++)
+            {
+                if (heads[k] is { } hd) { l.Ends[k] = JoistEnd.Edge; l.T[k] = hd.Wd; l.Hs[k] = pn.S.H; l.Cut = true; continue; }
+                var pr = Probe(fl, obs, k == 0 ? fa : fb, k == 0 ? w * -1 : w); l.Ends[k] = pr.K; l.T[k] = pr.T; l.Hs[k] = pr.Hs;
+            }
+            // ana tjetër nuk mbështetet: brinja tërthore e vetme nuk e mban
+            if (l.Cut && !l.Held) for (int k = 0; k < 2; k++) if (heads[k] is not null) { l.Ends[k] = JoistEnd.Free; l.T[k] = l.Hs[k] = 0; }
+            if (!l.Held) l.Cut = false;
+            return l;
+        }
+        // brinjët bien mes blloqeve, si në plan
+        foreach (var (a, b) in chords)
+        {
+            // e njëjta brinjë, e vazhduar anash kanalit, del një herë
+            var l = all.FirstOrDefault(o => Math.Abs(o.A.Dot(n) - a.Dot(n)) < 1 && o.A.Dot(w) <= a.Dot(w) + 1 && o.B.Dot(w) >= b.Dot(w) - 1); bool seen = l is not null; if (l is null) all.Add(l = Make(a, b, false));
+            if (seen && wide.Contains(l)) continue;
             // rripi më i ngushtë se hapi i travetave (p.sh. buza e soletës jashtë traut të skajit) derdhet i plotë, pa brinjë
             double len = (b - a).Len; int m = Math.Max(3, (int)(len / 500)), thin = 0;
             for (int i = 0; i < m; i++) if (pn.Area.Width(a + w * ((i + 0.5) / m * len), n, step) < 0.9 * step) thin++;
             if (2 * thin <= m) wide.Add(l);
         }
-        return wide.Count > 0 ? wide : all;
+        var res = wide.Count > 0 ? wide : all;
+        // anash hapjes: brinja e dytë ngjitur me të parën, nga mbështetja në mbështetje
+        var twins = new List<double>();
+        foreach (var (at, twin) in trims.SelectMany(t => t.Twins))
+            if (!twins.Any(t => Math.Abs(t - twin) < rib - 1) && res.Where(l => !l.Twin && l.Held && Math.Abs(l.A.Dot(n) - at) < 5).MaxBy(l => l.Ln) is { } own)
+            { twins.Add(twin); res.Add(Make(own.A + n * (twin - at), own.B + n * (twin - at), true)); }
+        return res;
     }
 
     /// <summary>Brinja që kalon te <paramref name="q"/> (brenda gjysmë hapi).</summary>
@@ -104,6 +151,8 @@ public static partial class JoistDesign
     {
         // ballkoni: secila brinjë me konsolën që mban vërtet
         if (other is not null && !ls.Concat(other).Any(l => l.Held)) ls = ls.Select(l => Carried(l, w, other, step)).ToList();
+        // brinjët e prera nga një hapje e vogël dhe ato të dyfishta anash saj llogariten më vete (TrimMore)
+        if (ls.Any(l => l.Held && !l.Cut && !l.Twin)) ls = ls.Where(l => !l.Cut && !l.Twin).ToList();
         // brinja pa asnjë mbështetje nuk përfaqëson dot panelin kur të tjerat e kanë (cepi i saj kontrollohet te Zones)
         if (ls.Any(l => !l.Loose)) ls = ls.Where(l => !l.Loose).ToList();
         double total = ls.Sum(l => l.Ln), held = ls.Where(l => l.Held).Sum(l => l.Ln);

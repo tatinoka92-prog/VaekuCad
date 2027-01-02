@@ -96,6 +96,7 @@ public static partial class JoistSheet
             var row1 = specs.Where(x => x.R.JoistPrecast).Select((rep, q) => TipSection(p, rep, pre.Where(x => x.Spec == rep.Spec).ToList(), 5, q + 1)).ToList();
             if (pre.Any(x => x.Dirs.Any(d => d.DistRibs > 0))) row1.Add(DistDetail(p, r, jf, sd));
             if (pre.Any(x => x.Cross)) row1.Add(CrossDetail(p, r, jf, sd));
+            if (pre.FirstOrDefault(x => x.Heads.Any()) is { } hp) row1.Add(HeadDetail(jf, hp, sd));
             if (loose) items.AddRange(row1); else items.Add(PileSheet.Beside(Gap * 1.5, row1.ToArray()));
         }
         return items;
@@ -660,6 +661,13 @@ public static partial class JoistSheet
                     var (qa, qb) = Side(pn, dr, dr.Face[0] + dr.W * (dr.Ln * j / (dr.DistRibs + 1)));
                     d.L(M(qa), M(qb), Layers.Bar);
                 }
+            // kanalet: hapja, brinjët tërthore në buzë të saj dhe brinjët e dyfishta anash
+            foreach (var t in pn.Trims)
+            {
+                d.Add(new PLine(t.Hole.Select(M).ToList(), true, Layers.PlanEdge));
+                foreach (var h in t.Heads) d.L(M(h.At(h.A)), M(h.At(h.B)), Layers.Bar);
+            }
+            foreach (var l in pn.Lines.SelectMany(x => x).Where(l => l.Twin)) d.L(M(l.A), M(l.B), Layers.Bar);
             // drejtimi i brinjëve: shigjeta e dyfishtë
             var cc = M(pn.C);
             foreach (var dr in pn.Dirs.Concat(pn.Zones))
@@ -699,7 +707,7 @@ public static partial class JoistSheet
         double xd = M(new P2(box.MaxX, 0)).X + ext + 12;
         for (int q = 1; q < gy.Count; q++) d.Add(new Dim(new P2(xd, gy[q].Y * k), new P2(xd, gy[q - 1].Y * k), 0, scale, Layers.Dim));
         var e2 = d.Extents;
-        d.T(new P2(e2.MinX, e2.MinY - 2), 1.6, "↔ drejtimi i brinjëve; vija e kuqe: brinjë shpërndarëse; blu-gri: brez i plotë", Layers.Text, HA.Left, VA.Top);
+        d.T(new P2(e2.MinX, e2.MinY - 2), 1.6, $"↔ drejtimi i brinjëve; vija e kuqe: brinjë shpërndarëse{(jf.Panels.Any(x => x.Heads.Any()) ? " ose brinjë te hapja" : "")}; blu-gri: brez i plotë", Layers.Text, HA.Left, VA.Top);
         e2 = d.Extents;
         d.ViewTitle(new P2(e2.MinX, e2.MaxY + 4), $"PLANI I TIPEVE TË BRINJËVE – {jf.Name}", $"SH. 1:{scale}", 3.0);
         return d;
@@ -710,7 +718,7 @@ public static partial class JoistSheet
         var rep = jf.Panels[0]; r = rep.R;
         bool brick = jf.Panels.Any(x => x.R.JoistBrick), eps = jf.Panels.Any(x => !x.R.JoistBrick);
         if (jf.Panels.All(x => !x.R.JoistPrecast)) return CastNotes(p, r, jf, rep, brick, eps);
-        return new List<string>
+        var n = new List<string>
         {
             $"Betoni {ConcreteClass.Join(p.Info, jf.Panels.Select(x => x.S.Concrete))}, çeliku B500C; mbulesa {Num.Cm5(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",
             r.JoistPrecast
@@ -726,5 +734,7 @@ public static partial class JoistSheet
             "Mbështetjet e përkohshme çdo ≤ 1.5–1.8 m, me ngritje l/500; hiqen pas 28 ditëve (ose kur betoni arrin 70 % fck).",
             "Blloqet nuk llogariten në rezistencë; para betonimit lagen dhe pastrohen." + (brick ? $" Tulla: ≤ {Num.F(r.JoistBrickG, "0.#")} kN/m³ (e futur në ngarkesë)." : ""),
         };
+        if (HeadNote(jf) is { } hn) n.Add(hn);
+        return n;
     }
 }

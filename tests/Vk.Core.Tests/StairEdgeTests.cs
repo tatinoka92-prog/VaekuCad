@@ -94,6 +94,104 @@ public class JoistBarsTests
             }
         Assert.True(n > 100, $"{n}");
     }
+
+    /// <summary>Kanali brenda një fushe travetash (edhe nën 5 % e saj) i pret brinjët që e takojnë; drejtimi i fushës mbetet ai pa hapje. Vrima nën 30 cm futet te blloku.</summary>
+    [Theory, InlineData(9000, 7000, 1250, 1400, true), InlineData(6700, 6700, 700, 900, true), InlineData(7000, 9000, 900, 700, true), InlineData(6700, 6700, 250, 250, false), InlineData(6960, 6700, 250, 250, false)]
+    public void A_service_opening_cuts_the_ribs_it_meets(double l, double b, double w, double h, bool cut)
+    {
+        P2[] Dirs(bool hole, out JoistPanel pn)
+        {
+            var c = Room(l, b).SlabOf("ST 30 traveta një drejtim", 300, 0, -150, -150, l + 150, -150, l + 150, b + 150, -150, b + 150); if (hole) c.Hole(1500, 1700, 1500 + w, 1700, 1500 + w, 1700 + h, 1500, 1700 + h);
+            pn = new BarDesigns(c.P, R).Joists.SelectMany(j => j.Panels).Single(); return pn.Dirs.Select(d => d.W).ToArray();
+        }
+        var d0 = Dirs(false, out var whole); var d1 = Dirs(true, out var pn); Assert.Null(whole.Area); Assert.Equal(d0, d1); Assert.NotNull(pn.Area); Assert.Equal(whole.Dirs[0].Ln, pn.Dirs[0].Ln, 0);
+        var hole = new Box(1500, 1700, 1500 + w, 1700 + h); var lines = pn.Lines[0];
+        foreach (var ln in lines) for (int i = 1; i < 40; i++) { var q = ln.A + (ln.B - ln.A) * (i / 40.0); Assert.False(hole.Inflate(-20).Contains(q), $"brinja kalon te hapja {q.X:0},{q.Y:0}"); }
+        // tubi deri 30 cm: asnjë brinjë e prerë; ajo që bie mbi të zhvendoset anash ose ndahet në dy
+        if (!cut) { Assert.Empty(pn.Heads); Assert.All(lines, x => Assert.Equal(lines.Max(y => y.Ln), x.Ln, 0)); foreach (var x in lines) for (int i = 1; i < 80; i++) Assert.False(hole.Inflate(R.JoistRib / 2 - 3).Contains(x.A + (x.B - x.A) * (i / 80.0))); return; }
+        Assert.Contains(lines, x => x.Ends.Any(e => e != JoistEnd.Cont) && x.Ln < 0.8 * lines.Max(y => y.Ln));
+    }
+
+    static (SlabCase C, JoistFloor F, JoistPanel P) Duct(double l, double b, double x, double y, double w, double h, string type = "ST 30 traveta një drejtim")
+    {
+        var c = Room(l, b).SlabOf(type, 300, 0, -150, -150, l + 150, -150, l + 150, b + 150, -150, b + 150); c.Hole(x, y, x + w, y, x + w, y + h, x, y + h);
+        var f = new BarDesigns(c.P, R).Joists.Single(); return (c, f, f.Panels.Single());
+    }
+
+    /// <summary>
+    /// Kanali deri 2 m te travetat në një drejtim: brinjët e prera mbështeten te brinja tërthore në buzë, kjo te brinjët e dyfishta anash; asnjë brinjë nuk mbetet
+    /// konsol. Rasti i dytë ka kanalin përballë mesit të fushës (rrezja nga poli e prek), i fundit brinjë gjatë X.
+    /// </summary>
+    [Theory, InlineData(9000, 7000, 1500, 1700, 1250, 1400), InlineData(9000, 6000, 4000, 1000, 1100, 1000), InlineData(6700, 7000, 1900, 2400, 600, 900), InlineData(9000, 7000, 3000, 3000, 1900, 800), InlineData(6000, 9000, 1700, 3100, 1000, 1250), InlineData(9000, 7000, 2950, 2250, 1250, 1400)]
+    public void Ribs_cut_by_a_service_opening_rest_on_a_header(double l, double b, double x, double y, double w, double h)
+    {
+        var (c, f, pn) = Duct(l, b, x, y, w, h); var s = c.P.Of(Cat.Slab).Single(); var t = Assert.Single(pn.Trims); Assert.Equal(2, t.Heads.Count); var lines = pn.Lines[0]; var hole = new Box(x, y, x + w, y + h);
+        Assert.DoesNotContain(lines, q => q.Ends.Contains(JoistEnd.Free)); Assert.Empty(pn.Zones); Assert.DoesNotContain(pn.Checks, q => q.Name.Contains("cepi i lirë") || q.Name.Contains("Mbështetja e brinjëve"));
+        Assert.True(pn.Whole); var d = pn.Dirs.Single(); var n = d.W.Perp; double rib = R.JoistRib, wd = R.JoistPrecast ? rib : R.JoistDistWidth;
+        foreach (var hd in t.Heads)
+        {
+            // brinja tërthore në buzë të hapjes, nga brinja e dyfishtë te tjetra (ose te trau)
+            double f0 = Math.Min(hd.Face, hd.Face + hd.Side * hd.Wd), f1 = f0 + hd.Wd; Assert.Equal(wd, hd.Wd, 3); Assert.Equal(hd.Side < 0 ? t.Hole.Min(q => q.Dot(hd.U)) : t.Hole.Max(q => q.Dot(hd.U)), hd.Face, 1);
+            Assert.InRange(hd.Cut.Count, 1, 3); foreach (var ct in hd.Cut) Assert.Contains(lines, q => q.Cut && Math.Abs(q.A.Dot(hd.U.Perp) - ct.V) < 5 && Math.Abs(q.Ln - ct.Ln) < 30);
+            for (int k = 0; k < 2; k++) if (hd.Side2[k] is { } ax) Assert.Equal(2, lines.Count(q => q.Ln > 0.9 * lines.Max(z => z.Ln) && Math.Abs(q.A.Dot(hd.U.Perp) - ax) < rib + 1 && !q.Cut));
+            // forcat: trau i thjeshtë i llogaritur këtu me integrim numerik
+            double own = pn.PEd * wd / 1000 + 1.35 * 25 * wd * pn.Hb / 1e6, len = hd.Ln / 1000, ra = 0, mm = 0; var ps = hd.Cut.Select(q => (X: (q.V - hd.A) / 1000, F: d.Q * q.Ln / 2000)).ToList();
+            ra = own * len / 2 + ps.Sum(q => q.F * (len - q.X) / len); double rb = own * len + ps.Sum(q => q.F) - ra;
+            for (int i = 0; i <= 400; i++) { double z = len * i / 400; mm = Math.Max(mm, ra * z - own * z * z / 2 - ps.Where(q => q.X < z).Sum(q => q.F * (z - q.X))); }
+            Assert.Equal(Math.Max(ra, rb), hd.V, 1); Assert.InRange(hd.M, 0.98 * mm, 1.02 * mm); Assert.True(2 * Urim.Area(hd.Dia) >= hd.As && hd.V <= hd.VRd);
+        }
+        // asnjë bllok mbi brinjën tërthore, brinjët e dyfishta ose hapjen
+        var pan = Vk.Core.Drawing.PlanSheet.Panels(f.Fl, f.Fl.Supports).Single(q => Vk.Core.Drawing.PlanSheet.IsJoist(q.S.Kind)); var blocks = Vk.Core.Drawing.PlanSheet.Blocks(pan, R, f.Fl.Supports).List; Assert.NotEmpty(blocks);
+        foreach (var hd in t.Heads) for (int i = 1; i < 20; i++) for (int j = 1; j < 4; j++) { var q = hd.U * (hd.Face + hd.Side * hd.Wd * j / 4) + hd.U.Perp * (hd.A + hd.Ln * i / 20); Assert.DoesNotContain(blocks, o => Geo.Inside(o, q)); }
+        foreach (var ln in lines.Where(q => !q.Cut)) for (int i = 1; i < 30; i++) foreach (double o in new[] { -rib / 2 + 3, rib / 2 - 3 }) { var q = ln.A + (ln.B - ln.A) * (i / 30.0) + n * o; Assert.DoesNotContain(blocks, z => Geo.Inside(z, q)); Assert.False(hole.Inflate(-3).Contains(q)); }
+        // tabela dhe 3D: 2 shufra poshtë dhe 2 sipër për çdo brinjë tërthore, me këmbë, brenda betonit
+        Assert.Equal(8, f.Bars.Where(q => q.Name.StartsWith("Poz. 9")).Sum(q => q.Count)); Assert.Equal((0, 0), t.Heads.Any(q => JoistDesign.HeadNr(f, pn, q) is (0, _) or (_, 0)) ? (1, 1) : (0, 0));
+        var bars = Bars3D.Of(new BarDesigns(c.P, R), JoistDesign.Kind, s.Id, pn.Part)!.Value.Bars; foreach (var hd in t.Heads)
+        {
+            double a = Math.Min(hd.Face, hd.Face + hd.Side * hd.Wd), e = a + hd.Wd; bool In(P3 q) { double z = new P2(q.X, q.Y).Dot(hd.U); return z > a && z < e; }
+            Assert.True(bars.Count(q => q.Dia == hd.Dia && !q.Stirrup && In(q.A) && In(q.B) && (new P2(q.B.X, q.B.Y) - new P2(q.A.X, q.A.Y)).Len > hd.Ln && Math.Abs(q.A.Z - q.B.Z) < 1) >= 2);
+        }
+        foreach (var q in bars.SelectMany(z => Enumerable.Range(0, 21).Select(i => z.A + (z.B - z.A) * (i / 20.0)))) Assert.False(hole.Inflate(-5).Contains(new P2(q.X, q.Y)), $"brenda hapjes {q.X:0},{q.Y:0},{q.Z:0}");
+    }
+
+    /// <summary>Hapja më e madhe se 2 m nuk mbahet nga një brinjë tërthore: brinja e prerë mbetet konsol dhe programi kërkon tra. Te travetat e kryqëzuara mbajnë brinjët e drejtimit tjetër.</summary>
+    [Theory, InlineData("ST 30 traveta një drejtim", 2600, true), InlineData("ST 30 traveta të kryqëzuara", 1250, false)]
+    public void A_large_opening_asks_for_a_beam(string type, double w, bool free)
+    {
+        var (_, _, pn) = Duct(9000, 7000, 2000, 2000, w, 1400, type); Assert.Empty(pn.Heads); if (!free) return;
+        Assert.Contains(pn.Lines.SelectMany(q => q), q => q.Ends.Contains(JoistEnd.Free)); Assert.NotEmpty(pn.Zones); Assert.Contains(pn.Warnings, q => q.Contains("vendos trarë rreth hapjes") && q.Contains($"{w / 10:0}×140"));
+    }
+
+    /// <summary>Brinja që do ta prekte hapjen vetëm me buzën e vet derdhet ngjitur me të: mbetet e plotë nga trau në tra, pa konsolë, pa bllok brenda saj dhe me shufrat në beton.</summary>
+    [Theory, InlineData(6000, 8300, 1250, 750, 1750, 250, 0), InlineData(4600, 9500, 1500, 2250, 1700, 950, 2), InlineData(8900, 7600, 1050, 2700, 2100, 600, 0)]
+    public void A_rib_that_only_grazes_an_opening_goes_beside_it(double l, double b, double x, double y, double w, double h, int heads)
+    {
+        var (c, f, pn) = Duct(l, b, x, y, w, h); var hole = new Box(x, y, x + w, y + h); var s = c.P.Of(Cat.Slab).Single(); double hr = R.JoistRib / 2;
+        Assert.Equal(heads, pn.Heads.Count()); Assert.NotEmpty(pn.Trims.SelectMany(t => t.Moves));
+        var blocks = Vk.Core.Drawing.PlanSheet.Blocks(Vk.Core.Drawing.PlanSheet.Panels(f.Fl, f.Fl.Supports).Single(q => Vk.Core.Drawing.PlanSheet.IsJoist(q.S.Kind)), R, f.Fl.Supports).List;
+        foreach (var ln in pn.Lines[0])
+        {
+            if (w <= 2000) Assert.DoesNotContain(JoistEnd.Free, ln.Ends); var n = (ln.B - ln.A).Unit.Perp;
+            for (int i = 1; i < 60; i++) foreach (double o in new[] { -hr + 2, 0, hr - 2 })
+            {
+                var q = ln.A + (ln.B - ln.A) * (i / 60.0) + n * o; Assert.False(hole.Inflate(-3).Contains(q), $"brinja brenda hapjes te {q.X:0},{q.Y:0}");
+                Assert.DoesNotContain(blocks, z => Geo.Inside(z, q));
+            }
+        }
+        foreach (var z in Bars3D.Of(new BarDesigns(c.P, R), JoistDesign.Kind, s.Id, pn.Part)!.Value.Bars) for (int i = 0; i <= 20; i++) { var q = z.A + (z.B - z.A) * (i / 20.0); Assert.False(hole.Inflate(-5).Contains(new P2(q.X, q.Y)), $"Ø{z.Dia} brenda hapjes te {q.X:0},{q.Y:0}"); }
+    }
+
+    /// <summary>Hapja që hyn pak te fusha (këtu te cepi ose te faqja) nuk e bën panelin jo-drejtkëndësh: brinjët, stafat dhe rrjeta ndalen te ajo njësoj.</summary>
+    [Theory, InlineData("ST 30 traveta një drejtim", 2950, 250, 4200, 1650), InlineData("ST 30 traveta një drejtim", 300, 6750, 1900, 7150), InlineData("ST 30 traveta të kryqëzuara", 300, 6750, 1900, 7150), InlineData("ST 30 traveta të kryqëzuara", 3700, 2012, 6300, 4500)]
+    public void A_rib_beside_or_into_an_opening_stays_in_the_concrete(string type, double x0, double y0, double x1, double y1)
+    {
+        var c = Room(9000, 7000).SlabOf(type, 300, 0, -150, -150, 9150, -150, 9150, 7150, -150, 7150); c.Hole(x0, y0, x1, y0, x1, y1, x0, y1); var s = c.P.Of(Cat.Slab).Single(); var ds = new BarDesigns(c.P, R); int n = 0;
+        foreach (var b in ds.Joists.SelectMany(j => j.Panels).SelectMany(pn => Bars3D.Of(ds, JoistDesign.Kind, s.Id, pn.Part)!.Value.Bars))
+        {
+            n++; for (int i = 0; i <= 20; i++) { var q = b.A + (b.B - b.A) * (i / 20.0); Assert.False(q.X > x0 + 5 && q.X < x1 - 5 && q.Y > y0 + 5 && q.Y < y1 - 5, $"brenda hapjes: Ø{b.Dia} L={(b.B - b.A).Len:0} {q.X:0},{q.Y:0},{q.Z:0}"); }
+        }
+        Assert.True(n > 100, $"{n}");
+    }
 }
 
 /// <summary>Këmba e shufrave të pilotës te koka e ngushtë shkurtohet që të mbetet brenda betonit.</summary>

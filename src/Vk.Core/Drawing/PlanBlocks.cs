@@ -17,10 +17,19 @@ public static partial class PlanSheet
         double rib = r.JoistRib, blk = r.JoistBlock, m = rib + blk;
         var dirs = JoistDirs(pn); var a = pn.Area; var list = new List<List<P2>>(); var put = new HashSet<(int I, int J)>();
         var u = dirs[0]; var v = u.Perp;
-        double cu = pn.Grid(u, blk), cv = pn.Grid(v, blk);
+        double cu = pn.Grid(u, blk, rib), cv = pn.Grid(v, blk, rib);
         if (a.Cells.Count == 0) return (list, put, u, cu, cv, dirs.Length == 2);
         var bb = Geo.BoundsOf(a.Cells).Inflate(300);
-        var cut = new BlockCut(pn, u, rib, obstacles.Where(o => Geo.BoundsOf(o).Overlaps(bb)).Concat(pn.S.Holes));
+        // hapja e vogël (tub) mes dy brinjëve mbetet brenda bllokut
+        bool Clear(IReadOnlyList<P2> h)
+        {
+            bool Between(P2 w, double c) { double a = h.Min(q => q.Dot(w)) - c + blk / 2, b = h.Max(q => q.Dot(w)) - c + blk / 2, j = Math.Floor(a / m) * m; return a >= j - 1 && b <= j + blk + 1; }
+            return h.Count >= 3 && InBlock(h.Max(q => q.Dot(u)) - h.Min(q => q.Dot(u)), h.Max(q => q.Dot(v)) - h.Min(q => q.Dot(v)), blk) && Between(v, cv) && (pn.S.Kind == SlabKind.JoistOne || Between(u, cu));
+        }
+        // rreth hapjes: brinja tërthore në buzë të saj (brezi i plotë i çdo pengese është sa një brinjë; pjesa tjetër e gjerësisë shtohet këtu)
+        var trims = Trims(pn, r, obstacles);
+        var heads = trims.SelectMany(t => t.Heads).Select(h => { double f = h.Face, e = h.Face + h.Side * Math.Max(h.Wd - rib, 2); return (IReadOnlyList<P2>)new List<P2> { u * f + v * h.A, u * e + v * h.A, u * e + v * h.B, u * f + v * h.B }; });
+        var cut = new BlockCut(pn, u, rib, obstacles.Where(o => Geo.BoundsOf(o).Overlaps(bb)).Concat(pn.S.Holes.Where(h => !Clear(h))).Concat(heads));
         double umin = a.Cells.Min(q => q.Dot(u)), umax = a.Cells.Max(q => q.Dot(u)), vmin = a.Cells.Min(q => q.Dot(v)), vmax = a.Cells.Max(q => q.Dot(v));
         int j0 = (int)Math.Floor((vmin - cv) / m) - 1, j1 = (int)Math.Ceiling((vmax - cv) / m) + 1;
         if (dirs.Length == 2)
@@ -36,14 +45,20 @@ public static partial class PlanSheet
         }
         // një drejtim: shirit blloqesh nga mbështetja në mbështetje, i prerë sipas saj; brinjët shpërndarëse e ndajnë
         const double g = 50;
+        // fusha drejtkëndëshe me një kanal: brinjët shpërndarëse në të njëjtën vijë në gjithë fushën, edhe te brinjët e prera
+        var dist = pn.Whole is { } all ? DistBands(all.Box, u, r) : null;
         for (int j = j0; j <= j1; j++)
         {
             double y0 = cv + j * m - blk / 2, y1 = y0 + blk;
+            // anash hapjes brinja është e dyfishtë: blloku ngushtohet sa një brinjë
+            foreach (var t in trims.SelectMany(x => x.Twins.Select(q => q.Twin).Concat(x.Moves.Select(q => q.To))))
+                if (t + rib / 2 > y0 + 1 && t - rib / 2 < y1 - 1) { if (t < (y0 + y1) / 2) y0 = t + rib / 2; else y1 = t - rib / 2; }
+            if (y1 - y0 < 150) continue;
             // pjesët e shiritit: 2 = i lirë në gjithë gjerësinë, 1 = pjesërisht, 0 = i zënë
             int n = (int)Math.Ceiling((umax - umin + 400) / g); var st = new int[n + 1];
             for (int i = 0; i < n; i++)
             {
-                int free = 0; for (int q = 0; q < 6; q++) if (cut.Free(u * (umin - 200 + (i + 0.5) * g) + v * (y0 + 1 + q * (blk - 2) / 5))) free++;
+                int free = 0; for (int q = 0; q < 6; q++) if (cut.Free(u * (umin - 200 + (i + 0.5) * g) + v * (y0 + 1 + q * (y1 - y0 - 2) / 5))) free++;
                 st[i] = free == 6 ? 2 : free > 0 ? 1 : 0;
             }
             for (int i = 0; i < n; i++)
@@ -57,12 +72,14 @@ public static partial class PlanSheet
                 for (int c = 0; c < core.Count; c++)
                 {
                     double x0 = umin - 200 + (c == 0 ? i - 1 : (core[c - 1].B + core[c].A) / 2.0) * g, x1 = umin - 200 + (c == core.Count - 1 ? e + 1 : (core[c].B + core[c + 1].A) / 2.0) * g;
-                    if (cut.Piece(x0, x1, y0, y1, 0, blk / 2, 300 * blk * 0.5) is not { } b) continue;
+                    if (cut.Piece(x0, x1, y0, y1, 0, Math.Min(blk / 2, y1 - y0 - 1), 300 * blk * 0.5) is not { } b) continue;
                     var (p0, p1) = Across(b.Poly, u, v, (y0 + y1) / 2);
                     double len = p1 - p0; int nd = JoistDesign.DistRibs(len + 2 * rib); double wd = r.JoistPrecast ? rib : r.JoistDistWidth, piece = (len - nd * wd) / (nd + 1);
-                    for (int q = 0; q <= nd; q++)
+                    var bands = dist is null ? Enumerable.Range(1, nd).Select(q => (A: p0 + q * (piece + wd) - wd, B: p0 + q * (piece + wd))).ToList() : dist.Where(q => q.B > p0 && q.A < p1).ToList();
+                    for (int q = 0; q <= bands.Count; q++)
                     {
-                        double s0 = q == 0 ? x0 : p0 + q * (piece + wd), s1 = q == nd ? x1 : p0 + q * (piece + wd) + piece;
+                        double s0 = q == 0 ? x0 : bands[q - 1].B, s1 = q == bands.Count ? x1 : bands[q].A;
+                        if (dist is not null && Math.Min(s1, p1) - Math.Max(s0, p0) < 150) continue;   // copa e vogël mes dy brinjëve derdhet e plotë
                         var part = Tidy(Footings.ClipPoly(b.Poly, new[] { u * s0 + v * (y0 - 10), u * s1 + v * (y0 - 10), u * s1 + v * (y1 + 10), u * s0 + v * (y1 + 10) }));
                         if (part.Count >= 3 && Math.Abs(Geo.Area(part)) > 1e4) list.Add(part);
                     }
@@ -84,6 +101,14 @@ public static partial class PlanSheet
             }
             return hi - lo > 100 ? (lo, hi) : (b.Min(q => q.Dot(u)), b.Max(q => q.Dot(u)));
         }
+    }
+
+    /// <summary>Brezat e brinjëve shpërndarëse të një fushe drejtkëndëshe përgjatë <paramref name="u"/>: 1 për l = 4.5–6.5 m, 2 më tej, në largësi të barabarta.</summary>
+    internal static List<(double A, double B)> DistBands(Box bx, P2 u, Urim r)
+    {
+        double half = Math.Abs(u.X) * bx.W / 2 + Math.Abs(u.Y) * bx.H / 2, c = bx.Center.Dot(u), rib = r.JoistRib, wd = r.JoistPrecast ? rib : r.JoistDistWidth; int nd = JoistDesign.DistRibs(2 * half);
+        double piece = (2 * half - 2 * rib - nd * wd) / (nd + 1);
+        return Enumerable.Range(1, nd).Select(i => (c - half + rib + i * (piece + wd) - wd, c - half + rib + i * (piece + wd))).ToList();
     }
 
     /// <summary>Kulmet e përsëritura (deri 2 mm) hiqen pas prerjes.</summary>

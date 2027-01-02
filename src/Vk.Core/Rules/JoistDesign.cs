@@ -130,6 +130,11 @@ public sealed class JoistPanel
     public List<JoistDir> Zones { get; } = new();
     /// <summary>Një pjesë e panelit nuk mbahet në asnjë drejtim.</summary>
     public bool Loose { get; set; }
+    /// <summary>Hapjet e vogla (kanalet) te brinjët në një drejtim: brinjët tërthore në buzë të tyre dhe brinjët e dyfishta anash.</summary>
+    internal List<JoistTrim> Trims { get; } = new();
+    internal IEnumerable<JoistHead> Heads => Trims.SelectMany(t => t.Heads);
+    /// <summary>Fushë drejtkëndëshe me një hapje të vogël brenda: brinjët shpërndarëse shkojnë në të gjithë gjerësinë.</summary>
+    public bool Whole { get; init; }
     /// <summary>Të gjitha brinjët e panelit jo-drejtkëndësh, sipas drejtimeve të <see cref="Dirs"/>.</summary>
     internal List<List<RibLine>> Lines { get; } = new();
     public string Type { get; set; } = "";
@@ -254,6 +259,8 @@ public static partial class JoistDesign
                     (ps.FirstOrDefault(x => x.Cells?.Contains(f.At) == true) ?? ps.FirstOrDefault(x => x.Cells?.Near(f.At, 150) == true))?.Feet.Add(f);
             }
             foreach (var pn in jf.Panels) Design(p, pn.R, pn);
+            // brinjët tërthore te kanalet: një diametër në të gjithë katin
+            if (jf.Panels.SelectMany(x => x.Heads).Select(h => h.Dia).DefaultIfEmpty(0).Max() is > 0 and var hd) foreach (var h in jf.Panels.SelectMany(x => x.Heads)) h.Dia = hd;
             // mbështetjet e përbashkëta: sipër sa më i madhi i dy anëve
             foreach (var pn in jf.Panels)
                 foreach (var dr in pn.Dirs)
@@ -371,7 +378,7 @@ public static partial class JoistDesign
 
     static JoistPanel Geometry(VkProject p, Urim r, PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, PlanSheet.Panel pn, int index)
     {
-        var bx = pn.Rect ?? Geo.BoundsOf(pn.Area.Cells).Inflate(pn.Area.G / 2);
+        var bx = pn.Rect ?? pn.Whole?.Box ?? Geo.BoundsOf(pn.Area.Cells).Inflate(pn.Area.G / 2);
         bool free = pn.Rect is null;
         bool cross = pn.S.Kind == SlabKind.JoistCross;
         double h = pn.S.H > 0 ? pn.S.H : r.JoistDepth, top = r.JoistTopping;
@@ -383,7 +390,7 @@ public static partial class JoistDesign
         var jp = new JoistPanel
         {
             Area = free ? pn.Area : null, C = free ? pn.Pole : bx.Center, Part01 = free ? Math.Min(1, pn.Area.Cells.Count * pn.Area.G * pn.Area.G / Math.Max(1, bx.W * bx.H)) : 1,
-            Index = index, S = pn.S, Fl = fl, Cells = pn.Area, Box = bx, Cross = cross, I = r.JoistRib + r.JoistBlock, Bw = r.JoistRib, H = h, Top = top, R = r,
+            Index = index, S = pn.S, Fl = fl, Cells = pn.Area, Box = bx, Whole = pn.Whole is not null, Cross = cross, I = r.JoistRib + r.JoistBlock, Bw = r.JoistRib, H = h, Top = top, R = r,
         };
         var ws = PlanSheet.JoistDirs(pn);
         double step = r.JoistRib + r.JoistBlock;
@@ -392,7 +399,8 @@ public static partial class JoistDesign
         {
             var bb = Geo.BoundsOf(pn.Area.Cells).Inflate(3000);
             obs = obs.Where(o => Geo.BoundsOf(o).Overlaps(bb)).ToList();
-            foreach (var w in ws) if (Lines(fl, obs, pn, w, step, r.JoistRib) is { Count: > 0 } ls) lines.Add((w, ls));
+            if (!cross) jp.Trims.AddRange(PlanSheet.Trims(pn, r, obs));
+            foreach (var w in ws) if (Lines(fl, obs, pn, w, step, r.JoistRib, jp.Trims) is { Count: > 0 } ls) lines.Add((w, ls));
             for (int i = 0; i < lines.Count; i++) Tips(lines[i].L, lines[i].W, lines.Count > 1 ? lines[1 - i].L : null, step);
         }
         foreach (var w in ws)
@@ -405,7 +413,7 @@ public static partial class JoistDesign
                 rep = Rep(ls, cross, w, lines.Count > 1 ? lines.First(x => x.W != w).L : null, step);
                 ln = rep.Ln; f[0] = rep.A; f[1] = rep.B;
                 nr = Math.Max(1, (int)Math.Ceiling(ls.Sum(q => q.Ln) / ln - 0.05));
-                across = nr * step;
+                across = pn.Whole is null ? nr * step : Math.Abs(w.X) > 0.5 ? bx.H : bx.W;
                 jp.Lines.Add(ls);
             }
             else
@@ -433,6 +441,14 @@ public static partial class JoistDesign
         if (free)
         {
             foreach (var z in Zones(pn, lines, cross, h, step)) if (z is null) jp.Loose = true; else jp.Zones.Add(z);
+            // hapja pa brinjë tërthore (më e gjerë se 2 m, ose pa brinjë të plotë anash): brinjët e prera nuk i mban kush në buzë të saj
+            if (!cross)
+                foreach (var hole in pn.S.Holes.Where(o => o.Count >= 3))
+                {
+                    bool Near(P2 q) => Geo.DistToPoly(hole, q) < 200;
+                    if (lines.SelectMany(x => x.L).Count(l => l.Ends[0] == JoistEnd.Free && Near(l.A) || l.Ends[1] == JoistEnd.Free && Near(l.B)) is > 0 and var freeRibs)
+                    { var b = Geo.BoundsOf(hole); jp.Warnings.Add($"hapja {Num.Cm(b.W)}×{Num.Cm(b.H)} cm te {GridRef.Label(p, b.Center)}: {freeRibs} brinjë të prera mbeten konsola; vendos trarë rreth hapjes"); }
+                }
             if (lines.Any(x => x.L.Max(l => l.Ln) - x.L.Min(l => l.Ln) > 200))
                 jp.Warnings.Add("brinjët kanë gjatësi të ndryshme: priten sipas formës; hekuri dhe tabela janë për brinjën më të ngarkuar");
         }
@@ -560,6 +576,8 @@ public static partial class JoistDesign
                 if (dr.Tip < 0) dr.MSpan += e.Span * m; if (S(0)) dr.MSup[0] += e.SupA * m; if (S(1)) dr.MSup[1] += e.SupB * m; for (int k = 0; k < 2; k++) if (S(k)) dr.V[k] += e.V * m;
             }
             if (fe is not null && !dr.Zone) FromMidas(fe, r, pn, dr);
+            // kanalet: brinja e prerë dhe brinjët e dyfishta anash saj, kur janë më të ngarkuara se brinja përfaqësuese
+            if (TrimMore(pn, dr, q) is > 1.001 and var more) { dr.MSpan *= more; for (int k = 0; k < 2; k++) { dr.MSup[k] *= more; dr.V[k] *= more; } }
             // ballkoni pas traut: momenti i tij rrit prerjen e brinjës te ai trau (M/L)
             for (int k = 0; k < 2; k++) if (dr.Hog[k] > 0) dr.V[k] += dr.Hog[k] * i / 1000 / l;
             dr.StDia = cast ? r.JoistStirrupDia : 0;
@@ -637,6 +655,7 @@ public static partial class JoistDesign
             if (dr.Tip >= 0) dr.Top[dr.Tip] = (0, 0);
             if (pn.Cross) prevTop = Math.Max(dr.Top[0].D, dr.Top[1].D);
             if (dr.StDia > 0) StirrupPlaces(pn, dr);
+            if (!dr.Zone && !pn.Cross && pn.Trims.Count > 0) Heads(p, r, pn, dr, q);
             // ulja (7.16) me Ac mbi hekurin (flanxha e shtypur) × 0.8 (b/bw > 3)
             double ac = i * s + bw * (dr.D - s), baseLd = Eurocode.SpanDepth(1, dr.AsBot / ac, fck);
             double K = dr.Tip >= 0 ? 0.4 : nC == 0 ? 1.0 : nC == 1 ? 1.3 : 1.5;
@@ -727,6 +746,11 @@ public static partial class JoistDesign
                            dr.V[k] <= (dr.Band[k] > 0 ? dr.VRdcFull[k] : st ? dr.VRds[k] : dr.VRdc[k]) + 0.05, dr.StDia > 0 ? "stafa më të dendura ose h më e madhe" : "stafa në brinjë ose h më e madhe"));
             }
             ch.Add(new($"Ulja{w} l/d", "EC2 7.4.2", $"{dr.LdAct:0.0}", $"≤ {dr.LdLim:0.0}", dr.LdAct <= dr.LdLim + 0.05, "rrit poshtë (≤ 1.5×) ose h"));
+        }
+        foreach (var h in pn.Heads.GroupBy(h => (Math.Round(h.Ln / 50), Math.Round(h.M, 1))).Select(g => g.First()))
+        {
+            ch.Add(new($"Brinja tërthore te hapja, l = {Num.Cm(h.Ln)} cm (M+ = {h.M:0.0} kNm)", "EC2 6.1, 9.2.1.1", $"2Ø{h.Dia} = {2 * Urim.Area(h.Dia):0} mm²", $"≥ {h.As:0} mm²", 2 * Urim.Area(h.Dia) >= h.As - 1, "tra rreth hapjes"));
+            ch.Add(new($"Prerja te brinja tërthore: VEd ≤ VRd,s (stafa Ø{h.StDia}/{Num.Cm5(h.StS)})", "EC2 6.2.3", $"{h.V:0.0} kN", $"≤ {h.VRd:0.0} kN", h.V <= h.VRd + 0.05, "tra rreth hapjes"));
         }
         if (pn.Cross && pn.Dirs.Any(d => d.Ends.Count(e => e == JoistEnd.Edge) >= 1))
             pn.Warnings.Add("qoshet me dy skaje monolite: Ø8/20 sipër dhe poshtë në 0.2·lx (EC2 9.3.1.3) – në rrjetën e shtresës");
@@ -1020,6 +1044,14 @@ public static partial class JoistDesign
             }
             foreach (var z in pn.Zones)
                 foreach (var (poz, name, n, dia, path, _) in RibBars(pn.R, pn, z)) Add(BarKey(poz, name, dia, path, z, pn), $"Poz. {poz} {name}", dia, 0, n * z.Ribs, path, $"{n} për brinjë");
+            // kanalet: brinja tërthore në buzë të hapjes
+            foreach (var h in pn.Heads)
+            {
+                var bar = HeadBar(pn, h); double len = HeadLen(pn, h);
+                if (h.Dia == 12) Add(HeadKey(12, len, ""), "Poz. 9 tërthore te hapja", 12, 0, 4, bar, "2Ø12 poshtë + 2Ø12 sipër");
+                else { Add(HeadKey(h.Dia, len, "poshtë"), "Poz. 9 tërthore te hapja, poshtë", h.Dia, 0, 2, bar, $"2Ø{h.Dia} poshtë"); Add(HeadKey(12, len, "sipër"), "Poz. 9 tërthore te hapja, sipër", 12, 0, 2, bar, "2Ø12 sipër"); }
+                Stirrup(HeadStirrup(jf, h), h.Wd, pn, h.StDia, h.StS, HeadStirrups(h));
+            }
             // rrjeta e shtresës: të dy drejtimet, hyn 20 cm në trarë
             double lx = pn.Box.W + 400, ly = pn.Box.H + 400;
             Add($"Poz. 5 X|{pn.MeshDia}|{Num.Up(lx, 50)}", "Poz. 5 rrjeta X", pn.MeshDia, pn.MeshS, (int)Math.Ceiling((Math.Floor(pn.Box.H / pn.MeshS) + 1) * pn.Part01), new List<P2> { new(0, 0), new(lx, 0) }, "");
