@@ -463,7 +463,12 @@ public static class Walls
                 var els = run.SelectMany(x => x.Els).Distinct().OrderBy(q => ps.Where(x => ReferenceEquals(x.E, q)).Max(x => Math.Min(x.Z1, b1) - Math.Max(x.Z0, b0)) >= 0.6 * bh ? 0 : 1).ToList();
                 var solid = run.Where(x => x.State == 1).ToList();
                 // copa e shkurtër që mbeti me fqinjin merr trashësinë dhe aksin e tij, jo anasjelltas
-                var main = (solid.Count > 0 ? solid : run).GroupBy(x => (Math.Round(x.T / 10), Math.Round(x.C / 10))).OrderByDescending(g => Math.Round(g.Sum(x => ln.Free(x.U0, x.U1, x.C, b0, b1)) / 50)).ThenByDescending(g => g.Max(x => x.T)).First();
+                var main = solid.Count > 0 ? solid : run;
+                if (main.Max(x => x.T) - main.Min(x => x.T) > 10)
+                {
+                    double most = main.GroupBy(x => Math.Round(x.T / 10)).OrderByDescending(g => Math.Round(g.Sum(x => ln.Free(x.U0, x.U1, x.C, b0, b1)) / 50)).ThenByDescending(g => g.Key).First().Max(x => x.T);
+                    main = main.Where(x => Math.Abs(x.T - most) <= 10).ToList();
+                }
                 double tt = main.Max(x => x.T), cc = main.Average(x => x.C);
                 var (r0, r1) = reach[s0]; double ua0 = run[0].U0, ub0 = run[^1].U1;
                 res.Add(new Piece(Foot(r0, ua0, ub0), Top(r1, ua0, ub0), ua0, ub0, tt, cc, opl, els));
