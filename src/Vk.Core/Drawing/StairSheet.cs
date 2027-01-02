@@ -316,6 +316,7 @@ public static class StairSheet
         int li = seg.IndexOf(seg.Max());
         double diff = b.Length - seg.Sum();
         if (Math.Abs(diff) <= 100) seg[li] += diff;
+        int s0 = d.Items.Count;
         for (int i = 1; i < pts.Count; i++)
         {
             var a = pts[i - 1]; var c = pts[i];
@@ -326,6 +327,11 @@ public static class StairSheet
             double ang = Math.Atan2(uu.Y, uu.X);
             bool upSide = nn.Dot(uu.Perp) > 0;
             d.T((a + c) / 2 + nn * 0.9, 1.7, Num.Cm(seg[i - 1]), Layers.Text, HA.Center, upSide ? VA.Bottom : VA.Top, ang);
+            // brinja e shkurtër pas një kthese: numri që bie mbi atë të brinjës fqinje kalon nga ana e jashtme
+            if (PlanSheet.TextQuad(d.Items[^1]) is { } q && Enumerable.Range(s0, d.Items.Count - 1 - s0).Any(j => PlanSheet.TextQuad(d.Items[j]) is { } o && PlanSheet.QuadsMeet(q, o, 0)))
+            {
+                d.Items.RemoveAt(d.Items.Count - 1); d.T((a + c) / 2 - nn * 0.9, 1.7, Num.Cm(seg[i - 1]), Layers.Text, HA.Center, upSide ? VA.Top : VA.Bottom, ang);
+            }
         }
         // etiketa te brinja më e gjatë
         var p0 = pts[li]; var p1 = pts[li + 1];
