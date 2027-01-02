@@ -117,6 +117,9 @@ public static class Pipeline
         foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
                     $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të kuqe të ndërprerë): konfirmoje ose modeloje.");
+        // krahu që nuk e prek soletën, ose niset pa themel: një rresht për çdo shkallë dhe tekst
+        foreach (var g in StairDesign.Flights(p, r).SelectMany(f => new[] { f.Lower, f.Upper }.Select(x => (f.Mark, Text: StairDesign.Loose(p, x)))).Where(x => x.Text.Length > 0).Distinct().GroupBy(x => x.Mark))
+            res.Add($"{Warn}shkalla {g.Key}: {string.Join("; ", g.Take(3).Select(x => x.Text))}{(g.Count() > 3 ? $"; dhe {g.Count() - 3} vende të tjera" : "")}.");
         // krahët që nuk kalojnë: trashësia e nevojshme, një rresht për çdo shkallë
         var flights = StairDesign.Run(p, r).SelectMany(c => c.Flights.Where(f => f.Fail).Select(f => (Case: c, Flight: f))).ToList();
         // skaji pa soletë, tra ose mur: mungon në model, trashësia nuk ka faj

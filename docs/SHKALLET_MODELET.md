@@ -219,6 +219,12 @@ Kur kontura nuk lexohet, mbetet rreshti i kuq "Shkalla e pa projektuar": korrigj
 | C | Faqja konvekse | Shufra e vazhdueshme, e përkulur rreth gjurit. Mandrina ≥ 4Ø për Ø ≤ 16, ≥ 7Ø për Ø > 16 (EC2 8.3, Tab. 8.1N) [C]. Ose dy shufra të mbivendosura l0. |
 | D | Shpërndarëset | 1–2 shufra Ø8 shtesë në kulmin e gjurit, në të dy faqet, që mbajnë kryqëzimin [P]. |
 
+- **Soleta që mbaron afër krahut** (`StairPlate.Room`): programi mat sa beton ka pas skajit të krahut, në tre vija të gjerësisë.
+  - Shufrat ndalen te buza e betonit dhe kthehen me këmbë; te krahu që mbërrin mbi një tra të vetëm, edhe shufra e sipërme kthehet poshtë.
+  - Momenti i hapësirës ulet në 0.8·M0 vetëm kur soleta vazhdon ≥ 0.2·l pas mbështetjes: më e ngushtë nuk e mban momentin negativ.
+  - Krahu që niset nga buza e një hapjeje lidhet anash me pllakën e trashë, nuk qëndron mbi të.
+  - Kur mes krahut dhe soletës mbetet boshllëk ≥ 15 cm, kur e prek vetëm një pjesë e gjerësisë, ose kur krahu niset nga toka pa themel, programi e thotë
+    te vërejtjet e modelit (me centimetra dhe me kuotën).
 - **lbd** (EC2 8.4) [C]:
   - C25/30, kushte të mira: ≈ 40Ø (fbd = 2.7 MPa);
   - C30/37: ≈ 36Ø;

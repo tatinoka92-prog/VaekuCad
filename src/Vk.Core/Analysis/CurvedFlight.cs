@@ -82,7 +82,7 @@ public sealed class CurvedFlight
         return new()
         {
             Id = e.Id, Mark = mark, Type = e.Type, Level = lv?.Name ?? Num.Level(z0), Helical = hel, Outline = ol, Walk = walk, Len = len, B = b, T = t, N = n, Z0 = z0, Z1 = z1, Legs = legs, Turns = turns,
-            Lower = StairDesign.Plate(p, r, landings.ToList(), z0, p0, d0 * -1, t, levels.ToList(), -b / 2, b / 2), Upper = StairDesign.Plate(p, r, landings.ToList(), z1, p1, d1, t, levels.ToList(), -b / 2, b / 2),
+            Lower = StairDesign.Plate(p, r, landings.ToList(), z0, p0, d0 * -1, t, levels.ToList(), -b / 2, b / 2, StairDesign.Foot(t, (z1 - z0) / n, len / Math.Max(1, n - 1))), Upper = StairDesign.Plate(p, r, landings.ToList(), z1, p1, d1, t, levels.ToList(), -b / 2, b / 2),
         };
         static List<P2> Geo2(IEnumerable<P2> l) { var res = new List<P2>(); foreach (var q in l) if (res.Count == 0 || (q - res[^1]).Len > 1) res.Add(q); return res; }
     }

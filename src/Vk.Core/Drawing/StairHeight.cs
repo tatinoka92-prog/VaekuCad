@@ -215,7 +215,7 @@ public static class StairHeight
             default:
             {
                 // pllakë e pjerrët: poshtë = max(faqja e pjerrët, fundi i pllakës së poshtme); gjuri ndan copën
-                bool thick = !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * T);
+                bool thick = f.Lower.Holds(T);
                 double baseZ = thick ? 0 : -f.Lower.T, sK = (tv + baseZ) / sl;
                 double Soff(P2 q) => Z0 + sl * S(q) - tv;
                 for (int i = 0; i < N - 1; i++)

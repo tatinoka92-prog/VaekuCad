@@ -91,7 +91,7 @@ public static class Bars3D
             {
                 var pn = ds.Joists.SelectMany(f => f.Panels).Where(x => x.S.Id == id || x.Twins.Contains(id)).OrderBy(x => x.Part == part ? 0 : 1).FirstOrDefault();
                 if (pn is null) return null;
-                Joist(o, pn);
+                Joist(o, pn, p);
                 return (o.Bars, new HashSet<string> { pn.S.Id }, around);
             }
         }
@@ -292,7 +292,7 @@ public static class Bars3D
                 double l = (path[1] - path[0]).Len;
                 for (double s = 0; s <= l + 1e-6; s += distT.Spacing) Tr(path[0] + (path[1] - path[0]).Unit * s - nrm * ((fd.DiaT + fd.DiaD) / 2), fd.DiaD);
             }
-            foreach (var q in new[] { new P2(0, -c - fd.DiaT - fd.DiaD / 2), StairDesignAccess.SoffitHi(f) + new P2(0, c + fd.DiaB + fd.DiaD / 2) })
+            foreach (var q in new[] { new P2(0, -c - fd.DiaT - fd.DiaD / 2), StairDesignAccess.KneeHi(f, c) + new P2(0, c + fd.DiaB + fd.DiaD / 2) })
                 foreach (double dx in new[] { 0.0, 40 }) Tr(q + new P2(dx, 0), fd.DiaD);
         }
         // pushimi tërthor, në të dy faqet
@@ -444,9 +444,23 @@ public static class Bars3D
 
     // ================================================================= travetat
 
-    static void Joist(Set o, JoistPanel pn)
+    static void Joist(Set o, JoistPanel pn, VkProject p)
     {
-        const double cov = 25; double z0 = pn.S.Z - pn.H; var r = pn.R; var bx = pn.Box;
+        const double cov = 25, edge = 30; double z0 = pn.S.Z - pn.H, leg = pn.H - 2 * cov - 10; var r = pn.R; var bx = pn.Box;
+        // betoni i katit rreth panelit: shufrat e brinjës që mbaron te një hapje ose te buza nuk vazhdojnë si ato të brinjës tip
+        var solid = Vk.Core.Analysis.Concrete.Near(p, bx.Center, Math.Sqrt(bx.W * bx.W + bx.H * bx.H) / 2 + 6000, z0 + 1, z0 + pn.H - 1);
+        double Out(P2 q, P2 u, double z, double most) { double k = 0; while (k < most && (solid.Has(q + u * (k + 25), z0 + z) || solid.Has(q + u * (k + 50), z0 + z))) k += 25; return Math.Min(k, most); }
+        // shufra brenda betonit: jashtë tij pritet dhe, sipër ose te trau i skajit, kthehet me këmbë
+        List<P2>? Fit(List<P2> path, P2 at, P2 w, double len, bool hook0, bool hook1)
+        {
+            var l = path.ToList(); double z = l.GroupBy(q => Math.Round(q.Y)).Where(g => g.Count() > 1).Select(g => g.First().Y).DefaultIfEmpty(l[0].Y).First(); bool top = z > pn.H / 2;
+            double a = l.Min(q => q.X), b = l.Max(q => q.X), lo = a < 0 ? -Out(at, w * -1, z, -a) : a, hi = b > len ? len + Out(at + w * len, w, z, b - len) : b;
+            if (a < 0 && lo > a + 1) lo = Math.Min(lo + edge, len); if (b > len && hi < b - 1) hi = Math.Max(hi - edge, 0); if (hi - lo < 100) return null;
+            bool cut0 = lo > a + 1, cut1 = hi < b - 1; l = l.Select(q => new P2(Math.Clamp(q.X, lo, hi), q.Y)).ToList(); bool back = l[0].X > l[^1].X;
+            if (cut0 && (top || hook0) && l.Count(q => q.X < lo + 1) == 1) l.Insert(back ? l.Count : 0, new P2(lo, z + (top ? -leg : leg)));
+            if (cut1 && (top || hook1) && l.Count(q => q.X > hi - 1) == 1) l.Insert(back ? 0 : l.Count, new P2(hi, z + (top ? -leg : leg)));
+            return l;
+        }
         foreach (var dr in pn.Dirs)
         {
             var w = dr.W; var n = w.Perp;
@@ -456,17 +470,24 @@ public static class Bars3D
             var bars = JoistDesign.RibBars(r, pn, dr, cov);
             var (sb, sh) = JoistDesign.StirrupBox(pn.Bw, pn, cov);
             // panel jo-drejtkëndësh: çdo brinjë nga faqja në faqe, në vendin e saj mes blloqeve
-            var ribs = pn.Area is not null ? pn.Lines[pn.Dirs.IndexOf(dr)].Select(l => (O: l.A, L: l.Ln)) : Centred(nb + 1, pn.I).Select(off => (O: bx.Center + n * off - w * half, L: 2 * half));
-            foreach (var (at, len) in ribs)
+            var ribs = pn.Area is not null ? pn.Lines[pn.Dirs.IndexOf(dr)].Select(l => (O: l.A, L: l.Ln, F0: l.Ends[0] == JoistEnd.Free, F1: l.Ends[1] == JoistEnd.Free)) : Centred(nb + 1, pn.I).Select(off => (O: bx.Center + n * off - w * half, L: 2 * half, F0: dr.Ends[0] == JoistEnd.Free, F1: dr.Ends[1] == JoistEnd.Free));
+            foreach (var (from, len, free0, free1) in ribs)
             {
+                // brinja që bie mbi buzën e hapjes derdhet ngjitur me të, brenda soletës
+                var at = from; bool Side(double t) => solid.Has(from + w * (len / 2) + n * t, z0 + pn.H / 2);
+                foreach (int sg in new[] { 1, -1 }) if (!Side(-sg * pn.Bw / 2)) for (double t = 5; t <= pn.Bw; t += 5) if (Side(sg * (t - pn.Bw / 2)) && Side(sg * (t + pn.Bw / 2)) && Side(sg * t)) { at = from + n * (sg * t); break; }
                 double shift = len - dr.Ln;
                 P3 Q(double x, double side, double z) => At(at + w * (x > dr.Ln / 2 ? x + shift : x) + n * side, z0 + z);
-                foreach (var (_, _, cnt, dia, path, _) in bars)
-                    foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt)) o.Add(dia, false, path.Select(q => Q(q.X, side, q.Y)).ToList());
+                foreach (var (_, _, cnt, dia, path, end) in bars)
+                {
+                    // shufra mbi një mbështetje matet nga ajo; ajo e poshtme shkon nga faqja në faqe
+                    if (Fit(path.Select(q => new P2(end == 1 || end < 0 && q.X > dr.Ln / 2 ? q.X + shift : q.X, q.Y)).ToList(), at, w, len, !free0, !free1) is not { } own) continue;
+                    foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt)) o.Add(dia, false, own.Select(q => At(at + w * q.X + n * side, z0 + q.Y)).ToList());
+                }
                 if (r.JoistPrecast && dr.NBase > 0)
                     foreach (var side in Every(-pn.Bw / 2 + cov, pn.Bw / 2 - cov, dr.NBase)) o.Add(dr.DiaBase, false, Q(0, side, cov + dr.DiaBase / 2.0), Q(dr.Ln, side, cov + dr.DiaBase / 2.0));
                 if (dr.StDia > 0)
-                    foreach (var x in dr.StX.Where(x => x <= dr.Ln / 2 || x + shift > dr.Ln / 2))
+                    foreach (var x in dr.StX.Where(x => len >= dr.Ln - 1 || (x <= dr.Ln / 2 ? x <= len / 2 : x + shift > len / 2)))
                         o.Add(dr.StDia, true, new[] { Q(x, -sb / 2, cov), Q(x, sb / 2, cov), Q(x, sb / 2, cov + sh), Q(x, -sb / 2, cov + sh) }, true);
             }
             // brezi në majën e konsolës: 3Ø12 poshtë + 3Ø12 sipër, stafa Ø8/20
@@ -483,14 +504,15 @@ public static class Bars3D
             // brinjët shpërndarëse
             if (dr.DistRibs > 0 && pn.Area is null)
             {
-                double wd = r.JoistPrecast ? r.JoistRib : r.JoistDistWidth, piece = (2 * half - 2 * r.JoistRib - dr.DistRibs * wd) / (dr.DistRibs + 1), e = wide + Math.Min(250, Math.Max(dr.T[0], 250));
+                double wd = r.JoistPrecast ? r.JoistRib : r.JoistDistWidth, piece = (2 * half - 2 * r.JoistRib - dr.DistRibs * wd) / (dr.DistRibs + 1);
                 var (db, dh) = JoistDesign.StirrupBox(wd, pn, cov);
                 for (int i = 1; i <= dr.DistRibs; i++)
                 {
                     var c = bx.Center + w * (-half + r.JoistRib + i * piece + (i - 0.5) * wd);
                     P3 D(double side, double t, double z) => At(c + w * side + n * t, z0 + z);
+                    double e0 = Out(c - n * wide, n * -1, cov + 14, 250), e1 = Out(c + n * wide, n, cov + 14, 250); e0 = wide + (e0 < 250 ? e0 - edge : e0); e1 = wide + (e1 < 250 ? e1 - edge : e1);
                     foreach (var (z, cnt) in new[] { (cov + 14.0, 2), (pn.H - cov - 14, r.JoistPrecast ? 1 : 2) })
-                        foreach (var side in Every(-db / 2 + 14, db / 2 - 14, cnt)) o.Add(12, false, D(side, -e, z), D(side, e, z));
+                        foreach (var side in Every(-db / 2 + 14, db / 2 - 14, cnt)) o.Add(12, false, D(side, -e0, z), D(side, e1, z));
                     if (r.JoistPrecast || dr.StDia == 0) continue;
                     foreach (var t in Centred((int)Math.Floor((dr.Across - 100) / r.JoistStirrupSpacing) + 1, r.JoistStirrupSpacing))
                         o.Add(dr.StDia, true, new[] { D(-db / 2, t, cov), D(db / 2, t, cov), D(db / 2, t, cov + dh), D(-db / 2, t, cov + dh) }, true);
@@ -505,8 +527,10 @@ public static class Bars3D
             {
                 var o0 = dr.Tip == 0 ? tip : root; double shift = (root - tip).Len - dr.Ln;
                 foreach (var (_, _, cnt, dia, path, _) in JoistDesign.RibBars(r, pn, dr, cov))
-                    foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt))
-                        o.Add(dia, false, path.Select(q => At(o0 + w * (q.X > dr.Ln / 2 ? q.X + shift : q.X) + n * side, z0 + q.Y)).ToList());
+                {
+                    if (Fit(path.Select(q => new P2(q.X > dr.Ln / 2 ? q.X + shift : q.X, q.Y)).ToList(), o0, w, (root - tip).Len, true, true) is not { } own) continue;
+                    foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt)) o.Add(dia, false, own.Select(q => At(o0 + w * q.X + n * side, z0 + q.Y)).ToList());
+                }
             }
         }
         // rrjeta e shtresës: hyn 20 cm në trarë
@@ -517,14 +541,24 @@ public static class Bars3D
             foreach (var t in Centred((int)Math.Floor(across / pn.MeshS) + 1, pn.MeshS))
             {
                 P2 At2(double s) => bx.Center + (x ? new P2(s, t) : new P2(t, s));
-                double a = -len, b = len;
-                if (pn.Area is not null)
+                // paneli me hapje ose me formë të lirë: çdo pjesë e vijës më vete
+                var runs = new List<(double A, double B)>();
+                if (pn.Area is null) runs.Add((-len + 200, len - 200));
+                else
                 {
-                    var inside = Enumerable.Range(0, (int)(2 * len / 50) + 1).Select(i => -len + i * 50.0).Where(s => pn.Area.Contains(At2(s))).ToList();
-                    if (inside.Count < 4) continue;
-                    a = inside.Min() - 200; b = inside.Max() + 200;
+                    double from = double.NaN; int cells = (int)(2 * len / 50);
+                    for (int i = 0; i <= cells + 1; i++)
+                    {
+                        bool hit = i <= cells && At2(-len + i * 50.0) is var q0 && pn.Area.Contains(q0) && solid.Has(q0, z0 + zm);
+                        if (hit && double.IsNaN(from)) from = -len + i * 50.0; else if (!hit && !double.IsNaN(from)) { double last = -len + (i - 1) * 50.0; if (last - from >= 150) runs.Add((from, last)); from = double.NaN; }
+                    }
                 }
-                o.Add(pn.MeshDia, true, At(At2(a), z0 + zm - (x ? 0 : pn.MeshDia)), At(At2(b), z0 + zm - (x ? 0 : pn.MeshDia)));
+                var dir = x ? new P2(1, 0) : new P2(0, 1);
+                foreach (var (sa, sb) in runs)
+                {
+                    double a = Out(At2(sa), dir * -1, zm, 200), b = Out(At2(sb), dir, zm, 200), z = z0 + zm - (x ? 0 : pn.MeshDia);
+                    a = sa - a + (a < 199 ? edge : 0); b = sb + b - (b < 199 ? edge : 0); o.Add(pn.MeshDia, true, At(At2(a), z), At(At2(b), z));
+                }
             }
         }
     }

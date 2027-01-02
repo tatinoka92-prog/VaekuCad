@@ -187,7 +187,7 @@ public static class StairCurveSheet
     static Drawing Draw(CurveDesign c, Profile p, int scale)
     {
         var f = c.F; double k = 1.0 / scale; var d = new Drawing(p.Cut.Length > 0 ? $"prerja {p.Cut}" : "prerja e shpalosur") { Tag = Tag(c, scale) }; P2 M(P2 q) => q * k; P2 Mx(double x, double z) => new(x * k, z * k);
-        double zu = f.Z1 - f.Z0, tl = f.Lower.T, tu = f.Upper.T, m = f.Slope, tv = f.Tv; bool thick = !f.Lower.Landing && (f.Lower.Ground || tl > 1.5 * f.T);
+        double zu = f.Z1 - f.Z0, tl = f.Lower.T, tu = f.Upper.T, m = f.Slope, tv = f.Tv; bool thick = f.Lower.Holds(f.T);
         double a = p.A, b = p.B; if (p.First) { a = f.Lower.Landing ? -f.Lower.Depth : Math.Min(-800, Num.Round(p.Long.SelectMany(x => x.L).Min(q => q.X) - 150, 50)); } if (p.Last) { b = f.Upper.Landing ? p.Len + f.Upper.Depth : Math.Max(p.Len + 800, Num.Round(p.Long.SelectMany(x => x.L).Max(q => q.X) + 150, 50)); }
         double S(double x) => x < 0 && p.First ? x : x > p.Len && p.Last ? f.Len + x - p.Len : p.S(x); double Step(double x) { double s = S(x); return s < 0 && p.First ? 0 : s >= f.Len - 1e-6 ? zu : Math.Min(f.N, Math.Floor(s / f.G + 1e-6) + 1) * f.R; }
         double Soffit(double x) { double z = m * S(x) - tv; if (p.First && !thick) z = Math.Max(z, -tl); if (p.First && thick) z = Math.Max(z, 0); if (p.Last) z = Math.Min(z, zu - tu); return z; }

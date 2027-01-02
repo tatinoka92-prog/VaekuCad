@@ -87,14 +87,15 @@ public static class StairSheet
         double s0 = fd.S0, s1 = fd.S1;
         // cungjet e soletës/radierit sa të mbajnë shufrat që futen në to
         var allS = fd.Bars.Where(b => b.Path.Count > 0).SelectMany(b => b.Path.Select(q => q.X)).ToList();
-        if (!f.Lower.Landing && allS.Count > 0) s0 = Math.Min(s0, Num.Round(allS.Min() - 150, 50));
-        if (!f.Upper.Landing && allS.Count > 0) s1 = Math.Max(s1, Num.Round(allS.Max() + 150, 50));
+        bool openLo = !f.Lower.Landing && !(f.Lower.Ends && s0 <= -f.Lower.Room + 1), openHi = !f.Upper.Landing && !(f.Upper.Ends && s1 >= f.Lh + f.Upper.Room - 1);
+        if (openLo && allS.Count > 0) s0 = Math.Min(s0, Num.Round(allS.Min() - 150, 50));
+        if (openHi && allS.Count > 0) s1 = Math.Max(s1, Num.Round(allS.Max() + 150, 50));
         // ---- betoni
         var top = new List<P2>();
         for (int i = 0; i < f.N; i++) { top.Add(new P2(i * f.G, i * f.R)); top.Add(new P2(i * f.G, (i + 1) * f.R)); }
         var soffHi = new P2((zu - tu + tv) / m, zu - tu);
         var poly = new List<P2>();
-        bool thick = !f.Lower.Landing && (f.Lower.Ground || tl > 1.5 * f.T);
+        bool thick = f.Lower.Holds(f.T);
         double sR = 0;
         if (thick)
         {
@@ -114,8 +115,8 @@ public static class StairSheet
         d.Add(new Hatch(pp, Layers.ConcreteFill));
         d.Add(new PLine(pp, true, Layers.Concrete));
         // skajet e prera (soleta / radieri vazhdojnë)
-        if (!f.Lower.Landing) PileSheet.Zig(d, Mx(s0, -tl - 60), Mx(s0, 60));
-        if (!f.Upper.Landing) PileSheet.Zig(d, Mx(s1, zu - tu - 60), Mx(s1, zu + 60));
+        if (openLo) PileSheet.Zig(d, Mx(s0, -tl - 60), Mx(s0, 60));
+        if (openHi) PileSheet.Zig(d, Mx(s1, zu - tu - 60), Mx(s1, zu + 60));
         if (thick) PileSheet.Zig(d, Mx(sR, -tl - 60), Mx(sR, 60));
         // mbështetja e pushimit
         foreach (var (pl, lower) in new[] { (f.Lower, true), (f.Upper, false) })
@@ -183,7 +184,7 @@ public static class StairSheet
         d.Part = null;
         // 2Ø8 te gjunjtë konkavë (te kryqëzimet)
         var kneeTop = M(new P2(0, -fd.Cover - fd.DiaT - fd.DiaD / 2));
-        var kneeBot = M(StairDesignAccess.SoffitHi(f) + new P2(0, fd.Cover + fd.DiaB + fd.DiaD / 2));
+        var kneeBot = M(StairDesignAccess.KneeHi(f, fd.Cover) + new P2(0, fd.Cover + fd.DiaB + fd.DiaD / 2));
         foreach (var q in new[] { kneeTop, kneeBot }) { d.Add(new Circle(q, rDot(8), Layers.Bar, true)); d.Add(new Circle(q + new P2(1.0, 0), rDot(8), Layers.Bar, true)); }
         // pushimi tërthor (pika) – në prerjen e pushimit
         var landBar = sc.LandingBars.FirstOrDefault(); d.Part = landBar?.Part;
@@ -486,5 +487,7 @@ public static class StairSheet
 /// <summary>Ndihmës për pikat e prerjes (pa hapur gjeometrinë e brendshme të projektimit).</summary>
 internal static class StairDesignAccess
 {
+    /// <summary>Vendi i dy shufrave shtesë te gjuri i sipërm: te thyerja e faqes së poshtme, brenda betonit kur ai mbaron para saj (trau i fasadës).</summary>
+    public static P2 KneeHi(StairFlight f, double cover) { var q = SoffitHi(f); return f.Upper.Ends ? new P2(Math.Min(q.X, f.Lh + f.Upper.Room - cover - 50), q.Y) : q; }
     public static P2 SoffitHi(StairFlight f) => new((f.Z1 - f.Z0 - f.Upper.T + f.Tv) / f.Slope, f.Z1 - f.Z0 - f.Upper.T);
 }

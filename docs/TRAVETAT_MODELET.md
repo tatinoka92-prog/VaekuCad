@@ -208,6 +208,8 @@ Shënimet:
   - brinjë e dyfishtë (2 traveta) ose brez i plotë 25 cm;
   - + 2Ø12 poshtë;
   - ngarkesa e murit kalon vetëm te ajo brinjë.
+- **3D dhe prerjet e objektit:** paneli jo drejtkëndësh armohet si brinja më e gjatë, por çdo brinjë i mban shufrat brenda betonit të vet: te hapja dhe te buza ndalen me këmbë,
+  rrjeta ndahet para dhe pas hapjes, brinja që bie mbi buzë derdhet ngjitur me të.
 - **Rreth hapjeve:**
   - brinjët e prera mbështeten në brinjë tërthore ose trarë të fshehur;
   - brinjët anësore të hapjes dyfishohen, me hekurin e brinjëve të prera [P].

@@ -484,7 +484,7 @@ public static class Solids
         }
         double s1 = (zl + tv) / sl;
         if (s1 > lh + 1) { top.Add(new P2(lh, zl)); top.Add(new P2(s1, zl)); } else top.Add(new P2(lh, sl * lh - tv));
-        double z0 = !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * t) ? 0 : -f.Lower.T, s0 = (tv + z0) / sl;
+        double z0 = f.Lower.Holds(t) ? 0 : -f.Lower.T, s0 = (tv + z0) / sl;
         if (s0 > 1) { top.Add(new P2(s0, z0)); top.Add(new P2(0, z0)); } else top.Add(new P2(0, -tv));
         yield return top;
     }

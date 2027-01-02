@@ -73,6 +73,8 @@ public sealed class PileDesign
     public double ZHeadEnd => ZHead - HeadZone;
     public double Anchor { get; set; }
     public double Foot { get; set; }
+    /// <summary>Nga qendra e pilotës te skaji më i afërt i kokës ose radierit: këmba e shufrave nuk del përtej tij.</summary>
+    public double Edge { get; set; } = double.MaxValue;
     public double Lap { get; set; }
     public List<CagePiece> Pieces { get; } = new();
     /// <summary>Pozicioni i gjatësoreve të çdo cope (indeksi i copës → shufra në tabelë).</summary>
@@ -191,7 +193,7 @@ public sealed class PileDesign
                 Concrete = ConcreteClass.Own(p.Info, e), D = e.B, ZHead = e.P2.Z, ZTip = e.P1.Z, Cover = r.PileCover, CapTop = capTop, CapH = capH, Embed = embed,
             };
             pd.UnderRaft = pit is not null || f is not null && !IsCap(f); if (pit is not null) pd.PitMark = pitMarks.GetValueOrDefault(pit.Id, "G");
-            pd.Ids.Add(e.Id); pd.At.Add(e.P2.XY);
+            pd.Ids.Add(e.Id); pd.At.Add(e.P2.XY); if (f is not null) pd.Edge = Geo.DistToPoly(f.Outline.Select(q => q.XY).ToList(), e.P2.XY);
             pd.NEd = Math.Max(e.Req?.NEd ?? 0, reaction.GetValueOrDefault(e.Id));
             pd.NEdMin = e.Req is { NEdMin: not 0 } rq ? rq.NEdMin : pd.NEd;
             if (pd.UnderRaft && raftLoad.TryGetValue(e.Id, out var act)) { pd.NEd = Math.Max(pd.NEd, act.N); pd.NEdMin = Math.Min(pd.NEdMin > 0 ? act.N : pd.NEdMin, act.Min); pd.Serve = act.Serve; pd.Allow = r.PileCap(pd.D, pd.L); pd.Combo = act.Combo; pd.Midas = act.Midas; pd.Acts[e.Id] = act; }
@@ -333,7 +335,9 @@ public sealed class PileDesign
             else
             {
                 pd.Anchor = avail;
-                pd.Foot = r.Foot(dia);
+                // këmba del jashtë kafazit: pranë skajit të kokës shkurtohet që të mbetet brenda betonit (të paktën harku + 5Ø drejt)
+                double free = pd.Edge < 1e6 ? Num.Down(pd.Edge - pd.DBars / 2 - 50, 50) : double.MaxValue, least = Num.Up((dia <= 16 ? 8 : 9.5) * dia, 10);
+                pd.Foot = Math.Min(r.Foot(dia), Math.Max(free, least));
                 double lbent = Eurocode.Anchorage(dia, r.Fck, r.Fyk, bent: true);
                 if (avail + pd.Foot < lbent) pd.Warnings.Add($"Ankorimi në kokë {Num.Cm(avail)}+{Num.Cm(pd.Foot)} cm < lbd {Num.Cm(lbent)} cm: rrit h e kokës.");
             }

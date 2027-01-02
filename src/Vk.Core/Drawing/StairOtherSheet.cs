@@ -135,7 +135,7 @@ public static class StairOtherSheet
     /// <summary>Betoni i prerjes përgjatë krahut (s, z nga nisja): krahu me pllakat e skajeve; konsolet si blloqe më vete.</summary>
     static List<List<P2>> Solid(FormDesign c, double a, double b, out bool thick, out double past)
     {
-        var f = c.F; double zu = f.N * f.R, tl = f.Lower.T, tu = f.Upper.T, T = f.T, G = f.G, R = f.R, Lh = f.Lh; thick = !f.Lower.Landing && (f.Lower.Ground || tl > 1.5 * T); past = 0; var res = new List<List<P2>>();
+        var f = c.F; double zu = f.N * f.R, tl = f.Lower.T, tu = f.Upper.T, T = f.T, G = f.G, R = f.R, Lh = f.Lh; thick = f.Lower.Holds(T); past = 0; var res = new List<List<P2>>();
         List<P2> Up() { var u = new List<P2> { new(a, 0) }; for (int i = 0; i < f.N; i++) { u.Add(new(i * G, i * R)); u.Add(new(i * G, (i + 1) * R)); } u.Add(new(b, zu)); return u; }
         if (f.Form == StairForm.Konsol)
         {
@@ -160,7 +160,7 @@ public static class StairOtherSheet
     static Drawing Along(FormDesign c, int scale, string of)
     {
         var f = c.F; double k = 1.0 / scale, zu = f.N * f.R; var d = new Drawing("prerja a") { Tag = Tag(c, scale) }; P2 M(double x, double z) => new(x * k, z * k); double cut = CutW(c);
-        double deep = c.Form == StairForm.Terthore && !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * f.T) ? (f.Lower.T + 100 + 200 * f.Slope) * f.CosA * k : 14, lo = c.Sets.SelectMany(s => s.Lines).SelectMany(l => l).Min(q => Side(c, q).X), hi = c.Sets.SelectMany(s => s.Lines).SelectMany(l => l).Max(q => Side(c, q).X);
+        double deep = c.Form == StairForm.Terthore && f.Lower.Holds(f.T) ? (f.Lower.T + 100 + 200 * f.Slope) * f.CosA * k : 14, lo = c.Sets.SelectMany(s => s.Lines).SelectMany(l => l).Min(q => Side(c, q).X), hi = c.Sets.SelectMany(s => s.Lines).SelectMany(l => l).Max(q => Side(c, q).X);
         double a = f.Lower.Landing ? -f.Lower.Depth : Math.Min(-600, lo - 150), b = f.Upper.Landing ? f.Lh + f.Upper.Depth : Math.Max(f.Lh + 600, hi + 150); var solid = Solid(c, a, b, out bool thick, out double past);
         foreach (var s in solid) Fill(d, s, k); if (!f.Lower.Landing) PileSheet.Zig(d, M(a, -f.Lower.T - 60), M(a, 60)); if (!f.Upper.Landing) PileSheet.Zig(d, M(b, zu - f.Upper.T - 60), M(b, zu + 60)); if (thick) PileSheet.Zig(d, M(past, -f.Lower.T - 60), M(past, 60));
         var bars = Bars(d, c, q => Side(c, q), cut, k); var dir = new P2(f.G, f.R).Unit; var nrm = dir.Perp;

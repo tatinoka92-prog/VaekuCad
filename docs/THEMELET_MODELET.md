@@ -262,6 +262,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Spiralja:** Ø8/10/12 sipas D (≥ φ/4); në zonën kritike 2D nën kokë hapi ≤ min(8φ, 175, D0/2) në 2.5 cm; jashtë ≤ min(20φ, D, 400, 250).
 - **Unazat** Ø16/Ø20 çdo 2.5 m, distancuesit 4 copë në nivel çdo 3 m, tubat sonikë Ø50 (2 deri Ø60, 3 deri Ø120, pastaj 4).
 - **NRd** = Ac,red·fck/(γc·kf) + As·fyd me diametrin e reduktuar (EC2 2.3.4.2) dhe kf = 1.1; aftësia nga terreni jepet nga raporti gjeoteknik (RP-08) dhe krahasohet me N në shfrytëzim.
+- **Këmba te koka:** del jashtë kafazit, 15Ø; te koka e ngushtë (p.sh. 90 cm mbi Ø60) shkurtohet që të mbetet 5 cm brenda betonit, jo më pak se harku + 5Ø.
 - **Grupimi:** pilotat me të njëjtin D, gjatësi, kokë dhe armim janë një tip PLn (×n).
 
 ### Fleta K-TH e pilotave (vertikale: A2 → A1; një tip i vetëm edhe A3 kur nxë)

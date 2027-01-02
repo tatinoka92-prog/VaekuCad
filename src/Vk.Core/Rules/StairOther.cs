@@ -366,8 +366,7 @@ public static class StairOther
     static void Folded(FormDesign c, Urim r, IReadOnlyDictionary<string, string> man, List<StairPlate> cross)
     {
         var f = c.F; var ch = c.Checks; double cc = c.Cover, T = f.T, fold = 1 + f.R / f.G, ld = f.Lower.Landing ? f.Lower.Depth : 0, ud = f.Upper.Landing ? f.Upper.Depth : 0; c.PFlight = Load(r, 25 * T / 1000 * fold);
-        bool Mono(StairPlate x) => x.Landing ? x.SupportFound : !x.Missing && x.Rest.Length == 0; c.MonoLo = Mono(f.Lower); c.MonoHi = Mono(f.Upper); bool mono = c.MonoLo && c.MonoHi;
-        double a = f.Lower.Landing ? -ld - T / 2 : T / 2, b = f.Upper.Landing ? f.Lh + ud + T / 2 : f.Lh + T / 2; c.L = b - a; const int n = 200; double h = (b - a) / n;
+        double a = f.Lower.Landing ? -ld - T / 2 : T / 2, b = f.Upper.Landing ? f.Lh + ud + T / 2 : f.Lh + T / 2; c.L = b - a; c.MonoLo = f.Lower.Continues(c.L); c.MonoHi = f.Upper.Continues(c.L); bool mono = c.MonoLo && c.MonoHi; const int n = 200; double h = (b - a) / n;
         // momenti i traut të thjeshtë me dy ngarkesa: te krahu dhe te pushimi
         double[] Moment(double pf, double pl) { var w = new double[n]; double W = 0, S = 0; for (int i = 0; i < n; i++) { double s = a + (i + 0.5) * h; w[i] = (s >= 0 && s <= f.Lh + T ? pf : pl) * h / 1000; W += w[i]; S += w[i] * (s - a) / 1000; } double Rb = S / ((b - a) / 1000), Ra = W - Rb, acc = 0, am = 0; var m = new double[n + 1]; for (int i = 0; i < n; i++) { acc += w[i]; am += w[i] * (i + 0.5) * h / 1000; double x = (i + 1) * h / 1000; m[i + 1] = Ra * x - (acc * x - am); } c.VEd = Math.Max(Ra, Rb); return m; }
         double sl = 25 * T / 1000 * fold + r.StairFinish + 0.3 * r.StairLive, sp = 25 * (f.Upper.Landing ? f.Upper.T : f.Lower.T) / 1000 + r.StairFinish + 0.3 * r.StairLive; var mq = Moment(sl, sp); var mu = Moment(c.PFlight, c.PLanding); double m0 = mu.Max();
@@ -415,7 +414,7 @@ public static class StairOther
         }
         Loops("stafat e shkelësit", Enumerable.Range(0, f.N - 1).Select(i => (i * G, (i + 1) * G + T, (i + 1) * R - T, (i + 1) * R)), false, $"{f.N - 1} shkelës");
         // ngritësi i parë zbret në pllakën poshtë: te radieri ≥ lbd, te pushimi ose soleta deri te rrjeta e poshtme
-        bool deep = !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * T); double lbd = Math.Max(Num.Up(Eurocode.LbRqd(d, r.Fck, r.Fyk), 50), 300), down = deep ? Math.Min(f.Lower.T - 60, lbd + cc) : f.Lower.T;
+        bool deep = f.Lower.Holds(T); double lbd = Math.Max(Num.Up(Eurocode.LbRqd(d, r.Fck, r.Fyk), 50), 300), down = deep ? Math.Min(f.Lower.T - 60, lbd + cc) : f.Lower.T;
         Loops("stafat e ngritësit", Enumerable.Range(1, f.N - 1).Select(i => (i * G, i * G + T, i * R - T, (i + 1) * R)), true, $"{f.N - 1} ngritës"); Loops("stafat e ngritësit të parë", new[] { (0.0, T, -down, R) }, true, deep ? "ankorohet në themel" : "deri te rrjeta e pllakës");
         void End(StairPlate x, bool low)
         {
