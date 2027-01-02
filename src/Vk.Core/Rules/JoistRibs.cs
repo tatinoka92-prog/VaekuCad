@@ -28,14 +28,23 @@ public static partial class JoistDesign
     /// <summary>Brinjët e një paneli të çfarëdoshëm përgjatë <paramref name="w"/>, një çdo hap travetash.</summary>
     static List<RibLine> Lines(PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, PlanSheet.Panel pn, P2 w, double step, double rib, List<JoistTrim> trims)
     {
-        var n = w.Perp; var all = new List<RibLine>(); var wide = new List<RibLine>(); var chords = PlanSheet.Chords(pn, w, step, pn.Grid(n, step - rib, rib) + step / 2).Select(Moved).SelectMany(c => Whole(c.Item1, c.Item2)).ToList();
+        var n = w.Perp; var all = new List<RibLine>(); var wide = new List<RibLine>(); var stops = new List<P2>(); var chords = PlanSheet.Chords(pn, w, step, pn.Grid(n, step - rib, rib) + step / 2).Select(Moved).SelectMany(c => Whole(c.Item1, c.Item2)).ToList();
         // brinja që do të prekte hapjen derdhet ngjitur me buzën e saj
-        (P2, P2) Moved((P2 A, P2 B) c) => trims.SelectMany(t => t.Moves).Where(x => Math.Abs(x.Nom - c.A.Dot(n)) < 5).Select(x => x.To - x.Nom).Take(1).ToList() is { Count: 1 } by ? (c.A + n * by[0], c.B + n * by[0]) : c;
-        // boshti që kalon pak brenda buzës së një hapjeje (më pak se një qelizë): ndahet te hapja e vërtetë
+        (P2, P2) Moved((P2 A, P2 B) c) => trims.Where(t => Math.Abs(t.U.Dot(w)) > 0.9).SelectMany(t => t.Moves).Where(x => Math.Abs(x.Nom - c.A.Dot(n)) < 5).Select(x => x.To - x.Nom).Take(1).ToList() is { Count: 1 } by ? (c.A + n * by[0], c.B + n * by[0]) : c;
+        // boshti që kalon pak brenda buzës së një hapjeje (më pak se një qelizë), ose brinja që nuk zhvendoset dot dhe do t'i kishte shufrat në hapje: ndahet te hapja e vërtetë
         IEnumerable<(P2, P2)> Whole(P2 a, P2 b)
         {
-            var hs = pn.S.Holes.Where(h => h.Count >= 3 && h.Min(q => q.Dot(n)) < a.Dot(n) - 1 && h.Max(q => q.Dot(n)) > a.Dot(n) + 1).ToList(); double len = (b - a).Len; if (hs.Count == 0) { yield return (a, b); yield break; }
-            double? from = null; for (double t = 0; t <= len; t += 25) { bool open = hs.Any(h => Geo.Inside(h, a + w * t)); if (!open) from ??= t; if ((open || t + 25 > len) && from is { } f) { double to = open ? t - 25 : len; if (to - f >= 500) yield return (a + w * f, a + w * to); from = null; } }
+            var hs = pn.S.Holes.Where(h => h.Count >= 3 && h.Min(q => q.Dot(n)) < a.Dot(n) + rib / 4 - 1 && h.Max(q => q.Dot(n)) > a.Dot(n) - rib / 4 + 1).ToList(); double len = (b - a).Len; if (hs.Count == 0) { yield return (a, b); yield break; }
+            // buza e vërtetë pranë hapit t; kur vetë boshti kalon jashtë hapjes, aty brinja ndalet me dorë (shih Make)
+            bool Open(double t) => hs.Any(h => Geo.Inside(h, a + w * t) || Geo.Inside(h, a + w * t + n * (rib / 4)) || Geo.Inside(h, a + w * t - n * (rib / 4)));
+            double? Edge(double t, int dir, double reach = 30)
+            {
+                for (int i = 0; i < 4; i++) if (hs.Any(h => Geo.Inside(h, a + w * (t + dir * i * 25)))) return null;
+                double at = new[] { -rib / 4, rib / 4 }.SelectMany(o => hs.SelectMany(h => PlanSheet.RayAll(h, a - w * 100 + n * o, w).Select(q => (q - a).Dot(w)))).Where(x => Math.Abs(x - t) <= reach).Append(t).MinBy(x => x == t ? reach + 1 : Math.Abs(x - t)); stops.Add(a + w * at); return at;
+            }
+            // fusha mund të jetë ndarë që më parë te kjo hapje (qelizat): atëherë buza është pak përtej skajit të copës
+            double? from = !Open(0) && (Open(-25) || Open(-50)) ? Edge(-25, -1, 60) : null; bool was = false; double? last = !Open(len) && (Open(len + 25) || Open(len + 50)) ? Edge(len + 25, 1, 60) : null;
+            for (double t = 0; t <= len; t += 25) { bool open = Open(t); if (!open) { from ??= (was ? Edge(t - 25, -1) : null) ?? t; was = false; } if ((open || t + 25 > len) && from is { } f) { double to = open ? Edge(t, 1) ?? t - 25 : last ?? len; if (to - f >= 500) yield return (a + w * f, a + w * to); from = null; } if (open) was = true; }
         }
         // rripi i plotë mes një kanali (deri 2 m) dhe traut nuk e ndal brinjën: ajo vazhdon brenda tij deri te mbështetja
         bool Past(P2 from, P2 to)
@@ -56,14 +65,15 @@ public static partial class JoistDesign
             var (fa, fb) = PlanSheet.ClearAlong(mid, w, fl, obs) is { } e ? (e.B - e.A).Dot(w) >= 0 ? (e.A, e.B) : (e.B, e.A) : (a, b);
             // rripi i ngushtë që del nga paneli (buza pranë murit) nuk e zgjat brinjën
             if ((a - fa).Dot(w) > 400 && !Past(a, fa)) fa = a; if ((fb - b).Dot(w) > 400 && !Past(b, fb)) fb = b;
-            fa = ToSupport(obs, fa, w * -1); fb = ToSupport(obs, fb, w);
+            bool[] stop = { stops.Any(q => (q - a).Len < 1), stops.Any(q => (q - b).Len < 1) }; fa = stop[0] ? a : ToSupport(obs, fa, w * -1); fb = stop[1] ? b : ToSupport(obs, fb, w);
             // te hapja e vogël: deri te faqja e brinjës tërthore, që e mban
             JoistHead? Head(P2 f, int side) => trims.SelectMany(t => t.Heads).FirstOrDefault(h => h.Side == side && Math.Abs(h.Face - f.Dot(w)) < 150 && f.Dot(n) > h.A && f.Dot(n) < h.B && h.Cut.Any(c => Math.Abs(c.V - f.Dot(n)) < 5));
-            var heads = new[] { Head(fa, 1), Head(fb, -1) };
+            var heads = new[] { stop[0] ? null : Head(fa, 1), stop[1] ? null : Head(fb, -1) };
             if (heads[0] is { } h0) fa += w * (h0.Face + h0.Wd - fa.Dot(w)); if (heads[1] is { } h1) fb += w * (h1.Face - h1.Wd - fb.Dot(w));
             var l = new RibLine { A = fa, B = fb, Twin = twin };
             for (int k = 0; k < 2; k++)
             {
+                if (stop[k]) { l.Ends[k] = JoistEnd.Free; continue; }
                 if (heads[k] is { } hd) { l.Ends[k] = JoistEnd.Edge; l.T[k] = hd.Wd; l.Hs[k] = pn.S.H; l.Cut = true; continue; }
                 var pr = Probe(fl, obs, k == 0 ? fa : fb, k == 0 ? w * -1 : w); l.Ends[k] = pr.K; l.T[k] = pr.T; l.Hs[k] = pr.Hs;
             }

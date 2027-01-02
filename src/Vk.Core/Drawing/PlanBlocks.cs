@@ -35,11 +35,14 @@ public static partial class PlanSheet
         if (dirs.Length == 2)
         {
             int i0 = (int)Math.Floor((umin - cu) / m) - 1, i1 = (int)Math.Ceiling((umax - cu) / m) + 1;
+            // brinja që zhvendoset deri te buza e një hapjeje: blloqet e atij rreshti ngushtohen aq
+            double sign = dirs[1].Perp.Dot(u) > 0 ? 1 : -1; var alongV = trims.SelectMany(t => t.Moves).Select(x => x.To).ToList(); var alongU = Trims(pn, r, obstacles, 1).SelectMany(t => t.Moves).Select(x => x.To * sign).ToList();
+            (double A, double B) Left(double a, List<double> ribs) { double b = a + blk; foreach (double t in ribs) if (t + rib / 2 > a + 1 && t - rib / 2 < b - 1) { if (t < (a + b) / 2) a = t + rib / 2; else b = t - rib / 2; } return (a, b); }
             for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++)
             {
-                var (x0, y0) = (cu + i * m - blk / 2, cv + j * m - blk / 2);
-                if (cut.Piece(x0, x0 + blk, y0, y0 + blk, blk / 2, blk / 2, blk * blk * MinPart) is not { } b) continue;
-                list.Add(b.Poly); if (b.Whole) put.Add((i, j));
+                var (x0, x1) = Left(cu + i * m - blk / 2, alongU); var (y0, y1) = Left(cv + j * m - blk / 2, alongV);
+                if (cut.Piece(x0, x1, y0, y1, blk / 2, blk / 2, blk * blk * MinPart) is not { } b) continue;
+                list.Add(b.Poly); if (b.Whole && x1 - x0 > blk - 1 && y1 - y0 > blk - 1) put.Add((i, j));
             }
             return (list, put, u, cu, cv, true);
         }

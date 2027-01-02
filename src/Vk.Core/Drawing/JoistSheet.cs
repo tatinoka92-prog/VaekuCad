@@ -662,11 +662,8 @@ public static partial class JoistSheet
                     d.L(M(qa), M(qb), Layers.Bar);
                 }
             // kanalet: hapja, brinjët tërthore në buzë të saj dhe brinjët e dyfishta anash
-            foreach (var t in pn.Trims)
-            {
-                d.Add(new PLine(t.Hole.Select(M).ToList(), true, Layers.PlanEdge));
-                foreach (var h in t.Heads) d.L(M(h.At(h.A)), M(h.At(h.B)), Layers.Bar);
-            }
+            foreach (var h in pn.Trims.Select(t => t.Hole).Distinct()) d.Add(new PLine(h.Select(M).ToList(), true, Layers.PlanEdge));
+            foreach (var h in pn.Trims.SelectMany(t => t.Heads)) d.L(M(h.At(h.A)), M(h.At(h.B)), Layers.Bar);
             foreach (var l in pn.Lines.SelectMany(x => x).Where(l => l.Twin)) d.L(M(l.A), M(l.B), Layers.Bar);
             // drejtimi i brinjëve: shigjeta e dyfishtë
             var cc = M(pn.C);

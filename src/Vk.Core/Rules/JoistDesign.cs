@@ -399,7 +399,7 @@ public static partial class JoistDesign
         {
             var bb = Geo.BoundsOf(pn.Area.Cells).Inflate(3000);
             obs = obs.Where(o => Geo.BoundsOf(o).Overlaps(bb)).ToList();
-            if (!cross) jp.Trims.AddRange(PlanSheet.Trims(pn, r, obs));
+            for (int k = 0; k < ws.Length; k++) jp.Trims.AddRange(PlanSheet.Trims(pn, r, obs, k));
             foreach (var w in ws) if (Lines(fl, obs, pn, w, step, r.JoistRib, jp.Trims) is { Count: > 0 } ls) lines.Add((w, ls));
             for (int i = 0; i < lines.Count; i++) Tips(lines[i].L, lines[i].W, lines.Count > 1 ? lines[1 - i].L : null, step);
         }

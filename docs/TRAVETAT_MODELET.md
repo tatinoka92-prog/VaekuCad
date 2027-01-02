@@ -218,6 +218,7 @@ Shënimet:
     2Ø12 sipër, stafa të mbyllura; del në plan, në K-ST (prerja "BRINJA TËRTHORE TE HAPJA", Poz. 9 në tabelë), te kontrolli dhe në 3D. Kur brinjët anash
     dalin më të ngarkuara se brinja e zakonshme, paneli merr momentin e tyre.
   - Hapja deri 30 cm që bie brenda një blloku nuk i prek brinjët; kur bie mbi një brinjë, ajo ndahet në dy brinjë ngjitur me hapjen. Travetat e kryqëzuara: brinjët e drejtimit tjetër i mbajnë ato të prera.
+    Brinja që do të hynte te hapja vetëm me një pjesë të gjerësisë derdhet ngjitur me buzën e saj, edhe te të kryqëzuarat; kur nuk ka vend (hapje tjetër përballë), ndahet te hapja.
   - Hapja më e madhe se 2 m, ose pa brinjë të plotë a tra anash: brinja e prerë mbetet konsol derisa të vihet tra në buzë (vërejtja "shto tra").
 - **Konsolat** (ballkonet):
   - pllakë e plotë e ulur (−0.15), si sot në planin K-SP [P];

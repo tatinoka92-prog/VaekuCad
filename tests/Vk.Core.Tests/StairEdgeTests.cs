@@ -112,6 +112,31 @@ public class JoistBarsTests
         Assert.Contains(lines, x => x.Ends.Any(e => e != JoistEnd.Cont) && x.Ln < 0.8 * lines.Max(y => y.Ln));
     }
 
+    /// <summary>
+    /// Te travetat e kryqëzuara kanali që hyn pak te gjerësia e një brinje, pa e prekur boshtin e saj: brinja derdhet ngjitur me buzën, ose (kur nga ana tjetër ka një
+    /// kanal tjetër) ndahet te hapja. Në asnjë rast shufrat e brinjës nuk kalojnë nëpër hapje.
+    /// </summary>
+    [Theory, InlineData(true, 12, false), InlineData(false, 12, false), InlineData(true, 40, false), InlineData(true, 12, true), InlineData(false, 12, true)]
+    public void A_cross_joist_rib_that_would_graze_an_opening_passes_beside_it(bool alongX, double by, bool twoDucts)
+    {
+        const double l = 7000, b = 6700; SlabCase Case() => Room(l, b).SlabOf("ST 30 traveta të kryqëzuara", 300, 0, -150, -150, l + 150, -150, l + 150, b + 150, -150, b + 150);
+        var c = Case(); c.Hole(5600, 5300, 5850, 5300, 5850, 5550, 5600, 5550); var w = alongX ? new P2(1, 0) : new P2(0, 1); double At(P2 q) => alongX ? q.Y : q.X;
+        double axis = new BarDesigns(c.P, R).Joists.Single().Panels.Single().Lines.SelectMany(x => x).Where(x => Math.Abs((x.B - x.A).Unit.Dot(w)) > 0.9).Select(x => At(x.A)).Where(t => t > 2000).Min();
+        c = Case(); void Hole(double u0, double v0, double u1, double v1) { if (alongX) c.Hole(u0, v0, u1, v0, u1, v1, u0, v1); else c.Hole(v0, u0, v1, u0, v1, u1, v0, u1); }
+        Hole(1700, axis + by, 2300, axis + by + 400); if (twoDucts) Hole(1900, axis - by - 400, 2500, axis - by);
+        var s = c.P.Of(Cat.Slab).Single(); var ds = new BarDesigns(c.P, R); var f = ds.Joists.Single(); var pn = f.Panels.Single(); var holes = s.Holes.Select(h => Geo.BoundsOf(h.Select(q => q.XY))).ToList(); int n = 0;
+        foreach (var x in Bars3D.Of(ds, JoistDesign.Kind, s.Id, pn.Part)!.Value.Bars)
+        {
+            n++; for (int i = 0; i <= 200; i++) { var q = (x.A + (x.B - x.A) * (i / 200.0)).XY; Assert.False(holes.Any(h => h.Inflate(-5).Contains(q)), $"brenda hapjes: Ø{x.Dia} L={(x.B - x.A).Len:0} {q.X:0},{q.Y:0}"); }
+        }
+        Assert.True(n > 100); var mine = pn.Lines.SelectMany(x => x).Where(x => Math.Abs((x.B - x.A).Unit.Dot(w)) > 0.9).ToList(); double rib = R.JoistRib;
+        if (twoDucts) { Assert.DoesNotContain(mine, x => Math.Abs(At(x.A) - axis) < 100 && x.Ln > 0.9 * b); return; }
+        // një brinjë e plotë, me faqen te buza e kanalit; blloqet ngushtohen sipas saj
+        var moved = Assert.Single(mine, x => Math.Abs(At(x.A) - axis) < 100); Assert.Equal(axis + by - rib / 2, At(moved.A), 0); Assert.Equal(mine.Max(x => x.Ln), moved.Ln, 0); Assert.DoesNotContain(JoistEnd.Free, moved.Ends);
+        var pan = Vk.Core.Drawing.PlanSheet.Panels(f.Fl, f.Fl.Supports).Single(q => Vk.Core.Drawing.PlanSheet.IsJoist(q.S.Kind)); var blocks = Vk.Core.Drawing.PlanSheet.Blocks(pan, R, f.Fl.Supports).List; Assert.NotEmpty(blocks); var side = w.Perp;
+        for (int i = 1; i < 60; i++) foreach (double o in new[] { -rib / 2 + 3, 0, rib / 2 - 3 }) { var q = moved.A + (moved.B - moved.A) * (i / 60.0) + side * o; Assert.DoesNotContain(blocks, z => Geo.Inside(z, q)); }
+    }
+
     static (SlabCase C, JoistFloor F, JoistPanel P) Duct(double l, double b, double x, double y, double w, double h, string type = "ST 30 traveta një drejtim")
     {
         var c = Room(l, b).SlabOf(type, 300, 0, -150, -150, l + 150, -150, l + 150, b + 150, -150, b + 150); c.Hole(x, y, x + w, y, x + w, y + h, x, y + h);

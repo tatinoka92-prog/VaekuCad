@@ -35,6 +35,8 @@ internal sealed class JoistHead
 internal sealed class JoistTrim
 {
     public IReadOnlyList<P2> Hole { get; init; } = null!;
+    /// <summary>Drejtimi i brinjëve të cilave u përket (te të kryqëzuarat janë dy).</summary>
+    public P2 U { get; init; }
     public double U0 { get; init; }
     public double U1 { get; init; }
     public double V0 { get; init; }
@@ -57,13 +59,14 @@ public static partial class PlanSheet
     /// <summary>
     /// Travetat në një drejtim rreth hapjeve deri 2 m (docs/TRAVETAT_MODELET.md): brinjët e prera mbështeten te një brinjë tërthore në buzë të hapjes,
     /// ajo te brinjët anash, që dyfishohen. Kur anash s'ka as brinjë të plotë as tra, ose kur brinja e prerë nuk mbështetet as në anën tjetër, hapja
-    /// mbetet pa këtë zgjidhje dhe brinjët llogariten si konsola.
+    /// mbetet pa këtë zgjidhje dhe brinjët llogariten si konsola. Te travetat e kryqëzuara, për drejtimin <paramref name="dir"/>, vetëm zhvendosja e brinjës
+    /// që do të hynte te hapja me një pjesë të gjerësisë: brinjët e prera i mbajnë ato të drejtimit tjetër.
     /// </summary>
-    internal static List<JoistTrim> Trims(Panel pn, Urim r, IEnumerable<IReadOnlyList<P2>> obstacles)
+    internal static List<JoistTrim> Trims(Panel pn, Urim r, IEnumerable<IReadOnlyList<P2>> obstacles, int dir = 0)
     {
         var res = new List<JoistTrim>();
-        if (pn.S.Kind != SlabKind.JoistOne || pn.Rect is not null || pn.Area.Cells.Count == 0 || pn.S.Holes.Count == 0) return res;
-        var u = JoistDirs(pn)[0]; var v = u.Perp; double rib = r.JoistRib, m = rib + r.JoistBlock, wd = r.JoistPrecast ? rib : r.JoistDistWidth, g = pn.Area.G;
+        bool cross = pn.S.Kind == SlabKind.JoistCross; if (pn.S.Kind != SlabKind.JoistOne && !cross || pn.Rect is not null || pn.Area.Cells.Count == 0 || pn.S.Holes.Count == 0) return res;
+        var ds = JoistDirs(pn); if (dir >= ds.Length) return res; var u = ds[dir]; var v = u.Perp; double rib = r.JoistRib, m = rib + r.JoistBlock, wd = r.JoistPrecast ? rib : r.JoistDistWidth, g = pn.Area.G;
         double ax = pn.Grid(v, r.JoistBlock, rib) + m / 2, umin = pn.Area.Cells.Min(q => q.Dot(u)) - g, umax = pn.Area.Cells.Max(q => q.Dot(u)) + g, vmin = pn.Area.Cells.Min(q => q.Dot(v)) - g, vmax = pn.Area.Cells.Max(q => q.Dot(v)) + g;
         var bb = Geo.BoundsOf(pn.Area.Cells).Inflate(1500); var near = obstacles.Where(o => o.Count >= 3).Select(o => (P: o, B: Geo.BoundsOf(o))).Where(o => o.B.Overlaps(bb)).ToList();
         var holes = pn.S.Holes.Where(h => h.Count >= 3).ToList(); const double st = 25;
@@ -90,7 +93,7 @@ public static partial class PlanSheet
             bool small = InBlock(u1 - u0, v1 - v0, r.JoistBlock); if (u1 < umin || u0 > umax || v1 < vmin || v0 > vmax) continue;
             var cut = new List<double>(); for (double a = ax + Math.Ceiling((v0 + 1 - ax) / m) * m; a < v1 - 1; a += m) if (a > vmin && a < vmax) cut.Add(a);
             bool big = v1 - v0 > TrimMost || cut.Count > TrimRibs;
-            var tr = new JoistTrim { Hole = h, U0 = u0, U1 = u1, V0 = v0, V1 = v1 };
+            var tr = new JoistTrim { Hole = h, U = u, U0 = u0, U1 = u1, V0 = v0, V1 = v1 };
             // brinja e plotë nga mbështetja në mbështetje, me gjithë gjerësinë jashtë çdo hapjeje
             bool Full(double x) => new[] { -rib / 2 + 5, 0, rib / 2 - 5 }.All(o => { var z = u * ((u0 + u1) / 2) + v * (x + o); return Reach(z, u, umax - umin + 500) is { Hole: < 0 } && Reach(z, u * -1, umax - umin + 500) is { Hole: < 0 }; });
             // vendi i ri i brinjës e lë atë mes të njëjtave mbështetje (ose të njëjtës hapje tjetër) si i pari
@@ -102,6 +105,7 @@ public static partial class PlanSheet
             // brinja anash që do të hynte te hapja me një pjesë të gjerësisë derdhet ngjitur me buzën, edhe kur hapja nuk pret asnjë brinjë
             double Side(int k) => ax + (k == 0 ? Math.Floor((v0 + 1 - ax) / m) : Math.Ceiling((v1 - 1 - ax) / m)) * m;
             for (int k = 0; k < 2; k++) { double sg = k == 0 ? -1 : 1, e = k == 0 ? v0 : v1, side = Side(k); if ((side - e) * sg < rib / 2 && !Sup(u * ((u0 + u1) / 2) + v * (e + sg * rib / 2)) && (Full(e + sg * rib / 2) || Same(e + sg * rib / 2, side + 2 * sg))) tr.Moves.Add((side, e + sg * rib / 2)); }
+            if (cross) { if (pass == 0 && tr.Moves.Count > 0) { res.Add(tr); of[tr] = holes.IndexOf(h); } continue; }
             if (pass == 0) { moves.AddRange(tr.Moves); if (!(small && cut.Count == 1)) continue; }
             // hapja e vogël mbi një brinjë: brinja ndahet në dy, ngjitur me hapjen nga të dyja anët
             if (small && cut.Count == 1)
