@@ -2018,6 +2018,15 @@ public static partial class PlanSheet
                 if (cost < 0.1) break;
                 }
                 var spot = pick!.Value;
+                // ende mbi një shkrim tjetër (trau i shkurtër mes rombeve): vendi i lirë më i afërt, hap pas hapi pranë traut
+                if (words.Any(o => o.Overlaps(spot.B, 0)))
+                {
+                    h = TightText * hz; tw = TextMetrics.Width(t, h); double from = b.W / 2 * k + 0.7, free = Math.Max(0, b.Ln * k / 2 - tw / 2) + 4;
+                    (P2 At, Box B) Step(double far, double along) { var at = mid + u * along + n * far - (far < 0 ? n * h : default); var tb = Box.Empty; new Text(at, h, t, Layers.Text, HA.Center, VA.Bottom, rot).Extend(ref tb); return (at, tb); }
+                    var near = Enumerable.Range(0, 15).SelectMany(i => Enumerable.Range(-(int)free, 2 * (int)free + 1).SelectMany(j => new[] { 1, -1 }.Select(side => (S: Step(side * (from + i * 0.5), j), C: i * 0.5 + Math.Abs(j) * 0.7))))
+                                         .Where(x => !words.Any(o => o.Overlaps(x.S.B, 0)) && !x.S.B.Overlaps(stairs, 0)).OrderBy(x => x.C + 2 * occupied.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.S.B.MaxX) - Math.Max(o.MinX, x.S.B.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.S.B.MaxY) - Math.Max(o.MinY, x.S.B.MinY)))).Select(x => ((P2 At, Box B)?)x.S).FirstOrDefault();
+                    if (near is { } ok) spot = (ok.At, h, t, ok.B, 0);
+                }
                 d.T(spot.At, spot.H, spot.T, Layers.Text, HA.Center, VA.Bottom, rot);
                 Tag(d.Items.Count - 1, PlanNotes.Beam, b.Id.Length > 0 ? $"{b.Id}|{b.Label}" : $"{lev}|{b.Label}", mid, dir: u, shape: new[] { Ms(b.Poly) });
                 occupied.Add(spot.B);
