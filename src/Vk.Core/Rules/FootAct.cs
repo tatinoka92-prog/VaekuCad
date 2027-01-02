@@ -13,6 +13,20 @@ public sealed record FootAct(string Combo, bool Seismic, bool Service, double N,
     /// <summary>Shenja e Mh dhe Sh është e vërtetuar nga era; përndryshe provohen të dyja.</summary>
     public bool Sure { get; init; }
     public FootAct Swapped() => this with { Mb = Mh, Mh = Mb, Sb = Sh, Sh = Sb, MbE = MhE, MhE = MbE, SbE = ShE, ShE = SbE };
+    /// <summary>Pjesa që i takon këtij themeli, kur kolona e qoshes ndahet mes disa prej tyre.</summary>
+    public FootAct Part(double k) => k == 1 ? this : this with { N = N * k, Mb = Mb * k, Mh = Mh * k, Sb = Sb * k, Sh = Sh * k, NE = NE * k, MbE = MbE * k, MhE = MhE * k, SbE = SbE * k, ShE = ShE * k };
+}
+
+/// <summary>Një trup mbi themel me veprimet e këmbës së tij: kolonë (b sipas <paramref name="Angle"/>) ose copë muri (b përgjatë aksit).</summary>
+/// <param name="At">Mesi i tij në plan (mm, koordinata të projektit).</param>
+/// <param name="Column">Kolona: për γRd·Ω nga armimi i saj; null te muret, që e kanë gjithmonë themelin e përbashkët.</param>
+public sealed record FootBody(P2 At, double Angle, List<FootAct> Acts, Element? Column = null)
+{
+    /// <summary>Gjatësia e copës së murit (mm) dhe muri i saj.</summary>
+    public double Len { get; init; }
+    public Element? Wall { get; init; }
+    /// <summary>Momenti më i madh jashtë rrafshit të murit (kNm): nuk i jepet themelit, e mbajnë pllaka e dyshemesë ose trarët lidhës.</summary>
+    public double Out { get; init; }
 }
 
 /// <summary>Një gjendje e plotë e themelit: N dhe momenti te fundi i tij për çdo kolonë (M.X e zhvendos forcën drejt +u, M.Y drejt +v).</summary>
@@ -40,19 +54,26 @@ public static class FootStates
     /// <param name="over">γRd·Ω e dhënë (radieri: i përbashkët edhe kur shihet një kolonë); null: sipas themelit.</param>
     public static (List<FootState> Last, List<FootState> Serve) Of(IReadOnlyList<Element> cols, IReadOnlyList<P2> at, P2 u, double depth, Urim r, double? over = null)
     {
-        var last = new List<FootState>(); var serve = new List<FootState>(); if (r.FootMoment == 0 || cols.Count == 0 || cols.Any(c => c.Req?.Feet is not { Count: > 0 })) return (last, serve);
-        int n = cols.Count, m = cols.Min(c => c.Req!.Feet!.Count); double h = depth / 1000; var mid = new P2(at.Average(q => q.X), at.Average(q => q.Y)); var v = u.Perp;
-        var ax = cols.Select(c => { var b = new P2(Math.Cos(c.Angle), Math.Sin(c.Angle)); var p = b.Perp; return (Bu: b.Dot(u), Bv: b.Dot(v), Hu: p.Dot(u), Hv: p.Dot(v)); }).ToArray(); var cap = cols.Select(c => new FootHinge(c, r)).ToArray();
+        if (r.FootMoment == 0 || cols.Count == 0 || cols.Any(c => c.Req?.Feet is not { Count: > 0 })) return (new(), new());
+        return Of(cols.Select(c => new FootBody(default, c.Angle, c.Req!.Feet!, c)).ToList(), at, u, depth, r, over);
+    }
+
+    /// <summary>E njëjta gjë për kolona dhe mure bashkë; veprimet e tyre duhet të kenë të njëjtën radhë kombinimesh.</summary>
+    public static (List<FootState> Last, List<FootState> Serve) Of(IReadOnlyList<FootBody> cols, IReadOnlyList<P2> at, P2 u, double depth, Urim r, double? over = null)
+    {
+        var last = new List<FootState>(); var serve = new List<FootState>(); if (cols.Count == 0) return (last, serve);
+        int n = cols.Count, m = cols.Min(c => c.Acts.Count); double h = depth / 1000; var mid = new P2(at.Average(q => q.X), at.Average(q => q.Y)); var v = u.Perp;
+        var ax = cols.Select(c => { var b = new P2(Math.Cos(c.Angle), Math.Sin(c.Angle)); var p = b.Perp; return (Bu: b.Dot(u), Bv: b.Dot(v), Hu: p.Dot(u), Hv: p.Dot(v)); }).ToArray(); var cap = cols.Select(c => c.Column is { } k ? new FootHinge(k, r) : null).ToArray();
         for (int k = 0; k < m; k++)
         {
-            var acts = cols.Select(c => c.Req!.Feet![k]).ToArray(); var a0 = acts[0]; var to = a0.Service ? serve : last;
+            var acts = cols.Select(c => c.Acts[k]).ToArray(); var a0 = acts[0]; var to = a0.Service ? serve : last;
             // shenja e momentit sipas h varet nga marrëveshja e MIDAS-it për boshtin z: kur era nuk e tregon, provohen të dyja
             foreach (int t in !acts.All(a => a.Sure) && acts.Any(a => Math.Abs(a.Mh + a.Sh * h) > 0.5) ? new[] { 1, -1 } : new[] { 1 })
             {
                 P2 G(int i) { var a = acts[i]; double mb = a.Mb + a.Sb * h, mh = t * (a.Mh + a.Sh * h); return new(mb * ax[i].Bu + mh * ax[i].Hu, mb * ax[i].Bv + mh * ax[i].Hv); }
                 P2 Side(int i) { var a = acts[i]; return new(a.Sb * ax[i].Bu + t * a.Sh * ax[i].Hu, a.Sb * ax[i].Bv + t * a.Sh * ax[i].Hv); } var gh = Enumerable.Range(0, n).Select(Side).Aggregate(new P2(0, 0), (x, y) => x + y);
                 var gn = acts.Select(a => a.N).ToArray(); var gm = Enumerable.Range(0, n).Select(G).ToArray(); if (!a0.Seismic) { to.Add(new(a0.Combo, false, gn, gm, 1) { H = gh }); continue; }
-                var f = acts.Select((a, i) => a.Service || r.SpectrumQ <= 1.5 ? 1 : over ?? (n > 1 ? Common : cap[i].Over(a))).ToArray();
+                var f = acts.Select((a, i) => a.Service || r.SpectrumQ <= 1.5 ? 1 : over ?? (n > 1 ? Common : cap[i]?.Over(a) ?? Common)).ToArray();
                 P2 E(int i) { var a = acts[i]; double mb = a.MbE + a.SbE * h, mh = a.MhE + a.ShE * h; return new P2(mb * Math.Abs(ax[i].Bu) + mh * Math.Abs(ax[i].Hu), mb * Math.Abs(ax[i].Bv) + mh * Math.Abs(ax[i].Hv)) * f[i]; }
                 var em = Enumerable.Range(0, n).Select(E).ToArray(); var eh = Enumerable.Range(0, n).Select(i => new P2(acts[i].SbE * Math.Abs(ax[i].Bu) + acts[i].ShE * Math.Abs(ax[i].Hu), acts[i].SbE * Math.Abs(ax[i].Bv) + acts[i].ShE * Math.Abs(ax[i].Hv)) * f[i]).Aggregate(new P2(0, 0), (x, y) => x + y);
                 foreach (int su in new[] { 1, -1 })

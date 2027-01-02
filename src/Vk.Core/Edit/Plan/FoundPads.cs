@@ -227,19 +227,22 @@ public static partial class FoundDraw
         foreach (var g in cores.Where(g => g.Any(walls.Contains))) { inCore.UnionWith(g); if (g.All(w => Under(p, (w.P1.XY + w.P2.XY) / 2, z) is null)) { var c = CorePlate(p, r, n, g, s, z); if (Feet(p, z).Any(k => !c.On.Contains(k) && Geo.Inside(c.Poly, Base(k).XY)) || Plates(p).Any(f => Touch(c.Poly, f.Outline.Select(q => q.XY).ToList()))) c = With(c, false, "pllaka e kafazit arrin te një themel tjetër: këtu duhet radier"); res.Add(c); taken.Add(c.Poly); } }
         foreach (var w in walls.Where(w => CurveAxis.Of(w) is null && !inCore.Contains(w)).OrderByDescending(w => w.PlanLength))
         {
-            P2 a = w.P1.XY, b = w.P2.XY, u = (b - a).Unit; double len = (b - a).Len; if (len < 300) continue; var cs = WallCols(p, w, z); var part = cs.ToDictionary(x => x.C, x => x.Share); double nm = (n[w].N + cs.Sum(x => n[x.C].N * x.Share)) / (len / 1000), h = s.H > 0 ? s.H : Math.Max(400, Math.Min(r.FootMinH, 500)), g = r.SoilWeight * Math.Max(0, r.GroundLevel - z) / 1000;
-            double bw = s.B > 0 ? s.B : Math.Min(MaxStrip, Up(Math.Max(Math.Max(w.B + 300, 2 * cs.SelectMany(x => Beams.ColumnFootprint(x.C)).Select(q => Math.Abs((q - a).Dot(u.Perp)) + Gap).DefaultIfEmpty(0).Max()), nm / Math.Max(20, r.SoilAllow - 25 * h / 1000 - g) * 1000), PadStep)); FootingDesign? fd = null; List<P2> poly = new();
-            for (int i = 0; i < 60; i++)
+            P2 a = w.P1.XY, b = w.P2.XY, u = (b - a).Unit; double len = (b - a).Len; if (len < 300) continue; // kolona e qoshes bie mbi shiritin që e ka nën vete (i pari shkon deri jashtë); gjysma vetëm kur e kanë të dy, si te kontrolli
+            var cs = WallCols(p, w, z).Select(x => (x.C, Share: 1.0 / (1 + taken.Count(t => Geo.Inside(t, Base(x.C).XY))))).ToList(); var part = cs.ToDictionary(x => x.C, x => x.Share); double nm = (n[w].N + cs.Sum(x => n[x.C].N * x.Share)) / (len / 1000), h = s.H > 0 ? s.H : Math.Max(400, Math.Min(r.FootMinH, 500)), g = r.SoilWeight * Math.Max(0, r.GroundLevel - z) / 1000;
+            double bw = s.B > 0 ? s.B : Math.Min(MaxStrip, Up(Math.Max(Math.Max(w.B + 300, 2 * cs.SelectMany(x => Beams.ColumnFootprint(x.C)).Select(q => Math.Abs((q - a).Dot(u.Perp)) + Gap).DefaultIfEmpty(0).Max()), nm / Math.Max(20, r.SoilAllow - 25 * h / 1000 - g) * 1000), PadStep)); FootingDesign? fd = null; List<P2> poly = new(); double ext = 0;
+            for (int i = 0; i < 90; i++)
             {
-                poly = Line(bw); fd = Footings.Run(Trial(p, r, n, cs.Select(x => x.C).Prepend(w), new[] { Plate("prova", "THEMEL SHIRIT", poly, h, z) }, e => part.GetValueOrDefault(e, 1)), r).Strips.FirstOrDefault(); if (fd is null || !fd.Fail) break;
+                poly = Line(bw, ext); fd = Footings.Run(Trial(p, r, n, cs.Select(x => x.C).Prepend(w), new[] { Plate("prova", "THEMEL SHIRIT", poly, h, z) }, e => part.GetValueOrDefault(e, 1)), r).Strips.FirstOrDefault(); if (fd is null || !fd.Fail) break;
+                // momenti i murit e përmbys: shiriti zgjatet përtej tij, aq sa e mban lartësia (45°)
+                if (fd.Turn.Length > 0) { if (ext < h) ext = h; else if (s.H <= 0 && h < MaxPadH) ext = h += PadStep; else break; continue; }
                 if (fd.SigmaSls > fd.SigmaAllow + 0.5) { if (s.B > 0 || bw >= MaxStrip) break; bw += PadStep; } else if (s.H <= 0 && h < MaxPadH) h += PadStep; else break;
             }
-            res.Add(new PadPlan { On = cs.Select(x => x.C).Prepend(w).ToList(), Poly = poly, B = bw, L = len, H = h, N = nm, Midas = n[w].Midas, Sigma = fd?.SigmaSls ?? 0, Allow = r.SoilAllow, Shear = fd?.VRatio ?? 0, Ok = fd is { Fail: false }, Why = fd is null ? "shiriti nuk u llogarit" : fd.Fail ? Reason(fd) + (s.B <= 0 && bw >= MaxStrip ? ": këtu duhet radier" : "") : "", Strip = true }); taken.Add(poly);
+            nm = (n[w].N + cs.Where(x => Geo.Inside(poly, Base(x.C).XY)).Sum(x => n[x.C].N * x.Share)) / (len / 1000); var other = all.FirstOrDefault(o => o != w && Geo.Inside(poly, (o.P1.XY + o.P2.XY) / 2)); res.Add(new PadPlan { On = cs.Select(x => x.C).Prepend(w).ToList(), Poly = poly, B = bw, L = len, H = h, N = nm, Midas = n[w].Midas, Sigma = fd?.SigmaSls ?? 0, Allow = r.SoilAllow, Shear = fd?.VRatio ?? 0, Ok = fd is { Fail: false } && other is null, Why = other is not null ? $"shiriti {Num.Cm(bw)} cm zë edhe murin {(other.Mark.Length > 0 ? other.Mark : other.Id)}: bëj një pllakë të përbashkët" : fd is null ? "shiriti nuk u llogarit" : fd.Fail ? (fd.Turn.Length > 0 ? $"përmbyset ({fd.Turn}): këtu duhet radier" : Reason(fd)) + (fd.Turn.Length == 0 && s.B <= 0 && bw >= MaxStrip ? ": këtu duhet radier" : "") : "", Strip = true }); taken.Add(poly);
 
-            List<P2> Line(double width)
+            List<P2> Line(double width, double end)
             {
                 // skaji i lirë del sa dalja anash; te qosha deri te faqja e jashtme e shiritit tjetër, por jo mbi një shirit që është aty
-                double over = (width - w.B) / 2, t0 = -Math.Max(over, Past(p, w, a, u * -1, z, width / 2)), t1 = len + Math.Max(over, Past(p, w, b, u, z, width / 2));
+                double over = Math.Max((width - w.B) / 2, end), t0 = -Math.Max(over, Past(p, w, a, u * -1, z, width / 2)), t1 = len + Math.Max(over, Past(p, w, b, u, z, width / 2));
                 foreach (var o in taken) { var ts = o.Select(q => (q - a).Dot(u)).ToList(); var vs = o.Select(q => (q - a).Dot(u.Perp)).ToList(); if (vs.Min() > width / 2 - 1 || vs.Max() < -width / 2 + 1) continue; if (ts.Min() < 1 && ts.Max() > t0 && ts.Max() < len / 2) t0 = ts.Max(); if (ts.Max() > len - 1 && ts.Min() < t1 && ts.Min() > len / 2) t1 = ts.Min(); }
                 var v = u.Perp * (width / 2); P2 x = a + u * t0, y = a + u * t1; return new() { x - v, y - v, y + v, x + v };
             }

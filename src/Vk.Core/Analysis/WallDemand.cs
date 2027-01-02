@@ -61,11 +61,13 @@ public static class WallDemand
     /// <summary>Një nyje e një pllake: vendi i saj, vendi ku forca e saj lexohet si sforcim (h/3 brenda pllakës) dhe gjatësia që i takon (h/2).</summary>
     readonly record struct Spot(WallForces F, int I, double U, double X, double W, int Dir, P2 At, double K = 1);
 
-    static IEnumerable<Spot> Spots(WallStack s, WallForces w)
+    static IEnumerable<Spot> Spots(WallStack s, WallForces w) => Spots(q => s.Local(q).X, w);
+
+    static IEnumerable<Spot> Spots(Func<P2, double> along, WallForces w)
     {
         for (int i = 0; i < w.Plates; i++)
         {
-            var a = new P2(w.X[4 * i], w.X[4 * i + 1]); var b = new P2(w.X[4 * i + 2], w.X[4 * i + 3]); double ua = s.Local(a).X, ub = s.Local(b).X, h = Math.Abs(ub - ua); if (h < 1) continue; int d = ub > ua ? 1 : -1;
+            var a = new P2(w.X[4 * i], w.X[4 * i + 1]); var b = new P2(w.X[4 * i + 2], w.X[4 * i + 3]); double ua = along(a), ub = along(b), h = Math.Abs(ub - ua); if (h < 1) continue; int d = ub > ua ? 1 : -1;
             yield return new(w, 2 * i, ua, ua + (ub - ua) / 3, h / 2, d, a + (b - a) / 3); yield return new(w, 2 * i + 1, ub, ub - (ub - ua) / 3, h / 2, d, b - (b - a) / 3);
         }
     }
@@ -330,6 +332,46 @@ public static class WallDemand
         if (l.Count == 0) return null; double sign = f.WallSign; var stat = Enumerable.Range(0, f.Cases.Count).Select(i => sign * l.Sum(q => q.K * q.F.F[i][q.I * WallForces.Comp])).ToArray(); var n = Quake(l, f);
         double G(MidasForces.Mix m) => m.Static.Select((k, i) => k * stat[i]).Sum(); double E(MidasForces.Mix m) => m.Quake.Select((k, i) => Math.Abs(k) * n[i]).Sum(); var serve = f.Mixed("SGJP");
         return (f.Mixes.Max(m => G(m) + over * E(m)), f.Mixes.Where(m => !m.Seismic).Select(G).DefaultIfEmpty(f.Mixes.Max(G)).Max(), serve.Count > 0 ? serve.Max(G) : f.Mixes.Max(G) / 1.4);
+    }
+
+    /// <summary>
+    /// Këmba e mureve mbi themel, për çdo kombinim të gjendjes së fundit dhe të shfrytëzimit (e njëjta radhë si te kolonat, <see cref="ForceDesign"/>): një
+    /// trup për çdo copë pa hapje, të ndarë kur kalon <paramref name="most"/> mm. Null kur ndonjë mur nuk ka forca nga MIDAS.
+    /// </summary>
+    public static List<FootBody>? Feet(VkProject p, IReadOnlyList<Element> walls, double most)
+    {
+        if (p.Results is not { Walls.Count: > 0 } f || f.Mixes.Count == 0 || walls.Count == 0) return null; ForceDesign.Second? second = null; var res = new List<FootBody>();
+        // mbahet mend te rezultatet: provat e përmasave (një projekt i vogël me murin dhe themelin) marrin po ato forca si projekti i plotë
+        foreach (var w in walls) { if (f.Memo(FormattableString.Invariant($"këmba|{w.Id}|{w.P1.X:0}|{w.P1.Y:0}|{w.P2.X:0}|{w.P2.Y:0}|{most:0}"), () => new Lazy<List<FootBody>?>(() => Feet(f, second ??= new(p, f), w, most))).Value is not { } one) return null; res.AddRange(one); }
+        return res;
+    }
+
+    static List<FootBody>? Feet(MidasForces f, ForceDesign.Second up, Element w, double most)
+    {
+        var serve = f.Mixed("SGJP"); double sign = f.WallSign; var rs = f.Types.Select(t => t == "RS").ToArray(); var res = new List<FootBody>();
+        {
+            if (!f.Walls.TryGetValue(w.Id, out var cuts) || cuts.Where(c => !c.Top).ToList() is not { Count: > 0 } low) return null; double z = low.Min(c => c.Z); P2 o = w.P1.XY, u = (w.P2.XY - o).Unit;
+            var all = low.Where(c => c.Z < z + 20).SelectMany(c => Spots(q => (q - o).Dot(u), c)).GroupBy(q => (q.F, q.I / 2)).OrderBy(g => g.Min(q => q.U)).SelectMany(g => g).ToList(); if (all.Count == 0) return null;
+            var runs = new List<List<Spot>>(); double end = double.MinValue; foreach (var q in all.Chunk(2)) { if (runs.Count == 0 || q.Min(x => x.U) > end + 80) runs.Add(new()); runs[^1].AddRange(q); end = Math.Max(end, q.Max(x => x.U)); }
+            var mix = up.Wall(Math.Max(w.P1.Z, w.P2.Z) + Math.Max(0, w.H)); foreach (var run in runs)
+            {
+                double a = run.Min(q => q.U), b = run.Max(q => q.U); int k = (int)Math.Ceiling((b - a) / most - 1e-6);
+                // copat e murit të gjatë ndahen mes pllakave, jo brenda tyre
+                foreach (var part in run.GroupBy(q => (q.F, q.I / 2)).GroupBy(g => Math.Clamp((int)((g.Average(q => q.U) - a) / (b - a) * k), 0, Math.Max(0, k - 1))).Select(g => g.SelectMany(q => q).ToList()))
+                {
+                    double x0 = part.Min(q => q.U), x1 = part.Max(q => q.U), mid = (x0 + x1) / 2, big = 0; var sum = Enumerable.Range(0, f.Cases.Count).Select(c => Sum(part, c, rs[c], sign, mid)).ToArray(); var acts = new List<FootAct>(); static double R(double v) => Math.Round(v, 3);
+                    foreach (var (c, sls) in mix.Select(c => (c, false)).Concat(serve.Select(c => (c, true))))
+                    {
+                        double G(Func<(double N, double M, double V, double O), double> of) { double v = 0; for (int i = 0; i < sum.Length; i++) if (c.Static[i] != 0) v += c.Static[i] * of(sum[i]); return v; }
+                        double E(Func<(double N, double M, double V, double O), double> of) { double v = 0; for (int i = 0; i < sum.Length; i++) if (c.Quake[i] != 0) v += Math.Abs(c.Quake[i] * of(sum[i])); return v; }
+                        // V është ajo që themeli i jep murit: mbi themel vepron me shenjë të kundërt dhe e rrit momentin me thellësinë
+                        acts.Add(new(c.Name, c.Seismic, sls, R(G(x => x.N)), R(G(x => x.M)), 0, R(-G(x => x.V)), 0, R(E(x => x.N)), R(E(x => x.M)), 0, R(E(x => x.V)), 0) { Sure = true }); if (!sls) big = Math.Max(big, Math.Abs(G(x => x.O)));
+                    }
+                    res.Add(new(o + u * mid, Math.Atan2(u.Y, u.X), acts) { Len = x1 - x0, Wall = w, Out = big });
+                }
+            }
+        }
+        return res;
     }
 
     /// <summary>N e çdo rasti tërmeti (pa shenjë) për disa nyje bashkë; te spektri vlerat e nyjeve nuk mblidhen verbërisht, sepse një pjesë mbyllet mes tyre.</summary>

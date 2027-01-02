@@ -365,7 +365,7 @@ public static class Footings
             var g = strips.FirstOrDefault(x => x.Matches(s));
             if (g is null) { strips.Add(s); continue; }
             g.Ids.AddRange(s.Ids); g.Length += s.Length; g.WallMarks.AddRange(s.WallMarks.Where(m => !g.WallMarks.Contains(m)));
-            g.NEd = Math.Max(g.NEd, s.NEd); g.SigmaSls = Math.Max(g.SigmaSls, s.SigmaSls); g.VRatio = Math.Max(g.VRatio, s.VRatio); g.Fail |= s.Fail;
+            g.NEd = Math.Max(g.NEd, s.NEd); g.SigmaSls = Math.Max(g.SigmaSls, s.SigmaSls); g.VRatio = Math.Max(g.VRatio, s.VRatio); g.Fail |= s.Fail; if (g.Turn.Length == 0) g.Turn = s.Turn;
             foreach (var w in s.Warnings) if (!g.Warnings.Contains(w)) g.Warnings.Add(w);
         }
         for (int i = 0; i < strips.Count; i++)
@@ -1055,6 +1055,8 @@ public static class Footings
         var o = Geo.Centroid(poly);
         P2 L(P2 g) => new((g - o).Dot(u), (g - o).Dot(u.Perp));
         var ws = p.Of(Cat.Wall).Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - top) <= 200 && Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2)).ToList();
+        // shiriti i gjerë nën një mur të shkurtër: gjatësia e tij është ajo e murit, edhe kur brinja tjetër është më e gjatë
+        if (ws.MaxBy(w => w.PlanLength) is { } wl && Math.Abs((wl.P2.XY - wl.P1.XY).Unit.Dot(u)) < 0.7) u = u.Perp.Canon;
         // krahu i trarëve të themelit: brinja në vend të murit; pllaka në formë skare llogaritet te krahu më i rëndë
         var ribs = p.Elements.Where(x => IsRib(x) && x.Ground?.Flange == f.Id).ToList();
         var rib = ribs.OrderByDescending(x => x.Ground!.SigmaMax * Math.Pow(x.Ground.Bf - x.B, 2)).FirstOrDefault();
@@ -1096,6 +1098,7 @@ public static class Footings
         fd.NServe = (ws.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + cs.Sum(k => (k.Req?.Serve(r.SlsFactor) ?? 0) * Share(k))) / Math.Max(lw / 1000, 0.1); fd.Served = ws.Concat(cs).Any(e => e.Req is { NSls: > 0 });
         if (nc > 0) fd.Checks.Add($"{cs.Count} kolona mbi mur ({string.Join(", ", cs.Select(k => k.Mark).Where(m => m.Length > 0).Distinct().Take(4))}): N = {nc:0} kN shpërndahet nga muri në gjithë gjatësinë.");
         fd.G = 25 * B / 1000 * h / 1000 + r.SoilWeight * (B - fd.WallT) / 1000 * Math.Max(0, r.GroundLevel - top) / 1000;
+        var base_ = rib is null ? StripBodies(p, ws, cs.Select(k => (k, Share(k))).ToList(), r) : null; StripSoil? act = null;
         if (rib is { Ground: { } g2 })
         {
             // presioni më i madh nën tra (toka elastike), si ngarkesë për metër
@@ -1112,6 +1115,10 @@ public static class Footings
                 if (worst.Any(x => x.VEd > x.VRdMax)) { fd.Warnings.Add($"Trau i themelit: VEd = {worst.Max(x => x.VEd):0} > VRd,max = {worst.Min(x => x.VRdMax):0} kN – rrit bw."); fd.Fail = true; }
             }
         }
+        else if (base_ is not null && Spread(fd, base_, L, r) is { } got)
+        {
+            act = got; nm = got.N; fd.NServe = got.Serve; fd.Served = true;
+        }
         else if (nm <= 0)
         {
             fd.NKnown = false;
@@ -1122,11 +1129,16 @@ public static class Footings
         fd.SigmaAllow = r.SoilAllow;
         double e = fd.WallV;
         double bEff = Math.Max(B - 2 * Math.Abs(e), 0.25 * B);
-        fd.SigmaSls = (fd.NServe + fd.G) / (bEff / 1000);
-        fd.SigmaEd = nm / (bEff / 1000);
+        fd.SigmaSls = act?.Sigma ?? (fd.NServe + fd.G) / (bEff / 1000);
+        fd.SigmaEd = act?.Ed ?? nm / (bEff / 1000);
         bool okS = fd.SigmaSls <= r.SoilAllow + 0.5;
-        fd.Checks.Add($"Toka: σ = ({(fd.Served ? "nk" : "n/" + Num.F(r.SlsFactor, "0.00"))} + g)/B' = {fd.SigmaSls:0} kN/m² " + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m² ({(fd.Served ? $"nk = {fd.NServe:0}" : $"n = {nm:0}")} kN/m).");
-        if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej: rrit gjerësinë."); fd.Fail = true; }
+        if (act is not null)
+        {
+            fd.Checks.RemoveAll(x => x.Contains("kolona mbi mur")); fd.Checks.Add(act.Force); fd.Checks.Add(act.Soil); if (act.Side.Length > 0) fd.Checks.Add(act.Side);
+            if (act.Turn.Length > 0) { fd.Turn = act.Turn; fd.Fail = true; fd.Warnings.Add($"Shiriti përmbyset – {act.Turn}: zgjate përtej murit, lidhe me trarë ose bëje radier (EC7 6.5.4)."); }
+        }
+        else fd.Checks.Add($"Toka: σ = ({(fd.Served ? "nk" : "n/" + Num.F(r.SlsFactor, "0.00"))} + g)/B' = {fd.SigmaSls:0} kN/m² " + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m² ({(fd.Served ? $"nk = {fd.NServe:0}" : $"n = {nm:0}")} kN/m).");
+        if (!okS) { fd.Warnings.Add($"σ = {(fd.SigmaText.StartsWith('>') ? "" : fd.SigmaText + " ")}> σlej = {r.SoilAllow:0} kN/m²: rrit gjerësinë{(act is not null ? " ose zgjate përtej murit" : "")}."); fd.Fail = true; }
         // konsoli nga faqja e murit + 0.15t
         double l1 = bb.MaxY - (e + fd.WallT / 2), l2 = (e - fd.WallT / 2) - bb.MinY;
         double lc = Math.Max(l1, l2) + 0.15 * fd.WallT;
@@ -1150,16 +1162,19 @@ public static class Footings
         double prov = Urim.Area(dt) * 1000 / st;
         fd.Checks.Add($"Tërthoret: M = σ·l²/2 = {fd.Mv:0} kNm/m (l = {Num.Cm(lc)} cm nga 0.15·t brenda murit) → As = {asT:0}, As,min = {asMin:0} mm²/m → Ø{dt:0}/{Num.Cm5(st)}.");
         // gjatësoret: ≥ 20 % e tërthoreve dhe ≥ Ø12/20
-        double lNeed = r.StripLongRatio * prov * B / 1000;
+        double lNeed = r.StripLongRatio * prov * B / 1000, lBend = 0;
+        // shiriti që del përtej murit punon si konsol edhe për së gjati
+        if (act is { Past: > 50 }) { double ml = sig * bEff / 1000 * act.Past * act.Past / 2 / 1e6; lBend = AsFor(ml, B, d - dt, r, out bool deep); if (deep) { fd.Warnings.Add("Shiriti përtej murit: momenti tejkalon kapacitetin e prerjes, rrit h."); fd.Fail = true; } }
+        bool bent = lBend > lNeed; lNeed = Math.Max(lNeed, lBend);
         int nl = Math.Max(4, (int)Math.Floor((B - 2 * c) / r.FootMaxSpacing) + 1);
-        double ld = r.FootDia.OrderBy(x => x).First(x => nl * Urim.Area(x) >= lNeed);
+        double ld = r.FootDia.OrderBy(x => x).FirstOrDefault(x => nl * Urim.Area(x) >= lNeed); if (ld == 0) { ld = r.FootDia.Max(); nl = (int)Math.Ceiling(lNeed / Urim.Area(ld)); }
         if (ManualValues.Bars(fd.ManualV, "gjatësore") is { } gl)
         {
             nl = gl.N; ld = gl.D;
             if (nl * Urim.Area(ld) < lNeed - 1) { fd.Warnings.Add($"Gjatësoret me dorë {nl}Ø{ld:0} < {lNeed:0} mm²."); fd.Fail = true; }
         }
         fd.LongN = nl; fd.LongDia = ld; fd.DiaU = ld;
-        fd.Checks.Add($"Gjatësoret: {nl}Ø{ld:0} ≥ {Num.F(r.StripLongRatio * 100, "0")} % e tërthoreve ({lNeed:0} mm²).");
+        fd.Checks.Add($"Gjatësoret: {nl}Ø{ld:0} ≥ " + (bent ? $"{lNeed:0} mm² nga shiriti që del {Num.Cm(act!.Past)} cm përtej murit." : $"{Num.F(r.StripLongRatio * 100, "0")} % e tërthoreve ({lNeed:0} mm²)."));
         // prerja në d nga faqja
         double v = sig * Math.Max(0, Math.Max(l1, l2) - d) / 1000;         // kN/m
         fd.VRatio = v * 1000 / (VRdc(d, prov / 1000 / d, fck) * 1000 * d);
@@ -1170,6 +1185,58 @@ public static class Footings
             ["tërthore"] = $"Ø{fd.DiaV:0}/{Num.F(fd.SV / 10, "0.#")}", ["gjatësore"] = $"{fd.LongN}Ø{fd.LongDia:0}",
         };
         return fd;
+    }
+
+    /// <summary>Copat e mureve më të gjata se kjo ndahen: shiriti nuk punon si një trup i ngurtë për gjithë gjatësinë.</summary>
+    internal const double StripUnit = 8000;
+
+    /// <summary>Muret mbi shirit dhe kolonat brenda tyre me veprimet nga MIDAS; null kur ndonjë prej tyre nuk i ka.</summary>
+    static List<FootBody>? StripBodies(VkProject p, List<Element> ws, List<(Element C, double Share)> cs, Urim r)
+    {
+        if (Analysis.WallDemand.Feet(p, ws, StripUnit) is not { Count: > 0 } res || cs.Any(x => x.C.Req?.Feet is not { Count: > 0 } a || a.Count != res[0].Acts.Count)) return null;
+        res.AddRange(cs.Select(x => new FootBody((x.C.P1.Z <= x.C.P2.Z ? x.C.P1 : x.C.P2).XY, x.C.Angle, x.C.Req!.Feet!.Select(a => a.Part(x.Share)).ToList(), x.C)));
+        // rregulli RB-02 "vetëm N": momentet i mbajnë trarët lidhës
+        return r.FootMoment == 0 ? res.Select(b => b with { Acts = b.Acts.Select(a => a with { Mb = 0, Mh = 0, Sb = 0, Sh = 0, MbE = 0, MhE = 0, SbE = 0, ShE = 0 }).ToList() }).ToList() : res;
+    }
+
+    /// <summary>Toka nën shirit me forcat e murit: n (kN/m) dhe σ neto për hekurin, σ e krahasuar me σlej, sa del shiriti përtej murit, dhe tekstet.</summary>
+    sealed record StripSoil(double N, double Serve, double Sigma, double Ed, double Past, string Force, string Soil, string Side, string Turn);
+
+    /// <summary>
+    /// Presioni nën shirit nga N dhe momenti në planin e murit për çdo kombinim: çdo copë muri me kolonat e saj është një trup i ngurtë mbi pjesën e vet
+    /// të shiritit, e zgjatur deri h përtej skajit (45°), me zonën efektive L' = L − 2e (EC7 Aneksi D). Tërmeti × 1.4 (themel i përbashkët, EC8 4.4.2.6(8)).
+    /// </summary>
+    static StripSoil? Spread(FootingDesign fd, List<FootBody> on, Func<P2, P2> local, Urim r)
+    {
+        var bb = fd.Bounds; double b = Math.Max(bb.H - 2 * Math.Abs(fd.WallV), 0.25 * bb.H) / 1000, g = fd.G / (bb.H / 1000);
+        var l = on.Select(x => { double half = x.Wall is not null ? x.Len / 2 * Math.Abs(new P2(Math.Cos(x.Angle), Math.Sin(x.Angle)).Dot(fd.U)) : Geo.Across(Analysis.Beams.ColumnFootprint(x.Column!), fd.U) / 2; double at = local(x.At).X; return (B: x, At: at, A: at - half, Z: at + half); }).OrderBy(x => x.A).ToList();
+        // trupat që preken (ose që ndahen nga më pak se 2h) punojnë bashkë, deri në gjatësinë e një trupi të ngurtë; kolona shkon me murin e saj
+        var units = new List<List<(FootBody B, double At, double A, double Z)>>();
+        foreach (var x in l.Where(x => x.B.Wall is not null)) { if (units.Count > 0 && x.A - units[^1].Max(q => q.Z) <= 2 * fd.H && Math.Max(x.Z, units[^1].Max(q => q.Z)) - units[^1].Min(q => q.A) <= StripUnit + 1000) units[^1].Add(x); else units.Add(new() { x }); }
+        if (units.Count == 0) return null; foreach (var x in l.Where(x => x.B.Wall is null)) units.MinBy(q => Math.Max(0, Math.Max(q.Min(y => y.A) - x.At, x.At - q.Max(y => y.Z))))!.Add(x);
+        (double Use, double S, double R, double L, bool Quake, string Combo)? worst = null; double ed = 0, serveN = 0, past = 0, tilt = 0; string turn = "", side = ""; double thin = 1; (double N, double M, string Combo) most = (0, -1, "");
+        for (int i = 0; i < units.Count; i++)
+        {
+            var q = units[i]; double a0 = q.Min(x => x.A), z0 = q.Max(x => x.Z), ga = i > 0 ? a0 - units[i - 1].Max(x => x.Z) : a0 - bb.MinX, gz = i + 1 < units.Count ? units[i + 1].Min(x => x.A) - z0 : bb.MaxX - z0; bool tied = i > 0 && ga < 50 || i + 1 < units.Count && gz < 50;
+            double pa = Math.Clamp(i > 0 ? ga / 2 : ga, 0, fd.H), pz = Math.Clamp(i + 1 < units.Count ? gz / 2 : gz, 0, fd.H), a = a0 - pa, z = z0 + pz, len = (z - a) / 1000, mid = (a + z) / 2, own = g * len * bb.H / 1000; if (len < 0.1) continue; past = Math.Max(past, Math.Max(pa, pz));
+            var at = q.Select(x => new P2(x.At - mid, 0)).ToList(); var (last, serve) = FootStates.Of(q.Select(x => x.B).ToList(), at, fd.U, fd.H, r, FootStates.Common);
+            foreach (var (s, sls) in serve.Select(s => (s, true)).Concat(last.Select(s => (s, false))))
+            {
+                double all = s.Sum + own, m = s.About(at).X; tilt = Math.Max(tilt, Math.Abs(s.About(at).Y) - Math.Max(0, all) * bb.H / 6000); if (!sls && Math.Abs(m) > most.M) most = (s.Sum, Math.Abs(m), s.Combo);
+                double eff = all > 0.1 * own ? 1 - 2 * Math.Abs(m) / all / len : 0, least = s.Seismic ? 0.1 : 1.0 / 3;
+                // copa e një muri që vazhdon: fqinjët e mbajnë, ndaj kontrollohet vetëm kur shtypet
+                if (tied) { if (all <= own) continue; eff = Math.Max(eff, 1.0 / 3); }
+                else if (eff < least - 1e-6) { if (eff < thin) { thin = eff; turn = all > 0.1 * own ? $"{s.Combo}: ekscentriciteti {Num.Cm(Math.Abs(m) / all * 1000)} cm > {(s.Seismic ? "0.45·L" : "L/3")}, L = {Num.Cm(len * 1000)} cm" : $"{s.Combo}: N = {s.Sum:0} kN e ngre shiritin"; } eff = Math.Max(eff, 0.02); }
+                double sig = Math.Max(0, all) / (len * eff * b), lim = r.SoilAllow * (s.Seismic ? r.SlsFactor : 1); if (sls) serveN = Math.Max(serveN, s.Sum / len); else ed = Math.Max(ed, sig - g * bb.H / 1000 / b);
+                if ((sls || s.Seismic) && (worst is null || sig / lim > worst.Value.Use)) worst = (sig / lim, sig, all, len * eff, s.Seismic, s.Combo);
+            }
+            foreach (var x in q.Where(x => x.B.Wall is not null)) { double n = x.B.Acts.Where(s => !s.Seismic && !s.Service).Select(s => s.N).DefaultIfEmpty(0).Max(); if (x.B.Out > Math.Max(10, n * bb.H / 6000)) side = $"Momenti jashtë rrafshit të murit ({x.B.Out / (x.B.Len / 1000):0} kNm/m te {(x.B.Wall!.Mark.Length > 0 ? x.B.Wall.Mark : x.B.Wall.Id)}) nuk i jepet shiritit: e mbajnë pllaka e dyshemesë ose trarët lidhës."; }
+        }
+        if (side.Length == 0 && tilt > 10) side = "Momenti i kolonave pingul me murin nuk i jepet shiritit: e mbajnë pllaka e dyshemesë ose trarët lidhës.";
+        if (worst is not var (use, s0, r0, l0, quake, combo)) return null;
+        string what = r.FootMoment == 0 ? "momenti nuk merret (rregulli RB-02): e mbajnë trarët lidhës" : $"M = {Math.Max(0, most.M):0} kNm në planin e tij"; double over = r.SpectrumQ <= 1.5 ? 1 : FootStates.Common;
+        return new(ed * b, serveN, use * r.SoilAllow, ed, past, $"Forcat e murit nga MIDAS te fundi i shiritit: N = {most.N:0} kN, {what} ({most.Combo})" + (over > 1 ? $"; pjesa e tërmetit × {Num.F(over, "0.00")} (themel i përbashkët, EC8 4.4.2.6(8))." : "."),
+                   $"Toka: σ = (N + G)/(B'·L') = {r0:0}/({Num.F(b, "0.00")}·{Num.F(l0, "0.00")}) = {FootingDesign.Pressure(s0, r.SoilAllow)} kN/m² {(use <= 1 + 0.5 / r.SoilAllow ? "≤" : ">")} {(quake ? $"{Num.F(r.SlsFactor, "0.00")}·σlej = {r.SlsFactor * r.SoilAllow:0}" : $"σlej = {r.SoilAllow:0}")} kN/m² ({combo}; L' = L − 2e, EC7 Aneksi D).", side, turn);
     }
 
     static void StripPositions(FootingDesign fd, Urim r)

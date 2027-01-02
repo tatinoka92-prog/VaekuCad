@@ -7,14 +7,14 @@ namespace Vk.Core.Edit;
 /// <summary>Forca në këmbën e kolonave dhe të mureve në shfrytëzim (G + Q, kN): nga MIDAS kur ka ardhur, përndryshe nga soletat e vizatuara.</summary>
 public sealed class FootLoads
 {
-    readonly Dictionary<string, (double N, double Uls, bool Midas)> _n = new(); readonly Dictionary<string, Element> _bars = new(); readonly Dictionary<string, List<FootAct>> _feet = new();
+    readonly Dictionary<string, (double N, double Uls, bool Midas)> _n = new(); readonly Dictionary<string, Element> _bars = new(); readonly Dictionary<string, List<FootAct>> _feet = new(); readonly Dictionary<string, (double N, double Uls, bool Midas)?> _walls = new(); VkProject? _p;
     /// <summary>Ka soleta mbi themele: pa to forca është vetëm pesha e kolonave.</summary>
     public bool Slabs { get; private init; }
 
     /// <param name="detailed">Projekti i armuar, kur është gati: fitilat kanë Ø e kolonës dhe duan lartësinë e tyre në themel.</param>
     public static FootLoads Of(VkProject p, Urim r, VkProject? detailed = null)
     {
-        var res = new FootLoads { Slabs = p.Of(Cat.Slab).Any(s => s.Outline.Count >= 3) };
+        var res = new FootLoads { Slabs = p.Of(Cat.Slab).Any(s => s.Outline.Count >= 3), _p = p };
         foreach (var (id, n) in Takedown.Of(p, r, 1)) res._n[id] = (Math.Max(0, n), Math.Max(0, n) * r.SlsFactor, false);
         foreach (var e in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Req is { Foot: > 0 })) { res._n[e.Id] = (e.Req!.Serve(r.SlsFactor), e.Req.Foot, true); if (e.Req.Feet is { Count: > 0 } a) res._feet[e.Id] = a; }
         foreach (var (e, q) in ForceDesign.Columns(p)) if (q.Foot > 0) { res._n[e.Id] = (q.Serve(r.SlsFactor), q.Foot, true); if (q.Feet is { Count: > 0 } a) res._feet[e.Id] = a; }
@@ -23,7 +23,18 @@ public sealed class FootLoads
     }
 
     /// <summary>N: në shfrytëzim (G + Q); Uls: shtypja më e madhe e projektimit.</summary>
-    public (double N, double Uls, bool Midas) this[Element e] => _n.GetValueOrDefault(e.Id);
+    public (double N, double Uls, bool Midas) this[Element e] => e.Cat == Cat.Wall && Wall(e) is { } w ? w : _n.GetValueOrDefault(e.Id);
+
+    /// <summary>Muri me forcat e veta nga MIDAS, kur janë: N më e madhe e këmbës; momentet i merr vetë llogaritja e themelit.</summary>
+    (double N, double Uls, bool Midas)? Wall(Element w)
+    {
+        if (_p?.Results is not { Walls.Count: > 0 } f || !f.Walls.ContainsKey(w.Id)) return null;
+        lock (_walls)
+        {
+            if (_walls.TryGetValue(w.Id, out var was)) return was; var b = WallDemand.Feet(_p, new[] { w }, 1e9); WallDemand.Feet(_p, new[] { w }, Footings.StripUnit); if (b is not { Count: > 0 }) return _walls[w.Id] = null;
+            double Most(bool sls) => Math.Max(0, Enumerable.Range(0, b[0].Acts.Count).Where(k => b[0].Acts[k].Service == sls).Select(k => b.Sum(x => x.Acts[k].N)).DefaultIfEmpty(0).Max()); return _walls[w.Id] = (Most(true), Most(false), true);
+        }
+    }
     /// <summary>Kolona me hekurat e saj, kur është armuar.</summary>
     public Element? Bars(Element e) => _bars.GetValueOrDefault(e.Id);
     public double Sum(IEnumerable<Element> l) => l.Sum(e => this[e].N);
@@ -92,11 +103,12 @@ public static partial class FoundDraw
 
     static VkProject Trial(VkProject p, Urim r, FootLoads n, IEnumerable<Element> held, IEnumerable<Element> made, Func<Element, double>? share = null)
     {
-        var q = new VkProject { Info = p.Info, Levels = p.Levels };
+        // muret me forcat e tyre nga MIDAS: edhe momenti në planin e tyre hyn te përmasat, si te kontrolli
+        var q = new VkProject { Info = p.Info, Levels = p.Levels, Results = held.Any(e => e.Cat == Cat.Wall) && held.Where(e => e.Cat == Cat.Wall).All(e => n[e].Midas) ? p.Results : null };
         foreach (var e in held)
         {
             var c = e.Shell(); c.Mark = e.Mark; double k = share?.Invoke(e) ?? 1; var b = n.Bars(e); if (b is not null) c.Rebar = b.Rebar;
-            c.Req = new Requirement { NEd = Math.Max(1, n[e].Uls * k), NSls = Math.Max(0.7, n[e].N * k), AsLong = b?.Req?.AsLong ?? e.Req?.AsLong ?? 0, Source = "plani", Feet = share is null ? n.Feet(e) : null }; q.Elements.Add(c);
+            c.Req = new Requirement { NEd = Math.Max(1, n[e].Uls * k), NSls = Math.Max(0.7, n[e].N * k), AsLong = b?.Req?.AsLong ?? e.Req?.AsLong ?? 0, Source = "plani", Feet = share is null || q.Results is not null ? n.Feet(e)?.Select(a => a.Part(k)).ToList() : null }; q.Elements.Add(c);
         }
         foreach (var e in made) q.Elements.Add(e.Shell());
         return q;

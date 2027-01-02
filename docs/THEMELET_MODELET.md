@@ -183,7 +183,13 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   i tokës brenda tij (prerja e poligonit); β = 1.15 / 1.4 / 1.5; te faqja e kolonës vEd ≤ vRd,max.
 - **Fitilat:** me këmbë mbi rrjetën e poshtme; pjesa e drejtë ≥ lbd në shtypje (EC2 8.4.4, me σsd = fyd·As,req/As,prov) brenda
   h − c − Øu − Øv; 2 stafa të mbyllura brenda themelit.
-- **Shiriti:** tërthoret U me momentin e konsolit, gjatësoret ≥ 20 % e tërthoreve në copa ≤ 12 m me mbivendosje.
+- **Shiriti:** tërthoret U me momentin e konsolit, gjatësoret ≥ 20 % e tërthoreve në copa ≤ 12 m me mbivendosje. Boshti i tij është ai i murit, edhe kur shiriti është më i gjerë se i gjatë.
+- **Shiriti me forcat e MIDAS-it** (`WallDemand.Feet`, `StripSoil`): N, M në planin e murit dhe V i çdo kombinimi, te fundi i shiritit (M + V·h), pjesa e tërmetit × 1.4 (themel i
+  përbashkët, EC8 4.4.2.6(8)). Çdo copë muri deri 8 m me kolonat e saj punon si trup i ngurtë mbi pjesën e vet të shiritit, e zgjatur deri h përtej skajit (45°): σ = (N + G)/(B′·L′),
+  L′ = L − 2e, kundrejt σlej (tërmeti × 1.40); përmbyset kur L′ < L/3 (tërmeti L/10). Pjesa përtej murit armohet edhe për së gjati si konsol. Momenti jashtë rrafshit të murit dhe ai i
+  kolonave pingul me të nuk u jepen shiritit (i mbajnë pllaka e dyshemesë ose trarët lidhës): thuhet te kontrollet. Rregulli RB-02 "vetëm N" vlen edhe këtu. Pa MIDAS mbetet aftësia e
+  tokës, me paralajmërimin "Pa N te muri". Mjeti "nën mur" i gjen përmasat me po këtë llogaritje: kur muri e përmbys shiritin, ai zgjatet përtej murit bashkë me lartësinë; kolona e
+  qoshes i takon shiritit që e ka nën vete.
 - **Grupimi:** themelet e njëjta (edhe të rrotulluar 90/180/270°, ±1 cm) dalin një herë "THn (×n)"; shiritat "TSn (×n)".
 
 ### Fletët K-TH të themeleve (A2 horizontale)
@@ -289,7 +295,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   - 4–6 pilota: breza në çdo vijë, rrjetë, U anësore Ø12–16/200–300.
 
 ### Si e bën plugini
-- **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave; me MIDAS edhe momenti i kolonës për çdo kombinim. Koka me 1 pilotë ose
+- **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave; me MIDAS edhe momenti i kolonës dhe N, M, V i murit (në planin e tij) për çdo kombinim. Koka me 1 pilotë ose
   me pilotat në një rresht nuk e mban momentin pingul me rreshtin: del paralajmërim "shto tra lidhës".
   Vendi i ngarkesës është qendra e forcave të kolonave dhe të mureve mbi kokë (pa forca: e sipërfaqeve të tyre); nga muri që vazhdon mbi kokën tjetër merret
   vetëm pjesa mbi këtë kokë, dhe një pilotë e vetme nën mur sheh vetëm zhvendosjen pingul me murin. Pilotat josimetrike llogariten me boshtet kryesore të grupit.

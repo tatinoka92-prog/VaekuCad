@@ -331,6 +331,7 @@ public class FoundModelTests
         p.Elements.Add(FoundDraw.Make(s, "F", -3000)); Assert.DoesNotContain(Pipeline.ModelWarnings(p, r), x => x.Contains("jashtë themelit") || x.Contains("pa themel"));
         // i njëjti shirit 30 cm i gjerë: kolonat dalin prej tij
         p.Elements.RemoveAll(e => e.Id == "F"); p.Elements.Add(new Element { Id = "F", Cat = Cat.Foundation, Mark = "F", Type = "THEMEL SHIRIT 30x50", B = 500, BaseLevel = "THEMELI", Outline = { new(-150, -700, -3000), new(150, -700, -3000), new(150, 12700, -3000), new(-150, 12700, -3000) } });
-        Assert.Contains(Pipeline.ModelWarnings(p, r), x => x.Contains("3 kolona dalin jashtë themelit: K1, K2, K3"));
+        // kolona me qendrën jashtë konturës nuk ka fare themel
+        Assert.Contains(Pipeline.ModelWarnings(p, r), x => x.Contains(off > 0 ? "3 kolona pa themel: " : "3 kolona dalin jashtë themelit: ") && new[] { "K1", "K2", "K3" }.All(x.Contains));
     }
 }

@@ -670,10 +670,15 @@ public sealed class CapDesign
             cd.WallOnly = aboveW.Count > 0 && above.All(c => aboveW.Any(w => Geo.DistToSeg(c.P1.XY, w.P1.XY, w.P2.XY) < w.B / 2 + Math.Min(c.B, c.H > 0 ? c.H : c.B) / 2));
             int CapsUnder(Element c) => Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY)));
             if (cd.WallOnly) nCol = aboveW.Sum(w => w.Req?.Foot ?? 0) + above.Sum(c => (c.Req?.Foot ?? 0) / CapsUnder(c));
+            // muret me forcat e tyre nga MIDAS: N dhe momenti në planin e secilit, bashkë me kolonat brenda ose pranë tyre
+            var feetW = aboveW.Count > 0 ? Analysis.WallDemand.Feet(p, aboveW, 1e9) : null; if (feetW is not null && (feetW.Count == 0 || above.Any(c => c.Req?.Feet is not { Count: > 0 } a || a.Count != feetW[0].Acts.Count))) feetW = null;
+            var bodies = feetW is null ? null : above.Select(c => new FootBody(c.P1.XY, c.Angle, c.Req!.Feet!.Select(a => a.Part(1.0 / CapsUnder(c))).ToList(), c)).Concat(feetW).ToList(); double Rest(Element e) => Most(bodies!.Where(x => x.Wall?.Id == e.Id || x.Column?.Id == e.Id), false);
+            static double Most(IEnumerable<FootBody> on, bool quake) { var l = on.ToList(); return l.Count == 0 ? 0 : Math.Max(0, Enumerable.Range(0, l[0].Acts.Count).Where(k => !l[0].Acts[k].Service && (quake || !l[0].Acts[k].Seismic)).Select(k => l.Sum(x => x.Acts[k].N + (quake ? x.Acts[k].NE : 0))).DefaultIfEmpty(0).Max()); }
+            if (bodies is not null) nCol = Most(bodies, true);
             cd.NCol = nCol;
             double g = 1.35 * 25 * Math.Abs(Geo.Area(poly)) / 1e6 * h / 1000;
             var cw = cd.WallOnly ? new List<Element>() : above.Where(c => (c.Req?.Foot ?? 0) > 0).ToList();
-            P2 cl = cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.Foot * c.P1.X) / nCol, cw.Sum(c => c.Req!.Foot * c.P1.Y) / nCol))
+            P2 cl = bodies is not null ? Middle(cd.Columns, above.Concat(aboveW).Select(Rest).ToList()) : cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.Foot * c.P1.X) / nCol, cw.Sum(c => c.Req!.Foot * c.P1.Y) / nCol))
                   : Middle(cd.Columns, above.Select(c => (c.Req?.Foot ?? 0) / CapsUnder(c)).Concat(aboveW.Select(w => w.Req?.Foot ?? 0)).ToList());
             cd.C = cl;
             if (!cd.WallOnly && above.Count > 0 && under.Count > 0 && above.Sum(c => Capacity.NMin(c.Req)) + g / 1.35 is < 0 and var lift)
@@ -681,7 +686,14 @@ public sealed class CapDesign
                 cd.Pull = -lift / under.Count;
                 cd.Warnings.Add($"Kolona del në tërheqje nga tërmeti (NEd,min = {above.Sum(c => Capacity.NMin(c.Req)):0} kN): çdo pilotë armohet për {cd.Pull:0} kN tërheqje. Kontrollo aftësinë në tërheqje te raporti gjeologjik dhe rrjetën sipër të kokës.");
             }
-            if (!cd.WallOnly && aboveW.Count == 0 && above.Count > 0) Moments(cd, p, r.With(cd.Concrete), above, g);
+            if (bodies is not null)
+            {
+                // rregulli RB-02 "vetëm N": momentet i mbajnë trarët lidhës
+                if (r.FootMoment == 0) bodies = bodies.Select(b => b with { Acts = b.Acts.Select(a => a with { Mb = 0, Mh = 0, Sb = 0, Sh = 0, MbE = 0, MhE = 0, SbE = 0, ShE = 0 }).ToList() }).ToList();
+                Moments(cd, p, r.With(cd.Concrete), bodies, cd.Columns.Take(above.Count).Select(q => Geo.Centroid(q)).Concat(feetW!.Select(x => L(x.At))).ToList(), g);
+            }
+            else if (!cd.WallOnly && aboveW.Count == 0 && above.Count > 0 && r.FootMoment != 0 && above.All(c => c.Req?.Feet is { Count: > 0 }))
+                Moments(cd, p, r.With(cd.Concrete), above.Select(c => new FootBody(c.P1.XY, c.Angle, c.Req!.Feet!, c)).ToList(), cd.Columns.Take(above.Count).Select(q => Geo.Centroid(q)).ToList(), g);
             Design(cd, r.With(cd.Concrete), under, nCol + g, p.Manual.Get(Kind, f.Id));
             if (nCol > 0)
             {
@@ -691,7 +703,7 @@ public sealed class CapDesign
             p.Chosen[$"{Kind}:{f.Id}"] = cd.Values();
             if (nCol <= 0 && under.All(x => (x.Req?.NEd ?? 0) <= 0))
                 cd.Warnings.Add("Pa N te kolonat sipër dhe pa reaksione nga MIDAS: tërheqëset dolën minimale – jep NEd.");
-            if (aboveW.Count > 0 && !(cd.WallOnly && nCol > 0)) cd.Warnings.Add($"Muret {string.Join(", ", aboveW.Select(w => w.Mark).Distinct())} mbi kokë: pa N, reaksionet vetëm nga kolonat.");
+            if (aboveW.Count > 0 && bodies is null && !(cd.WallOnly && nCol > 0)) cd.Warnings.Add($"Muret {string.Join(", ", aboveW.Select(w => w.Mark).Distinct())} mbi kokë: pa N, reaksionet vetëm nga kolonat.");
             one.Add(cd);
         }
         var res = new List<CapDesign>();
@@ -726,9 +738,9 @@ public sealed class CapDesign
     /// Reaksionet e pilotave me momentet e kolonës (koka e ngurtë): R = (N + G)/n ± M·x/Σx² për çdo kombinim dhe shenjë të tërmetit, me pjesën e
     /// tërmetit × γRd·Ω (EC8 4.4.2.6). Një pilotë ose një rresht i vetëm nuk e mban momentin pingul: aty duhet tra lidhës.
     /// </summary>
-    static void Moments(CapDesign cd, VkProject p, Urim r, List<Element> above, double g)
+    static void Moments(CapDesign cd, VkProject p, Urim r, List<FootBody> on, List<P2> at, double g)
     {
-        var at = cd.Columns.Take(above.Count).Select(q => Geo.Centroid(q)).ToList(); var (last, serve) = FootStates.Of(above, at, cd.U, cd.H, r); if (last.Count == 0) return;
+        var (last, serve) = FootStates.Of(on, at, cd.U, cd.H, r); if (last.Count == 0) return; string who = on.All(b => b.Wall is null) ? "i kolonës" : "i murit";
         int n = cd.Piles.Count; var gc = new P2(cd.Piles.Average(q => q.X), cd.Piles.Average(q => q.Y)); double ix = cd.Piles.Sum(q => Math.Pow(q.X - gc.X, 2)) / 1e6, iy = cd.Piles.Sum(q => Math.Pow(q.Y - gc.Y, 2)) / 1e6, tol = Math.Pow(0.3 * cd.PileD / 1000, 2) * n; bool ux = ix > tol, uy = iy > tol;
         var spread = Spread(cd.Piles, cd.PileD); var off = at.Select(q => q - gc).ToList(); var res = Enumerable.Range(0, n).Select(_ => (Max: double.MinValue, Min: double.MaxValue, Serve: 0.0)).ToArray(); (double M, string Combo, char Way) lost = (0, "", ' ');
         foreach (var (s, sls) in last.Select(s => (s, false)).Concat(serve.Select(s => (s, true))))
@@ -742,13 +754,15 @@ public sealed class CapDesign
             }
         }
         cd.Moved = res.ToList(); cd.NCol = Math.Max(cd.NCol, last.Max(s => s.Sum)); double over = last.Where(s => s.Seismic).Select(s => s.Factor).DefaultIfEmpty(1).Max(), low = res.Min(x => x.Min);
-        cd.Checks.Add($"Momenti i kolonës te fundi i kokës: Mu = {cd.MEdU:0}, Mv = {cd.MEdV:0} kNm" + (over > 1.001 ? $" (tërmeti × γRd·Ω, deri {over:0.00}, EC8 4.4.2.6)" : "") + $" → pilotat {low:0}…{res.Max(x => x.Max):0} kN (R = N/n ± M·x/Σx²).");
+        cd.Checks.Add($"Momenti {who} te fundi i kokës: Mu = {cd.MEdU:0}, Mv = {cd.MEdV:0} kNm" + (over > 1.001 ? $" (tërmeti × γRd·Ω, deri {over:0.00}, EC8 4.4.2.6)" : "") + $" → pilotat {low:0}…{res.Max(x => x.Max):0} kN (R = N/n ± M·x/Σx²).");
         if (low < -0.5 && -low > cd.Pull) { cd.Pull = -low; cd.Warnings.RemoveAll(w => w.StartsWith("Kolona del në tërheqje")); cd.Warnings.Add($"Një pilotë del në tërheqje nga momenti i tërmetit: {cd.Pull:0} kN. Pilotat armohen për të; kontrollo aftësinë në tërheqje te raporti gjeologjik dhe rrjetën sipër të kokës."); }
         if (lost.M <= Math.Max(10, 0.02 * last.Max(s => s.Sum))) return;
+        // pingul me murin: ai e çon momentin te pllaka e dyshemesë dhe te muret e tjera, si te shiritat
+        if (cd.WallOnly && on.Where(b => b.Wall is not null).All(b => Math.Abs(new P2(Math.Cos(b.Angle), Math.Sin(b.Angle)).Dot(lost.Way == 'u' ? cd.U : cd.U.Perp)) < 0.3)) { cd.Checks.Add($"M = {lost.M:0} kNm pingul me murin ({lost.Combo}) nuk u jepet pilotave: e mbajnë pllaka e dyshemesë ose trarët lidhës."); return; }
         // trarët lidhës që dalin nga koka në drejtimin e momentit
         var dir = lost.Way == 'u' ? cd.U : cd.U.Perp; var poly = cd.Outline.Select(cd.Global).ToList(); bool tied = p.Of(Cat.Beam).Where(Footings.IsTie).Any(t => Math.Abs((t.P2.XY - t.P1.XY).Unit.Dot(dir)) > 0.7 && Math.Abs(Math.Max(t.P1.Z, t.P2.Z) - cd.ZTop) < cd.H + 200 && (Geo.Inside(poly, t.P1.XY) || Geo.Inside(poly, t.P2.XY) || Geo.DistToPoly(poly, t.P1.XY) < 100 || Geo.DistToPoly(poly, t.P2.XY) < 100));
         string why = $"M = {lost.M:0} kNm {(n == 1 ? "mbi një pilotë" : "pingul me rreshtin e pilotave")} ({lost.Combo})"; cd.Checks.Add($"{why}: {(tied ? "e mbajnë trarët lidhës." : "pa tra lidhës në atë drejtim ✗")}");
-        if (!tied) { cd.Untied = true; cd.Warnings.Add($"Momenti i kolonës {why} nuk mbahet nga pilotat: shto tra lidhës në atë drejtim ose pilota."); } else { cd.TieM = Math.Max(cd.TieM, lost.M); cd.Warnings.Add($"Trarët lidhës te koka duhen llogaritur edhe për momentin e kolonës {why}."); }
+        if (!tied) { cd.Untied = true; cd.Warnings.Add($"Momenti {who} {why} nuk mbahet nga pilotat: shto tra lidhës në atë drejtim ose pilota."); } else { cd.TieM = Math.Max(cd.TieM, lost.M); cd.Warnings.Add($"Trarët lidhës te koka duhen llogaritur edhe për momentin {(who == "i murit" ? "e murit" : "e kolonës")} {why}."); }
     }
 
     /// <summary>Qendra e ngarkesës mbi kokë: qendrat e kolonave dhe të mureve me peshën e forcës së secilit; kur forcat nuk njihen, të sipërfaqes.</summary>
