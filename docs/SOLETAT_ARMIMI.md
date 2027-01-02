@@ -202,6 +202,8 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
   - në plan vizatohen si blloqe me kodin.
 - **Plugin:**
   - konsoli merr pl²/2 në rrjetën e sipërme;
+  - ballkoni i vizatuar më vete pranë një solete pa trarë është konsol deri te vija e kolonave, dhe shufrat e tij të sipërme
+    hyjnë në soletë sa drita e konsolit + lbd;
   - shiritat konsol përgjatë trarëve me kënde të ndryshme ndahen sipas segmentit më të afërt.
 
 ## 6. Hapjet — ◐ në plugin
@@ -218,7 +220,9 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
 - **Plugin:**
   - n×Ø12 në çdo anë (`SlabTrimCount`, `SlabTrimDia`), poshtë dhe sipër, L = brinja + 2·lbd, pa dalë nga soleta ose në
     mur;
-  - shufrat e rrjetës mbyllen me këmbë te hapja;
+  - shufrat e rrjetës mbyllen me këmbë te hapja; rreshti që bie mbi buzën e saj ose të soletës zhvendoset brenda betonit, dhe
+    copat para e pas hapjes mbeten të dyja;
+  - shtesat sipër mbështetjes që takojnë hapjen ose skajin mbyllen aty me këmbë;
   - diagonalet te qoshet i vendos mjeti "Rreth hapjes" te dritarja "Armimi": 2 shufra për qoshe, 6 cm larg saj, më të
     shkurtra kur pranë ka hapje tjetër [P].
 

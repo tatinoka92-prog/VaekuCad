@@ -35,7 +35,7 @@ static class TwinCores
             void Beam(double ax, double ay, double bx, double by) => p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = "T 30x60", B = 300, H = 600, P1 = new P3(ax, ay, z1), P2 = new P3(bx, by, z1) });
             for (int j = 0; j < GY.Length; j++) for (int i = 0; i + 1 < GX.Length; i++) Beam(GX[i], GY[j], GX[i + 1], GY[j]);
             for (int i = 0; i < GX.Length; i++) for (int j = 0; j + 1 < GY.Length; j++) Beam(GX[i], GY[j], GX[i], GY[j + 1]);
-            if (many) for (int j = 0; j + 1 < GY.Length; j++) foreach (int i in new[] { 0, 5, 7 }) Beam(GX[i] + 2500 + 310 * j, GY[j], GX[i] + 2500 + 310 * j, GY[j + 1]);
+            if (many) for (int j = 0; j + 1 < GY.Length; j++) foreach (int i in new[] { 0, 1, 5, 7 }) { double x = GX[i] + 2000 + 310 * j + 130 * i; Beam(x, GY[j], x, GY[j + 1]); }
             var slab = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = joists ? "ST 30 dy drejtime" : "Soletë 20", B = joists ? 300 : 200, Outline = Rect(z1, -150, -150, GX[^1] + 150, GY[^1] + 150) };
             foreach (var (y0, y1, up) in cores)
             {
