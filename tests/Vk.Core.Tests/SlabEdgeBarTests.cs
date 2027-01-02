@@ -92,6 +92,52 @@ public class SlabEdgeBarTests
         var extras = m.Run().Sets.Where(s => s.Role == SlabSet.Extra).SelectMany(s => s.Bars).ToList(); Assert.NotEmpty(extras); Assert.All(extras, b => Assert.True(b.Length <= 12000.5, $"L = {b.Length:0}"));
     }
 
+    /// <summary>Kanal i vogël, i zhvendosur 1 cm nga 1 cm nëpër një hap të rrjetës: në një nga pozicionet buza e tij bie pikërisht mbi një rresht.</summary>
+    static void Ducts(Func<double, SlabCase> make) { for (double d = 0; d < 200; d += 10) { var m = make(d); Inside(m.Run(), m.S); } }
+    static SlabCase Duct(SlabCase m, double x, double y, double w, double h) => m.Hole(x, y, x + w, y, x + w, y + h, x, y + h);
+
+    [Theory]
+    [InlineData(300, 300)]
+    [InlineData(800, 400)]
+    [InlineData(400, 1200)]
+    public void A_row_on_the_edge_of_a_duct_stops_at_it(double w, double h) => Ducts(d => Duct(Room(6000, 6000).Slab(200, 0, -150, -150, 6150, -150, 6150, 6150, -150, 6150), 2000 + d, 2500 + d, w, h));
+
+    [Fact]
+    public void A_row_between_the_edges_of_two_ducts_stops_at_both() => Ducts(d => Duct(Duct(Room(6000, 6000).Slab(200, 0, -150, -150, 6150, -150, 6150, 6150, -150, 6150), 1200, 2500 + d, 600, 400), 3600, 2100 + d, 600, 400));
+
+    [Theory]
+    [InlineData(300, 300)]
+    [InlineData(900, 500)]
+    public void A_row_of_a_flat_slab_on_the_edge_of_a_duct_stops_at_it(double w, double h) => Ducts(d =>
+    {
+        var m = new SlabCase(); foreach (int i in new[] { 0, 1, 2 }) foreach (int k in new[] { 0, 1, 2 }) m.Col(i * 6000, k * 6000, 500);
+        m.Slab(250, 0, -250, -250, 12250, -250, 12250, 12250, -250, 12250); return Duct(Duct(m, 2400 + d, 2600 + d, w, h), 8200, 2600 + d - h, w, h);
+    });
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void Top_mesh_past_a_beam_stops_at_the_duct_behind_it(double gap) => Ducts(d => Duct(Room(12000, 6000).Beam(6000, 0, 6000, 6000).Col(6000, 0).Col(6000, 6000).Slab(200, 0, -150, -150, 12150, -150, 12150, 6150, -150, 6150), 6150 + gap, 2500 + d, 500, 700));
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(600)]
+    public void The_last_row_beside_a_column_keeps_its_end_when_the_stair_starts_behind_it(double b) => Ducts(d =>
+    {
+        // shkalla fill pas kolonës: rreshti që ndalet te kolona nuk merr formën e fqinjit që kalon përtej traut
+        var m = Room(7000, 10000).Beam(0, 5000, 7000, 5000).Col(7000, 5000, b).Col(0, 5000, 300).Slab(180, 0, -150, -150, 7000 + b / 2, -150, 7000 + b / 2, 10150, -150, 10150); return m.Hole(6500 - d, 5000 + b / 2 + 50, 7000 - b / 2 + 200, 5000 + b / 2 + 50, 7000 - b / 2 + 200, 8000, 6500 - d, 8000);
+    });
+
+    [Fact]
+    public void An_extra_closed_at_both_ends_is_never_longer_than_a_stock_bar()
+    {
+        // hapje nga të dyja anët e kolonës, në fund të shtesës: të dy skajet e saj prerë, L > 12 m
+        const double l = 24000; var m = new SlabCase(); foreach (int i in new[] { 0, 1, 2 }) foreach (int k in new[] { 0, 1, 2 }) m.Col(i * l, k * l, 800); m.Slab(700, 0, -400, -400, 2 * l + 400, -400, 2 * l + 400, 2 * l + 400, -400, 2 * l + 400);
+        Duct(Duct(m, l - 6700, l - 600, 300, 1200), l + 6400, l - 600, 300, 1200); var fd = m.Run();
+        Assert.All(fd.Sets.SelectMany(s => s.Bars), b => Assert.True(b.Length <= 12000.5, $"L = {b.Length:0} @{b.S.X:0},{b.S.Y:0}")); Inside(fd, m.S);
+    }
+
     [Fact]
     public void Top_bars_over_a_support_stop_at_the_opening_with_a_leg()
     {

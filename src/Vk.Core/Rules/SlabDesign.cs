@@ -1464,15 +1464,16 @@ public static class SlabDesign
                 {
                     double am = (run.A0 + run.A1) / 2; var row = new List<Line>();
                     // qelizat shihen deri 7.5 cm anash: rreshti vetë mund të bjerë në hapje ose në buzën e saj. Ajo copë nuk vihet (aty janë shufrat rreth hapjes), copat para dhe pas saj po
-                    double? slit = Slit(pn.S.Holes.Prepend(pn.S.Outer), Cover(pn.S), n, t, run.A0 - G / 2, run.A1 + G / 2); bool graze = slit is null && Array.BinarySearch(marks, t - 2) is var at && (at < 0 ? ~at : at) is var m0 && m0 < marks.Length && marks[m0] < t + 2;
+                    var slit = Slits(pn.S.Holes.Prepend(pn.S.Outer), Cover(pn.S), n, t, run.A0 - G / 2, run.A1 + G / 2); var far = runs.Count == 1 ? new() : Slits(pn.S.Holes.Prepend(pn.S.Outer), Cover(pn.S), n, t, band[0] - G / 2, band[^1] + G / 2).Where(x => !slit.Any(y => Math.Abs(x - y) < 1)).ToList(); bool graze = slit.Count == 0 && Array.BinarySearch(marks, t - 2) is var at && (at < 0 ? ~at : at) is var m0 && m0 < marks.Length && marks[m0] < t + 2;
                     // një rresht mund të ketë disa copa: muri ose hapja që e pret brenda fushës
                     foreach (double a in run.Pts.Append(am).OrderBy(a => Math.Abs(a - am)))
                     {
                         if (row.Any(x => a > x.A.Dot(w) - 1 && a < x.B.Dot(w) + 1)) continue;
-                        var o = n * t + w * a; bool own = pa.Contains(o); if (a == am && !own && run.Pts.Count > 1 && !run.Pts.Contains(am) || row.Count > 0 && !own || InObs(o) || slit is not null && Bare(o, n)) continue;
+                        var o = n * t + w * a; bool own = pa.Contains(o); if (a == am && !own && run.Pts.Count > 1 && !run.Pts.Contains(am) || row.Count > 0 && !own || InObs(o) || slit.Count > 0 && Bare(o, n)) continue;
                         // pika fiks mbi buzën e hapjes: rreshti matet nga ana me beton
-                        bool Empty(P2 q) => !InObs(q) && SlabAt(q) is null; if (slit is null) { bool lo = Empty(o - w * 3), hi = Empty(o + w * 3); if (lo && hi) continue; if (lo || hi) o += w * (lo ? 5 : -5); if (Empty(o)) continue; }
-                        var ln = slit is { } by0 ? LineAt(o + n * by0, w, t) is { } cut ? Back(cut, by0) : null : LineAt(o, w, t);
+                        bool Empty(P2 q) => !InObs(q) && SlabAt(q) is null; if (slit.Count == 0) { bool lo = Empty(o - w * 3), hi = Empty(o + w * 3); if (lo && hi) continue; if (lo || hi) o += w * (lo ? 5 : -5); if (Empty(o)) continue; }
+                        // disa buzë në të njëjtin rresht (dy hapje, ose hapja dhe dhëmbi i soletës): secila e pret nga ana e saj
+                        Line? ln = null; if (slit.Count == 0) ln = LineAt(o, w, t); foreach (double by in slit) if (LineAt(o + n * by, w, t) is { } cut && Back(cut, by) is var c0) ln = ln is null ? c0 : Common(ln, c0, w);
                         // rreshti fiks mbi faqen e një kolone: kalon anash saj, nuk ndalet te cepi (te kolona e skajit mbaron te buza e soletës)
                         if (graze)
                         {
@@ -1482,6 +1483,13 @@ public static class SlabDesign
                             bool First(EndInfo p, EndInfo q, double gap) => p.K == SlabEnd.Cont && q.K != SlabEnd.Cont && Full(p, q) || !(q.K == SlabEnd.Cont && p.K != SlabEnd.Cont && Full(q, p)) && (gap > 0) == (Math.Abs(gap) > 1000);
                             if (sides.Count > 0) { Line x = sides[0], y = sides[^1]; var a0 = First(x.EA, y.EA, (y.EA.Far - x.EA.Far).Dot(w)) ? x : y; var b0 = First(x.EB, y.EB, (x.EB.Far - y.EB.Far).Dot(w)) ? x : y; ln = x with { A = a0.A, EA = a0.EA, B = b0.B, EB = b0.EB }; }
                         }
+                        // buza e një hapjeje më tej në të njëjtin rresht, mbi të cilën bie shufra: e ndal vetëm ajo hapje, jo kolona a trau pranë
+                        if (ln is not null) foreach (double by in far) if (LineAt(o + n * by, w, t) is { } cut)
+                            {
+                                // te hapja drejtpërdrejt, ose te muri a trau pas të cilit është hapja
+                                bool Stop(EndInfo e, P2 d) => e.K == SlabEnd.Hole || e.K == SlabEnd.Edge && pn.S.Holes.Any(h => Geo.Inside(h, e.Far + d * 20));
+                                ln = Common(ln, Back(cut, by), w, Stop(cut.EA, w * -1), Stop(cut.EB, w));
+                            }
                         // shiriti i ndarë: shufrat paralele me trarin priten te kufiri i pjesës, me mbivendosje me fqinjin
                         if (ln is not null && bands.Contains(pi))
                         {
@@ -1502,9 +1510,9 @@ public static class SlabDesign
         }
 
         // rreshti kalon në hapje (ose jashtë skajit) apo më afër se mbulesa prej buzës së saj, paralel me të: sa zhvendoset matja e tij që buza ta presë; null = jo
-        double? Slit(IEnumerable<IReadOnlyList<P2>> rings, double c, P2 n, double t, double a0, double a1)
+        List<double> Slits(IEnumerable<IReadOnlyList<P2>> rings, double c, P2 n, double t, double a0, double a1)
         {
-            double best = double.MaxValue, by = 0; var w = n.Perp * -1; bool Empty(P2 x) => !InObs(x) && SlabAt(x) is null;
+            var got = new List<(double E, double By)>(); var w = n.Perp * -1; bool Empty(P2 x) => !InObs(x) && SlabAt(x) is null;
             foreach (var h in rings)
                 for (int i = 0; i < h.Count; i++)
                 {
@@ -1512,10 +1520,12 @@ public static class SlabDesign
                     double s0 = Math.Max(a0, Math.Min(a.Dot(w), b.Dot(w))), s1 = Math.Min(a1, Math.Max(a.Dot(w), b.Dot(w))); if (s1 - s0 < 20) continue;
                     // ana ku nuk ka beton (pjesa e buzës brenda traut ose murit nuk numërohet)
                     double side = 0; foreach (double k in new[] { 0.5, 0.15, 0.85 }) { var m = n * (t + e) + w * (s0 + (s1 - s0) * k); bool up = Empty(m + n * 3), dn = Empty(m - n * 3); if (up != dn) { side = up ? 1 : -1; break; } }
-                    if (side != 0 && e * side < c - 1 && e * side > -100 && Math.Abs(e) < best) { best = Math.Abs(e); by = e + side * 3; }
+                    if (side != 0 && e * side < c - 1 && e * side > -100 && e + side * 3 is var by && !got.Any(x => Math.Abs(x.By - by) < 1)) got.Add((Math.Abs(e), by));
                 }
-            return best < double.MaxValue ? by : null;
+            return got.OrderBy(x => x.E).Select(x => x.By).ToList();
         }
+        // pjesa e përbashkët e dy matjeve të të njëjtit rresht
+        static Line Common(Line x, Line y, P2 w, bool stopA = true, bool stopB = true) { double da = (y.A - x.A).Dot(w), db = (x.B - y.B).Dot(w); bool a = stopA && (da > 1 || da > -1 && (y.EA.Far - x.EA.Far).Dot(w) > 1), b = stopB && (db > 1 || db > -1 && (x.EB.Far - y.EB.Far).Dot(w) > 1); return x with { A = a ? y.A : x.A, EA = a ? y.EA : x.EA, B = b ? y.B : x.B, EB = b ? y.EB : x.EB }; }
         // pika e rreshtit në hapje, ose më afër se mbulesa prej saj (edhe fiks mbi buzë)
         bool Bare(P2 q, P2 n) { double c = p.Info.CoverSlab - 1; foreach (double k in new[] { -c, 0, c }) foreach (double v in new[] { -2, 2.0 }) if (q + n * k + n.Perp * v is var x && !InObs(x) && SlabAt(x) is null) return true; return false; }
 
@@ -1559,22 +1569,26 @@ public static class SlabDesign
                 double t = t0 + k * sp;
                 var o = n * t + w * wmin;
                 // rreshti mbi një brinjë paralele (p.sh. buza e hapjes): prerjet llogariten pak më tej, që të mos dalin copa
-                double tr = t + (Slit(polys.Select(x => x.P), Cover(sl), n, t, -1e9, 1e9) ?? 0);
-                for (int g = 0; g < 5 && polys.Select(x => x.P).Concat(walls ?? new()).Any(pp => pp.Any(v => Math.Abs(v.Dot(n) - tr) < 2)); g++) tr += 3;
-                var oc = o + n * (tr - t);
-                var hits = new List<(double A, bool Hole)>();
-                foreach (var (poly, hole) in polys)
-                    foreach (var q in PlanSheet.RayAll(poly, oc, w)) hits.Add(((q - oc).Dot(w), hole));
-                hits = hits.OrderBy(x => x.A).ToList();
-                for (int i = 0; i + 1 < hits.Count; i++)
+                var slits = Slits(polys.Select(x => x.P), Cover(sl), n, t, -1e9, 1e9); if (slits.Count == 0) slits.Add(0);
+                P2 oc = o; List<(double A0, double A1, bool H0, bool H1)>? parts = null;
+                // disa buzë në të njëjtin rresht: mbetet vetëm pjesa që është në beton te secila matje
+                foreach (double by in slits)
                 {
-                    double a0 = hits[i].A, a1 = hits[i + 1].A;
+                    double tr = t + by; for (int g = 0; g < 5 && polys.Select(x => x.P).Concat(walls ?? new()).Any(pp => pp.Any(v => Math.Abs(v.Dot(n) - tr) < 2)); g++) tr += 3;
+                    var at = o + n * (tr - t); if (parts is null) oc = at; var hits = new List<(double A, bool Hole)>();
+                    foreach (var (poly, hole) in polys)
+                        foreach (var q in PlanSheet.RayAll(poly, at, w)) hits.Add(((q - at).Dot(w), hole));
+                    hits = hits.OrderBy(x => x.A).ToList(); var own = new List<(double A0, double A1, bool H0, bool H1)>();
+                    for (int i = 0; i + 1 < hits.Count; i++)
+                        if (hits[i + 1].A - hits[i].A >= 1 && at + w * ((hits[i].A + hits[i + 1].A) / 2) is var mid && Geo.Inside(outer, mid) && !sl.Holes.Any(h => Geo.Inside(h, mid))) own.Add((hits[i].A, hits[i + 1].A, hits[i].Hole, hits[i + 1].Hole));
+                    parts = parts is null ? own : parts.SelectMany(x => own.Select(y => (A0: Math.Max(x.A0, y.A0), A1: Math.Min(x.A1, y.A1), H0: x.A0 >= y.A0 ? x.H0 : y.H0, H1: x.A1 <= y.A1 ? x.H1 : y.H1))).Where(x => x.A1 > x.A0).ToList();
+                }
+                foreach (var (a0, a1, h0, h1) in parts!)
+                {
                     if (a1 - a0 < 150) continue;
-                    var mid = oc + w * ((a0 + a1) / 2);
-                    if (!Geo.Inside(outer, mid) || sl.Holes.Any(h => Geo.Inside(h, mid))) continue;
                     var pa = o + w * a0; var pb = o + w * a1;
-                    var ea = Edge(hits[i].Hole, pa, w * -1);
-                    var eb = Edge(hits[i + 1].Hole, pb, w);
+                    var ea = Edge(h0, pa, w * -1);
+                    var eb = Edge(h1, pb, w);
                     // soleta pa trarë: muret (bërthama) janë mbështetje, shufra hyn në mur deri te faqja e largët
                     var cuts = new List<(double E0, double E1)>();
                     if (walls is not null)
@@ -1643,6 +1657,10 @@ public static class SlabDesign
                     for (int li = 0; li < ls.Count; li++)
                     {
                         var ln = ls[li];
+                        // gjysma e mbivendosjes te bashkimi, dhe largësia deri te buza e soletës ose e hapjes më tej
+                        double HalfLap(EndInfo e) => Num.Up(Math.Max(lap, e.Next >= 0 && e.Next < fd.Panels.Count && fd.Panels[e.Next] is { } nx ? r.Lap((layer == SlabLayer.Bottom ? nx.Bot : nx.Top).Where((_, k) => Math.Abs(nx.W[k].Dot(w)) > 0.9).Select(x => x.D).DefaultIfEmpty(dia).Max()) : 0) / 2, 50);
+                        bool Void(P2 q) => !InObs(q) && SlabAt(q) is null;
+                        double Open(P2 q0, P2 dout) { double t = double.MaxValue; foreach (double k in new[] { 0.0, 3, -3 }) { var q = q0 + dout.Perp * k; foreach (var x in fl.Slabs.SelectMany(z => z.Holes.Prepend(z.Outer))) foreach (var h in PlanSheet.RayAll(x, q, dout)) if ((h - q).Dot(dout) is > 20 and var v && v < t && Void(h + dout * 20)) t = v; } return t; }
                         // skajet: pika e shufrës dhe këmba
                         (P2 At, double Leg, bool Ext) End(EndInfo e, P2 dout)
                         {
@@ -1661,6 +1679,8 @@ public static class SlabDesign
                                     double full = Math.Max(into, Num.Up(Eurocode.Anchorage(dia, fck, fyk, bent: false) + s.H, 50)), stop = double.MaxValue; var pj = e.Far + dout * 60;
                                     foreach (var o in obstacles.Concat(fl.Slabs.SelectMany(x => x.Holes.Prepend(x.Outer)))) foreach (var h in PlanSheet.RayAll(o, pj, dout)) { double t = (h - pj).Dot(dout); if (t > 1 && t < stop) stop = t; }
                                     return (e.Far + dout * Math.Min(full, Num.Down(stop + 60 - c - 50, 50)), 0, true);
+                                // rreshti i matur nga ana e kolonës, kur vetë kalon pranë saj: mbaron te buza e soletës, jo te faqja tjetër e kolonës
+                                case SlabEnd.Edge when Open(e.Face + dout * 5, dout) + 5 is var rim && rim < (e.Far - e.Face).Dot(dout) - 1: return (e.Face + dout * (rim - c), bottom ? 0 : -leg, false);
                                 case SlabEnd.Edge: return (e.Far - dout * c, bottom ? 0 : -(pd.Kind[j] == "konsol" ? Hook(dia, e, leg, c) : leg), false);
                                 case SlabEnd.Cont:
                                     if (bottom) return (e.Far - dout * c, 0, false);
@@ -1668,8 +1688,12 @@ public static class SlabDesign
                                     double ext = pd.Kind[j] == "konsol" ? Math.Max(lap, pd.Ln[j]) : lap / 2;
                                     double room = double.MaxValue;
                                     var pr = e.Far + dout * 60;
+                                    // soleta përtej traut mbaron pikërisht mbi rresht (buza anësore e ballkonit): shufra mbyllet te trau
+                                    if (Void(pr + dout.Perp * 3) || Void(pr - dout.Perp * 3)) return (e.Far - dout * c, -leg, false);
                                     foreach (var o in obstacles.Concat(fl.Slabs.SelectMany(x => x.Holes.Prepend(x.Outer))))
                                         foreach (var h in PlanSheet.RayAll(o, pr, dout)) { double t = (h - pr).Dot(dout); if (t > 1 && t < room) room = t; }
+                                    // te buza e hapjes ose e soletës përtej traut shufra mbaron me këmbë, si rrjeta e asaj soletë
+                                    if (Open(e.Far + dout * 5, dout) + 5 is var end && end < room + 61 && end - c < ext && end - c >= 50) return (e.Far + dout * (end - c), -Math.Min(leg, Leg(SlabAt(pr)?.H ?? s.H, c)), false);
                                     ext = Math.Min(ext, room + 60 - c);
                                     return (e.Far + dout * ext, 0, true);
                                 case SlabEnd.Lip: return (e.Tip - dout * c, bottom ? leg : -leg, false);
@@ -1680,7 +1704,9 @@ public static class SlabDesign
                                     foreach (var q in s.Holes.Prepend(s.Outer)) foreach (var h in PlanSheet.RayAll(q, o0, dout)) { double t = (h - e.Face).Dot(dout); if (t > 6 && t < free) free = t; }
                                     return free >= past + c ? (e.Face + dout * past, 0, true) : (e.Face + dout * (free - c), bottom ? leg : -leg, false);
                                 // te bashkimi: gjysma e mbivendosjes së shufrës më të trashë nga të dy anët
-                                case SlabEnd.Lap: return (e.Face + dout * Num.Up(Math.Max(lap, e.Next >= 0 && e.Next < fd.Panels.Count && fd.Panels[e.Next] is { } nx ? r.Lap((bottom ? nx.Bot : nx.Top).Where((_, k) => Math.Abs(nx.W[k].Dot(w)) > 0.9).Select(x => x.D).DefaultIfEmpty(dia).Max()) : 0) / 2, 50), 0, true);
+                                case SlabEnd.Lap when Open(e.Face + dout * 5, dout) + 5 is var gap && gap - c < HalfLap(e):
+                                    return gap - c < 50 ? (e.Face - dout * c, bottom ? leg : -leg, false) : (e.Face + dout * (gap - c), bottom ? leg : -leg, false);
+                                case SlabEnd.Lap: return (e.Face + dout * HalfLap(e), 0, true);
                                 default: return (e.Face - dout * c, bottom ? leg : -leg, false);
                             }
                         }
@@ -1836,7 +1862,7 @@ public static class SlabDesign
                                 // e përqendruar te mbështetja, e njëjta gjatësi për të gjitha
                                 var cmid = (e.Face + e.Far) / 2 + off;
                                 // hapja ose skaji i soletës më afër se maja: shufra mbaron aty, me këmbë poshtë
-                                double In(P2 d) { double at = Ahead(cmid, d, lr / 2 + Cover(pd.P.S)); return at >= lr / 2 + Cover(pd.P.S) - 1 ? lr / 2 : Num.Down(at - Cover(pd.P.S), 10); }
+                                double In(P2 d) { double far3 = lr / 2 + Cover(pd.P.S), at = new[] { 0.0, 3, -3 }.Where(k => k == 0 || InObs(cmid + d.Perp * k) || SlabAt(cmid + d.Perp * k) is not null).Min(k => Ahead(cmid + d.Perp * k, d, far3)); return at >= lr / 2 + Cover(pd.P.S) - 1 ? lr / 2 : Num.Down(at - Cover(pd.P.S), 10); }
                                 double ra = In(dout * -1), rb = In(dout), all = ra + rb; if (ra < lr / 2 || rb < lr / 2) { all = Num.Down(all, 50); if (rb < lr / 2) rb = all - ra; else ra = all - rb; if (ra < 100 || rb < 100) continue; }
                                 double leg3 = Leg(pd.H, Cover(pd.P.S)), la3 = ra < lr / 2 ? -leg3 : 0, lb3 = rb < lr / 2 ? -leg3 : 0;
                                 var a = cmid - dout * ra; var b = cmid + dout * rb;
@@ -1890,7 +1916,7 @@ public static class SlabDesign
                 ra = Math.Min(ra, ma); rb = Math.Min(rb, mb);
                 if (ra + rb < 300) return null;
                 double leg = top ? -hU : hU;
-                double la = ca ? leg : 0, lb = cb ? leg : 0; (ra, rb) = Stock(ra, rb, ca, cb, Math.Abs(la) + Math.Abs(lb), r.MaxBarLength);
+                double la = ca ? leg : 0, lb = cb ? leg : 0; (ra, rb) = Stock(ra, rb, ref ca, ref cb, ref la, ref lb, r.MaxBarLength);
                 double tot = ra + rb + Math.Abs(la) + Math.Abs(lb), L = Num.Up(tot, 50), ex = L - tot;
                 if (!cb) rb += ex; else if (!ca) ra += ex;
                 else { L = Num.Down(tot, 50); double cut = (tot - L) / 2; la = Math.Sign(la) * (Math.Abs(la) - cut); lb = Math.Sign(lb) * (Math.Abs(lb) - cut); }
@@ -2311,7 +2337,7 @@ public static class SlabDesign
                 bool ca = ma < ra, cb = mb < rb;
                 ra = Math.Min(ra, ma); rb = Math.Min(rb, mb);
                 if (ra + rb < 300) return null;
-                double la = ca ? hU : 0, lb = cb ? hU : 0; (ra, rb) = Stock(ra, rb, ca, cb, la + lb, r.MaxBarLength);
+                double la = ca ? hU : 0, lb = cb ? hU : 0; (ra, rb) = Stock(ra, rb, ref ca, ref cb, ref la, ref lb, r.MaxBarLength);
                 double tot = ra + rb + la + lb, L = Num.Up(tot, 50), ex = L - tot;
                 if (!cb) rb += ex; else if (!ca) ra += ex;
                 else { L = Num.Down(tot, 50); double cut = (tot - L) / 2; la -= cut; lb -= cut; }
@@ -2636,9 +2662,15 @@ public static class SlabDesign
     }
 
     /// <summary>Shtesa nuk kalon shufrën e tregut (12 m): te hapësirat mbi 19 m shkurtohen skajet që mbarojnë brenda fushës.</summary>
-    static (double A, double B) Stock(double a, double b, bool cutA, bool cutB, double legs, double max)
+    static (double A, double B) Stock(double a, double b, ref bool cutA, ref bool cutB, ref double legA, ref double legB, double max)
     {
-        double over = a + b + legs - max; if (over <= 0 || cutA && cutB) return (a, b);
+        double over = a + b + Math.Abs(legA) + Math.Abs(legB) - max; if (over <= 0) return (a, b);
+        // të dy skajet te buza e soletës ose e hapjes: krahu më i gjatë mbaron pak para buzës, pa këmbë
+        if (cutA && cutB)
+        {
+            if (a >= b) { over -= Math.Abs(legA); legA = 0; cutA = false; } else { over -= Math.Abs(legB); legB = 0; cutB = false; }
+            over = Math.Max(over, 50); return cutA ? (a, b - over) : (a - over, b);
+        }
         return cutA ? (a, b - over) : cutB ? (a - over, b) : (a - over / 2, b - over / 2);
     }
 
@@ -3155,7 +3187,7 @@ public static class SlabDesign
                     outSets.AddRange(chain);
                 }
             }
-            Absorb(outSets, w, sp);
+            Absorb(outSets, w, sp, fd.Fl);
             fd.Sets.AddRange(outSets);
         }
     }
@@ -3165,8 +3197,12 @@ public static class SlabDesign
     /// përgjatë: hyjnë në të (L=var), që plani dhe tabela të mos mbushen me copa të veçuara. Shufra shumë më e gjatë ose më e
     /// shkurtër (brezi pranë hapjes, 6.90 m pranë 1.05 m) mbetet pozicion më vete: "L=var 105–690" nuk tregon ku shkon cila.
     /// </summary>
-    static void Absorb(List<SlabSet> sets, P2 w, double sp)
+    static void Absorb(List<SlabSet> sets, P2 w, double sp, PlanSheet.Floor fl)
     {
+        // pika brenda betonit të katit, jo brenda një hapjeje
+        bool In(P2 q) => fl.Slabs.Any(x => Geo.Inside(x.Outer, q) && !x.Holes.Any(h => Geo.Inside(h, q))) || fl.Beams.Any(x => Geo.Inside(x.Poly, q)) || fl.Cuts.Any(x => Geo.Inside(x.Poly, q));
+        // skaji i ri dhe gjithë rruga nga skaji i vjetër deri tek ai (një kanal i vogël mund të jetë në mes)
+        bool Along(P2 a, P2 b) { int k = (int)Math.Ceiling((b - a).Len / 50); for (int i = 1; i <= k; i++) if (!In(a + (b - a) * ((double)i / k))) return false; return true; }
         bool changed = true;
         while (changed)
         {
@@ -3212,6 +3248,8 @@ public static class SlabDesign
                     else if (Math.Abs(sm.Bars[0].T - c.Bars[^1].T - sp) < 0.3 * sp) q = c.Bars[^1];
                     if (q is null || !sm.Bars.All(b => Conforms(b, q, w))) continue;
                     var n = w.Perp;
+                    // forma e fqinjit që këtu bie brenda hapjes (shkalla pranë kolonës) nuk merret: shufra mban skajin e vet me këmbë
+                    if (In(q.S) && In(q.E) && sm.Bars.Any(b => !Along(b.S, q.S + n * (b.T - q.T)) || !Along(b.E, q.E + n * (b.T - q.T)))) continue;
                     foreach (var b in sm.Bars)
                         c.Bars.Add(q with { T = b.T, S = q.S + n * (b.T - q.T), E = q.E + n * (b.T - q.T) });
                     c.Bars.Sort((x, y) => x.T.CompareTo(y.T));
@@ -3279,9 +3317,10 @@ public static class SlabDesign
         if (!st.Bars.All(b => Fits(st.Bars[0], b, w) || Math.Abs(b.Length - st.Bars[0].Length) < 1 && Math.Abs((b.S - st.Bars[0].S).Dot(w)) <= 5)) return;
         double s0 = st.Bars.Min(b => b.S.Dot(w)), e0 = st.Bars.Max(b => b.E.Dot(w)), s1 = st.Bars.Max(b => b.S.Dot(w)), e1 = st.Bars.Min(b => b.E.Dot(w));
         // skaji më i largët mund të bjerë jashtë betonit te shufrat e tjera (kolona më e gjerë se trari, mbështetja me kënd): deri 10 cm merret skaji i brendshëm, më shumë mbeten gjatësi të ndryshme
-        bool In(P2 q) => own is not null && Geo.Inside(own.Outer, q) && !own.Holes.Any(h => Geo.Inside(h, q) || Geo.DistToPoly(h, q) < 15) || fl.Beams.Any(x => Geo.Inside(x.Poly, q)) || fl.Cuts.Any(x => Geo.Inside(x.Poly, q)) || st.Layer == SlabLayer.Top && st.Bars.Any(b => b.KS == SlabEnd.Cont || b.KE == SlabEnd.Cont) && fl.Slabs.Any(x => PlanSheet.IsJoist(x.Kind) && Geo.Inside(x.Outer, q));
-        if (st.Bars.Any(b => Sup(b.KS) && !In(b.S - w * (b.S.Dot(w) - s0)))) { if (s1 - s0 > 100) return; s0 = s1; }
-        if (st.Bars.Any(b => Sup(b.KE) && !In(b.E + w * (e0 - b.E.Dot(w))))) { if (e0 - e1 > 100) return; e0 = e1; }
+        bool In(P2 q) => own is not null && Geo.Inside(own.Outer, q) && !own.Holes.Any(h => Geo.Inside(h, q) || Geo.DistToPoly(h, q) < 15) || fl.Beams.Any(x => Geo.Inside(x.Poly, q)) || fl.Cuts.Any(x => Geo.Inside(x.Poly, q)) || st.Layer == SlabLayer.Top && st.Bars.Any(b => b.KS == SlabEnd.Cont || b.KE == SlabEnd.Cont) && fl.Slabs.Any(x => PlanSheet.IsJoist(x.Kind) && Geo.Inside(x.Outer, q) && !x.Holes.Any(h => Geo.Inside(h, q) || Geo.DistToPoly(h, q) < 15));
+        bool Along(P2 a, P2 b) { int k = (int)Math.Ceiling((b - a).Len / 50); for (int i = 1; i < k; i++) if (!In(a + (b - a) * ((double)i / k))) return false; return In(b); }
+        if (st.Bars.Any(b => Sup(b.KS) && !Along(b.S, b.S - w * (b.S.Dot(w) - s0)))) { if (s1 - s0 > 100) return; s0 = s1; }
+        if (st.Bars.Any(b => Sup(b.KE) && !Along(b.E, b.E + w * (e0 - b.E.Dot(w))))) { if (e0 - e1 > 100) return; e0 = e1; }
         var nb = st.Bars.Select(b =>
         {
             double ext = (Sup(b.KS) ? b.S.Dot(w) - s0 : 0) + (Sup(b.KE) ? e0 - b.E.Dot(w) : 0);

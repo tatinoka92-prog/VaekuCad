@@ -222,6 +222,9 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
     mur;
   - shufrat e rrjetës mbyllen me këmbë te hapja; rreshti që bie mbi buzën e saj ose të soletës zhvendoset brenda betonit, dhe
     copat para e pas hapjes mbeten të dyja;
+  - rreshti që bie pikërisht mbi buzën e një kanali (ose më afër se mbulesa) ndalet tek ai, edhe kur kanali është më tej në të
+    njëjtin rresht, pas një trau a muri, ose në soletën fqinje; rreshti pranë kolonës nuk merr gjatësinë e fqinjit kur ajo bie në hapje;
+  - shtesa e mbyllur te dy hapje nuk kalon 12 m: krahu më i gjatë mbaron para buzës, pa këmbë;
   - shtesat sipër mbështetjes që takojnë hapjen ose skajin mbyllen aty me këmbë;
   - diagonalet te qoshet i vendos mjeti "Rreth hapjes" te dritarja "Armimi": 2 shufra për qoshe, 6 cm larg saj, më të
     shkurtra kur pranë ka hapje tjetër [P].
